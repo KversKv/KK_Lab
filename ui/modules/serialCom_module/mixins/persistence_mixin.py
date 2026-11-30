@@ -17,6 +17,7 @@ from PySide6.QtCore import (
 from log_config import get_logger
 from resource_path import get_resource_base
 from core.auto_baud_detector import AUTO_BAUD_CONFIG
+from ui.modules.serialCom_module.serial_log_panel import SerialLogPanel
 
 logger = get_logger(__name__)
 
@@ -62,6 +63,7 @@ class PersistenceMixin:
                 "center_split_sizes": [680, 185],
             },
             "send_history": [],
+            "filter_history": [],
             "quick_commands": quick_commands or self._sc_qc_default_data(),
             "scripts": scripts or self._sc_script_default_data(),
             "chart": {},
@@ -403,6 +405,7 @@ class PersistenceMixin:
             ),
         })
         persisted["send_history"] = list(getattr(self, "_sc_send_history", []))[-50:]
+        persisted["filter_history"] = list(SerialLogPanel.filter_history)[-50:]
         if getattr(self, "_sc_chart_config", None) is not None:
             try:
                 persisted["chart"] = self._sc_chart_config.to_dict()
@@ -573,6 +576,9 @@ class PersistenceMixin:
                     self._sc_history_combo.setCurrentIndex(-1)
                     self._sc_history_combo.blockSignals(False)
                 self._sc_hist_nav_reset()
+
+            if isinstance(data.get("filter_history"), list):
+                SerialLogPanel.filter_history[:] = [str(x) for x in data["filter_history"]][:50]
 
             qc = data.get("quick_commands")
             if isinstance(qc, dict):
@@ -807,6 +813,8 @@ class PersistenceMixin:
             self._sc_history_combo.setCurrentIndex(-1)
             self._sc_history_combo.blockSignals(False)
         self._sc_hist_nav_reset()
+
+        SerialLogPanel.filter_history.clear()
 
         self._sc_sidebar_visible = True
         if hasattr(self, "_sc_sidebar_widget"):

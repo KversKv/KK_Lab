@@ -40,9 +40,11 @@ _UPDATE_LOG_ENTRIES = [
     ("2026-11-30", [
         "Fixed a crash that could happen when a connected serial device was unplugged: if the read thread is stuck in a driver call, the port handle is now closed by the read thread itself on exit instead of being closed from under it, and the thread objects are kept alive until they really finish.",
         "Fixed the Save toggle occasionally failing with an internal error when clicked.",
+        "Filter / search box now remembers recent keywords like the send box: dropdown history, Up/Down arrow navigation, shared across main panel, extra panels and floating windows, and kept across restarts.",
     ], [
         "修复连接中的串口设备被拔出时可能导致的闪退：读线程阻塞在驱动调用时，串口句柄改由读线程退出前自行关闭，不再从运行中的线程脚下关闭句柄，线程对象保活到真正结束。",
         "修复 Save 开关点击时偶发的内部错误。",
+        "过滤/搜索框新增与发送区一致的历史记忆：下拉历史、↑/↓ 方向键翻阅，主面板/额外面板/独立浮窗共享，重启后保留。",
     ]),
     ("2026-11-26", [
         "Fixed spurious long [RX(HEX)] 00 bursts: stale bytes received at wrong baudrates during Auto-Detect rescan are now purged before normal reading resumes.",

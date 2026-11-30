@@ -39,6 +39,7 @@
 8. **后台诊断日志统一走 `serial_diag_log.py`**：`setup()` 幂等（`complete_serialComWidget` 在加载持久化前调 `_sc_setup_diag_log()`），落盘目录 = `_sc_user_config_dir()`（与用户 JSON 同目录），`serial_diag.log` 1MB×尾缀 .1-.5 循环轮转。系统消息唯一记录入口 = `record_system()`（`_sc_append_system` 显示过滤前调用；浮窗系统行统一走 `_IndependentSerialWindow._append_system()`），**禁止把 RX/TX 数据行写入诊断日志**；串口相关 logger 子树 WARNING+ 自动同步进诊断日志，勿再另起平行文件日志。
 9. **主动维护 Update Log**：凡改动串口模块功能（新增 / 修复 / 行为变更），收尾必须同步 [dialogs/settings_dialog.py](./dialogs/settings_dialog.py) 顶部 `_UPDATE_LOG_ENTRIES`（Settings → Update Log 标签页数据源），不得遗漏。格式 `(日期, 英文要点列表, 中文要点列表)`，两列表一一对应；新日期条目插在最前，同日改动并入该日期条目；要点面向用户、简洁描述变化本身，不写实现细节。
 10. **文件对话框目录记忆统一走 `file_dialog_memory.py`**：打开前用 `last_dir(key, default)` / `initial_save_path(key, 默认文件名)` 取初始位置，选中后 `remember_dir/remember_path(key, ...)` 记忆；普通偏好值（如导出格式）用 `last_value/remember_value`；新增文件操作须分配独立 key，禁止自写默认目录逻辑。
+11. **搜索历史记忆**：`SerialLogPanel.filter_history` 类级共享（主/额外/浮窗），`apply_filter` 时记录（去重+50 条封顶）；下拉经 `_FilterHistoryComboBox.showPopup` 同步项（保留当前输入），↑/↓ 导航走组件 eventFilter；持久化键 `filter_history`（persistence_mixin 默认/采集/恢复/重置四处齐备）。
 
 ## 本地文档（按需读）
 

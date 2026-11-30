@@ -24,7 +24,7 @@ from datetime import datetime
 
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect,
-    QHBoxLayout, QLabel, QLineEdit, QMenu, QPushButton, QSpinBox, QTextEdit,
+    QHBoxLayout, QLabel, QMenu, QPushButton, QSpinBox, QTextEdit,
     QVBoxLayout, QWidget,
 )
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
@@ -62,7 +62,6 @@ from ui.modules.serialCom_module.serial_style import (
     auto_scroll_icon_colors,
     checkbox_style,
     compact_spinbox_style,
-    filter_input_style,
     filter_match_label_style,
     log_document_style,
     log_edit_style,
@@ -76,6 +75,7 @@ from ui.modules.serialCom_module.serial_style import (
     status_bar_style,
     status_label_style,
     transparent_background_style,
+    SerialHistoryComboBox,
 )
 
 logger = get_logger(__name__)
@@ -149,6 +149,20 @@ def split_ascii_hex_segments(display: str):
     return result
 
 
+class _FilterHistoryComboBox(SerialHistoryComboBox):
+    """搜索历史下拉：弹层打开前同步共享历史项（三处容器共享同一份历史）。"""
+
+    def showPopup(self):
+        edit_text = self.currentText()
+        self.blockSignals(True)
+        self.clear()
+        self.addItems(SerialLogPanel.filter_history)
+        self.setCurrentIndex(-1)
+        self.setEditText(edit_text)
+        self.blockSignals(False)
+        super().showPopup()
+
+
 class SerialLogPanel(QFrame):
     """统一串口日志面板（QFrame#scLogFrame，三处容器共用）。"""
 
@@ -156,6 +170,9 @@ class SerialLogPanel(QFrame):
     raw_appended = Signal(str)
     save_toggled = Signal(bool)
     cleared = Signal()
+
+    # 搜索历史（类级共享：主面板/额外面板/独立浮窗共用；宿主经 filter_history 键持久化）
+    filter_history = []
 
     _AUTO_COLORS = (
         ("[ERROR]", _CLR_ERROR),
@@ -217,6 +234,9 @@ class SerialLogPanel(QFrame):
         self.filter_applied_after = 0
         self.filter_dirty = False
         self.filter_last_count = 0
+        # ↑/↓ 终端式历史导航状态（idx=-1 表示未在浏览，stash 保存浏览前的输入）
+        self._filter_hist_nav_idx = -1
+        self._filter_hist_nav_stash = ""
         # 右键关键词高亮（组件级，三处容器各自独立）：[{"keyword","bg","fg"}]
         self.highlight_keywords = []
         # 显示暂停（Pause 新语义）：True 时数据照常入 all_logs/写文件，但不渲染；
@@ -360,13 +380,22 @@ class SerialLogPanel(QFrame):
         row.setStyleSheet(transparent_background_style())
         self.filter_row = row
 
-        self.filter_input = QLineEdit()
-        self.filter_input.setStyleSheet(filter_input_style())
+        self.filter_history_combo = _FilterHistoryComboBox()
+        self.filter_history_combo.setEditable(True)
+        self.filter_history_combo.setInsertPolicy(SerialHistoryComboBox.NoInsert)
+        self.filter_history_combo.setFixedHeight(34)
+        self.filter_input = self.filter_history_combo.lineEdit()
+        self.filter_input.setClearButtonEnabled(False)
+        self.filter_input.textEdited.connect(lambda *_: self._filter_hist_nav_reset())
+        self.filter_input.installEventFilter(self)
+        self.filter_history_combo.installEventFilter(self)
         self.filter_match_label = QLabel("")
         self.filter_match_label.setStyleSheet(filter_match_label_style())
 
         if self.filter_mode == "full":
-            self.filter_input.setPlaceholderText("Enter keyword or regex, press Enter to filter...")
+            self.filter_input.setPlaceholderText(
+                "Enter keyword or regex, press Enter to filter (\u2191/\u2193 for history)..."
+            )
             root = QVBoxLayout(row)
             root.setContentsMargins(12, 0, 12, 8)
             root.setSpacing(6)
@@ -374,7 +403,7 @@ class SerialLogPanel(QFrame):
             fl = QHBoxLayout()
             fl.setContentsMargins(0, 0, 0, 0)
             fl.setSpacing(8)
-            fl.addWidget(self.filter_input, 1)
+            fl.addWidget(self.filter_history_combo, 1)
             fl.addWidget(self.filter_match_label)
             root.addLayout(fl)
 
@@ -453,11 +482,11 @@ class SerialLogPanel(QFrame):
             self.filter_before_spin.valueChanged.connect(self._update_pending_hint)
             self.filter_after_spin.valueChanged.connect(self._update_pending_hint)
         else:
-            self.filter_input.setPlaceholderText("Enter keyword or regex...")
+            self.filter_input.setPlaceholderText("Enter keyword or regex (\u2191/\u2193 for history)...")
             fl = QHBoxLayout(row)
             fl.setContentsMargins(6, 0, 6, 4)
             fl.setSpacing(6)
-            fl.addWidget(self.filter_input, 1)
+            fl.addWidget(self.filter_history_combo, 1)
             fl.addWidget(self.filter_match_label)
             self.filter_regex_cb = None
             self.filter_case_cb = None
@@ -829,10 +858,48 @@ class SerialLogPanel(QFrame):
             if self._entry_matches(compiled, raw, pattern, use_regex, case_sensitive, invert)
         ]
 
+    def _filter_hist_nav_reset(self):
+        self._filter_hist_nav_idx = -1
+        self._filter_hist_nav_stash = ""
+
+    def _filter_hist_nav_move(self, older: bool):
+        """终端式历史浏览：↑ 逐条走向更早的搜索词，↓ 回到更新直至恢复浏览前输入。"""
+        history = SerialLogPanel.filter_history
+        if not history:
+            return
+        if older:
+            if self._filter_hist_nav_idx < 0:
+                self._filter_hist_nav_stash = self.filter_input.text()
+                new_idx = 0
+            else:
+                new_idx = min(self._filter_hist_nav_idx + 1, len(history) - 1)
+            self._filter_hist_nav_idx = new_idx
+            self.filter_input.setText(history[new_idx])
+        else:
+            if self._filter_hist_nav_idx < 0:
+                return
+            new_idx = self._filter_hist_nav_idx - 1
+            if new_idx < 0:
+                text = self._filter_hist_nav_stash
+                self._filter_hist_nav_reset()
+                self.filter_input.setText(text)
+            else:
+                self._filter_hist_nav_idx = new_idx
+                self.filter_input.setText(history[new_idx])
+        self.filter_input.end(False)
+
+    def _record_filter_history(self, pattern):
+        history = SerialLogPanel.filter_history
+        if pattern in history:
+            history.remove(pattern)
+        history.insert(0, pattern)
+        del history[50:]
+
     def set_filter_visible(self, checked):
         self.filter_row.setVisible(checked)
         if not checked:
             self.filter_input.clear()
+            self._filter_hist_nav_reset()
             self.filter_match_label.setText("")
             self.filter_dirty = False
             self.filter_last_count = len(self.all_logs)
@@ -874,6 +941,9 @@ class SerialLogPanel(QFrame):
         self.filter_dirty = False
         pattern = self.filter_input.text().strip()
         self.filter_applied_pattern = pattern
+        if pattern:
+            self._record_filter_history(pattern)
+        self._filter_hist_nav_reset()
         if self.filter_mode == "full":
             self.filter_applied_use_regex = self.filter_regex_cb.isChecked()
             self.filter_applied_case = self.filter_case_cb.isChecked()
@@ -1189,6 +1259,14 @@ class SerialLogPanel(QFrame):
             self.scroll_to_bottom()
 
     def eventFilter(self, obj, event):
+        # 搜索输入框/历史组合框：↑ 上一条历史 / ↓ 更新一条（弹窗展开时保持默认导航）
+        if obj is self.filter_input or obj is self.filter_history_combo:
+            if event.type() == QEvent.KeyPress and event.key() in (Qt.Key_Up, Qt.Key_Down):
+                if self.filter_history_combo.view().isVisible():
+                    return False
+                self._filter_hist_nav_move(older=(event.key() == Qt.Key_Up))
+                return True
+            return False
         if obj is self.log_edit.viewport() or obj is self.log_edit.verticalScrollBar():
             if event.type() in (QEvent.Wheel, QEvent.MouseButtonPress, QEvent.KeyPress):
                 self._user_scroll_input_ts = time.monotonic()
