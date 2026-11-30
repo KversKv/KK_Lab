@@ -168,9 +168,9 @@ class _IndependentSerialWindow(QWidget):
             self._append_system(f"[ERROR] Connection failed: {e}")
 
     def _do_disconnect(self):
-        self._stop_read()
+        read_stopped = self._stop_read()
         try:
-            if self._conn is not None and self._conn.is_open:
+            if read_stopped and self._conn is not None and self._conn.is_open:
                 self._conn.close()
         except Exception:
             pass
@@ -220,20 +220,31 @@ class _IndependentSerialWindow(QWidget):
         thread.started.connect(worker.run)
         worker.data_received.connect(self._on_data_received)
         worker.error.connect(lambda err: self._append_system(f"[ERROR] {err}"))
-        worker.finished.connect(thread.quit)
+        # quit() 线程安全；DirectConnection 避免主线程阻塞时队列 quit 无法送达
+        worker.finished.connect(thread.quit, Qt.DirectConnection)
         thread.finished.connect(worker.deleteLater)
         self._read_thread = thread
         self._read_worker = worker
         thread.start()
 
     def _stop_read(self):
-        if self._read_worker:
-            self._read_worker.stop()
-        if self._read_thread and self._read_thread.isRunning():
-            self._read_thread.quit()
-            self._read_thread.wait(3000)
+        """停止读线程；返回 True 表示线程已退出（主线程可安全 close 句柄）。"""
+        from core.serial_io.read_worker import retire_read_thread
+        worker = self._read_worker
+        thread = self._read_thread
+        if worker:
+            worker.stop()
+        if thread and thread.isRunning():
+            thread.quit()
+            if not thread.wait(3000):
+                # 超时（设备拔出阻塞驱动调用）：句柄交 worker 退出前关闭，引用保活防跨线程析构
+                retire_read_thread(thread, worker)
+                self._read_thread = None
+                self._read_worker = None
+                return False
         self._read_thread = None
         self._read_worker = None
+        return True
 
     def _on_data_received(self, data: bytes):
         self._panel.append_rx_data(data)

@@ -145,9 +145,9 @@ class SerialSession(QObject):
     def disconnect_port(self):
         if not self._connected:
             return
-        self._stop_read()
+        read_stopped = self._stop_read()
         try:
-            if self._serial_conn is not None and self._serial_conn.is_open:
+            if read_stopped and self._serial_conn is not None and self._serial_conn.is_open:
                 self._serial_conn.close()
         except Exception as e:
             self.error_occurred.emit(self._session_id, f"Close error: {e}")
@@ -204,13 +204,23 @@ class SerialSession(QObject):
         thread.start()
 
     def _stop_read(self):
-        if self._read_worker is not None:
-            self._read_worker.stop()
-        if self._read_thread is not None and self._read_thread.isRunning():
-            self._read_thread.quit()
-            self._read_thread.wait(2000)
+        """停止读线程；返回 True 表示线程已退出（主线程可安全 close 句柄）。"""
+        from core.serial_io.read_worker import retire_read_thread
+        worker = self._read_worker
+        thread = self._read_thread
+        if worker is not None:
+            worker.stop()
+        if thread is not None and thread.isRunning():
+            thread.quit()
+            if not thread.wait(2000):
+                # 超时（设备拔出阻塞驱动调用）：句柄交 worker 退出前关闭，引用保活防跨线程析构
+                retire_read_thread(thread, worker)
+                self._read_thread = None
+                self._read_worker = None
+                return False
         self._read_thread = None
         self._read_worker = None
+        return True
 
     def _on_data_received(self, session_id: str, data: bytes):
         self._rx_bytes += len(data)
@@ -268,22 +278,34 @@ class _SessionReadWorker(QObject):
         self._serial_conn = serial_conn
         self._session_id = session_id
         self._running = True
+        self._close_on_exit = False
 
     def stop(self):
         self._running = False
 
+    def close_on_exit(self):
+        """读线程阻塞无法即时退出时，由 worker 退出前自行关闭句柄（避免跨线程 close）。"""
+        self._close_on_exit = True
+
     def run(self):
-        while self._running:
-            try:
-                if self._serial_conn is None or not self._serial_conn.is_open:
+        try:
+            while self._running:
+                try:
+                    if self._serial_conn is None or not self._serial_conn.is_open:
+                        break
+                    if self._serial_conn.in_waiting > 0:
+                        data = self._serial_conn.read(self._serial_conn.in_waiting)
+                        if data:
+                            self.data_received.emit(self._session_id, data)
+                    else:
+                        QThread.msleep(50)
+                except Exception as e:
+                    if self._running:
+                        self.error.emit(self._session_id, str(e))
                     break
-                if self._serial_conn.in_waiting > 0:
-                    data = self._serial_conn.read(self._serial_conn.in_waiting)
-                    if data:
-                        self.data_received.emit(self._session_id, data)
-                else:
-                    QThread.msleep(50)
-            except Exception as e:
-                if self._running:
-                    self.error.emit(self._session_id, str(e))
-                break
+        finally:
+            if self._close_on_exit and self._serial_conn is not None:
+                try:
+                    self._serial_conn.close()
+                except Exception:
+                    logger.warning("Serial close on session worker exit failed", exc_info=True)

@@ -825,15 +825,22 @@ class LogPanelMixin:
         self._sc_sync_top_control_state()
 
     def _sc_extra_panel_disconnect(self, panel):
-        if panel.get("read_worker"):
-            panel["read_worker"].stop()
-        if panel.get("read_thread") and panel["read_thread"].isRunning():
-            panel["read_thread"].quit()
-            panel["read_thread"].wait(2000)
+        from core.serial_io.read_worker import retire_read_thread
+        worker = panel.get("read_worker")
+        thread = panel.get("read_thread")
+        if worker:
+            worker.stop()
+        read_stopped = True
+        if thread and thread.isRunning():
+            thread.quit()
+            read_stopped = thread.wait(2000)
+            if not read_stopped:
+                # 超时（设备拔出阻塞驱动调用）：句柄交 worker 退出前关闭，引用保活防跨线程析构
+                retire_read_thread(thread, worker)
         panel["read_thread"] = None
         panel["read_worker"] = None
         try:
-            if panel["conn"] and panel["conn"].is_open:
+            if read_stopped and panel["conn"] and panel["conn"].is_open:
                 panel["conn"].close()
         except Exception:
             pass
@@ -853,7 +860,8 @@ class LogPanelMixin:
         thread.started.connect(worker.run)
         worker.data_received.connect(lambda data, p=panel: self._sc_extra_panel_on_data(p, data))
         worker.error.connect(lambda err, p=panel: self._sc_extra_panel_append_log(p, f"[ERROR] {err}", _CLR_ERROR))
-        worker.finished.connect(thread.quit)
+        # quit() 线程安全；DirectConnection 避免主线程阻塞时队列 quit 无法送达
+        worker.finished.connect(thread.quit, Qt.DirectConnection)
         thread.finished.connect(worker.deleteLater)
         panel["read_thread"] = thread
         panel["read_worker"] = worker

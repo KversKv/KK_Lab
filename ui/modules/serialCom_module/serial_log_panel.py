@@ -293,7 +293,11 @@ class SerialLogPanel(QFrame):
                 "save.svg", "Save\nSave logs to a file and keep appending new logs",
                 checkable=True, checked_variant="blue",
             )
-            self.save_btn.clicked.connect(self.save_toggled.emit)
+            # clicked 可能以 0 参发射（默认参数机制），直连 emit 会缺参报 TypeError；
+            # 统一以按钮当前勾选态发射 save_toggled(bool)
+            self.save_btn.clicked.connect(
+                lambda checked=False: self.save_toggled.emit(self.save_btn.isChecked())
+            )
             self._add_toolbar_btn(self.save_btn)
 
         self.clear_btn = self._make_log_btn("trash.svg", "Clear\nClear all log content in the console")

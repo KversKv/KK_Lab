@@ -37,6 +37,13 @@ from ui.modules.serialCom_module.file_dialog_memory import last_dir, remember_di
 
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
+    ("2026-11-30", [
+        "Fixed a crash that could happen when a connected serial device was unplugged: if the read thread is stuck in a driver call, the port handle is now closed by the read thread itself on exit instead of being closed from under it, and the thread objects are kept alive until they really finish.",
+        "Fixed the Save toggle occasionally failing with an internal error when clicked.",
+    ], [
+        "修复连接中的串口设备被拔出时可能导致的闪退：读线程阻塞在驱动调用时，串口句柄改由读线程退出前自行关闭，不再从运行中的线程脚下关闭句柄，线程对象保活到真正结束。",
+        "修复 Save 开关点击时偶发的内部错误。",
+    ]),
     ("2026-11-26", [
         "Fixed spurious long [RX(HEX)] 00 bursts: stale bytes received at wrong baudrates during Auto-Detect rescan are now purged before normal reading resumes.",
         "Added background diagnostic log for crash troubleshooting: operations, warnings and errors are saved next to the user JSON (serial_diag.log, rotating backups .1-.5, ~6MB cap; raw RX data is never saved). Unhandled exceptions and native crash stacks are also captured.",

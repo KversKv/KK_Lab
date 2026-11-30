@@ -160,7 +160,9 @@ class SerialPortHotplugMonitor(QObject):
         self._scan_worker = None
         if self._rescan_pending:
             self._rescan_pending = False
-            QTimer.singleShot(0, self._scan_ports_async)
+            # 在 finished 回调链里再起新 QThread 须带正延迟（03§26）：
+            # singleShot(0) 会与上一轮线程的 deleteLater 清理竞态导致无声 abort
+            QTimer.singleShot(50, self._scan_ports_async)
 
     def _on_scan_finished(self, entries):
         devices = {dev for dev, _desc in entries}
