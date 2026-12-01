@@ -2,7 +2,9 @@
 # -*- coding: utf-8 -*-
 
 import math
+import os
 import random
+import re
 import threading
 import time
 from PySide6.QtCore import QObject, Signal
@@ -662,3 +664,57 @@ class _DatalogWorker(QObject):
                     ch_global_idx += 1
 
         return all_data
+
+
+class _StageResampleWorker(QObject):
+    """按阶段重采样导出：stage_log 读取 / 计算 / 写盘全在工作线程（UI 禁阻塞 IO）。"""
+    result_ready = Signal(object)
+    finished = Signal()
+    error = Signal(str)
+
+    def __init__(self, channels, base_path, params, stage_log_path=""):
+        super().__init__()
+        # channels: [{"label", "display", "time": np[s], "values": np[SI]}]
+        self._channels = channels
+        self._base_path = base_path
+        self._params = dict(params)
+        self._stage_log_path = stage_log_path
+        self._abort = False
+
+    def stop(self):
+        self._abort = True
+
+    def run(self):
+        try:
+            from core.n6705c.datalog_resample import (
+                config_from_dict, read_stage_log, resample_stages, write_stage_files,
+            )
+            params = dict(self._params)
+            if self._stage_log_path:
+                times = read_stage_log(self._stage_log_path)
+                if times:
+                    params["stage_log"] = times
+                else:
+                    logger.warning("阶段日志为空，回退自动检测: %s", self._stage_log_path)
+            cfg = config_from_dict(params)
+            multi = len(self._channels) > 1
+            base, _ext = os.path.splitext(self._base_path)
+            files, summaries = [], []
+            for ch in self._channels:
+                if self._abort:
+                    break
+                disp = ch["display"]
+                suffix = ("_" + re.sub(r'[<>:"/\\|?*\s]', "_", disp)) if multi else ""
+                out = base + suffix + ".txt"
+                rows, stats, metrics = resample_stages(ch["time"], ch["values"], cfg)
+                p1, p2 = write_stage_files(
+                    out, rows, stats, f"Time_{disp}(s)", disp, cfg)
+                files.extend([p1, p2])
+                summaries.append({"label": ch["label"], "display": disp, "metrics": metrics})
+            self.result_ready.emit(
+                {"files": files, "channels": summaries, "stopped": self._abort})
+        except Exception as e:
+            logger.error("Stage resample export failed", exc_info=True)
+            self.error.emit(str(e))
+        finally:
+            self.finished.emit()

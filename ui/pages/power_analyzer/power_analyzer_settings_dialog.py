@@ -1,13 +1,14 @@
 # -*- coding: utf-8 -*-
 """N6705C Datalog 设置对话框（底部控制栏齿轮入口）。
 
-六个标签页：
+七个标签页：
 1. Instruments      —— 默认仪器管理（新增/修改/删除 + 自动连接，与仪器连接面板联动）
 2. Network Scan     —— 跨网段主动扫描 CIDR 配置（discovery.json extra_subnets）
 3. DLog Save        —— 录制完成后自动保存 .dlog（开关/目录/命名模板/序号递增）
 4. Waveform Summary —— 波形摘要事件算法与分段参数（AISettings + 本模块设置）
-5. Update Log       —— 按日期分组的改动要点（EN/中文切换，只读可复制）
-6. About            —— 版本信息 / 配置目录 / RESET JSON 还原默认配置
+5. Stage Resample   —— 按阶段重采样导出参数（datalog_settings.json stage_resample）
+6. Update Log       —— 按日期分组的改动要点（EN/中文切换，只读可复制）
+7. About            —— 版本信息 / 配置目录 / RESET JSON 还原默认配置
 
 本模块不 import 主页面模块（power_analyzer_datalog_ui），仅持有其引用调用公共方法，
 避免循环依赖；设置存取为模块级函数，供主页面热路径（波形摘要渲染 /
@@ -39,6 +40,7 @@ from PySide6.QtWidgets import (
     QListWidget,
     QMessageBox,
     QPushButton,
+    QScrollArea,
     QSpinBox,
     QTableWidget,
     QTableWidgetItem,
@@ -60,9 +62,11 @@ logger = get_logger(__name__)
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
     ("2026-12-01", [
+        "New Stage Resample export: compress waveforms into stage boundary times + stage means (stages.txt + per-stage stats), with a dedicated settings tab for detection/merge/output parameters and an optional external stage log that takes priority over automatic detection.",
         "AI Assistant now analyzes imported waveforms on the same aligned time axis as the chart: zoomed-window summaries and Marker A/B statistics correctly cover file-imported channels with time offsets.",
         "Fixed combined CSV re-import applying time offsets twice: reopened files now keep the exact timeline of the original session.",
     ], [
+        "新增 Stage Resample 导出：把波形压缩为阶段边界时间 + 阶段均值（stages.txt + 每段统计），设置新增专用参数页，支持外部阶段日志优先切分。",
         "AI 助手现按与图表一致的对齐时间轴分析导入波形：缩放窗口摘要与 Marker A/B 区间统计正确覆盖带时差的导入通道。",
         "修复合并 CSV 重新导入时时差被双重应用：重开文件的时间轴与原会话完全一致。",
     ]),
@@ -184,6 +188,21 @@ _DEFAULT_SETTINGS = {
         "lttb_threshold": 3000,
         "pelt_max_n": 4000,
     },
+    "stage_resample": {
+        "min_size": 3,
+        "beta": 10.0,
+        "jump": 1,
+        "L_short": 3,
+        "abs_tol": 3.0,
+        "rel_tol": 0.08,
+        "pull_pre_spike": False,
+        "pull_max_len": 5,
+        "spike_ratio": 2.0,
+        "time_mode": "next_start",
+        "step_format": False,
+        "round_t": 6,
+        "round_y": 4,
+    },
 }
 
 
@@ -241,6 +260,38 @@ def waveform_summary_params() -> dict:
         "lttb_threshold": lttb,
         "pelt_max_n": pelt_max_n,
     }
+
+
+def stage_resample_params() -> dict:
+    """阶段重采样参数（Stage Resample 导出用）：逐字段钳位，未知键忽略。"""
+    cfg = load_datalog_app_settings().get("stage_resample", {})
+    defaults = _DEFAULT_SETTINGS["stage_resample"]
+    out: dict = {}
+    for key in ("min_size", "jump", "L_short", "pull_max_len", "round_t", "round_y"):
+        try:
+            out[key] = int(cfg.get(key, defaults[key]))
+        except (TypeError, ValueError):
+            out[key] = defaults[key]
+    out["min_size"] = max(2, out["min_size"])
+    out["jump"] = max(1, out["jump"])
+    out["L_short"] = max(0, out["L_short"])
+    out["pull_max_len"] = max(1, out["pull_max_len"])
+    out["round_t"] = min(9, max(0, out["round_t"]))
+    out["round_y"] = min(9, max(0, out["round_y"]))
+    for key in ("beta", "abs_tol", "rel_tol", "spike_ratio"):
+        try:
+            out[key] = float(cfg.get(key, defaults[key]))
+        except (TypeError, ValueError):
+            out[key] = defaults[key]
+    out["beta"] = max(0.1, out["beta"])
+    out["abs_tol"] = max(0.0, out["abs_tol"])
+    out["rel_tol"] = min(1.0, max(0.0, out["rel_tol"]))
+    out["spike_ratio"] = max(1.0, out["spike_ratio"])
+    out["pull_pre_spike"] = bool(cfg.get("pull_pre_spike", defaults["pull_pre_spike"]))
+    out["step_format"] = bool(cfg.get("step_format", defaults["step_format"]))
+    mode = cfg.get("time_mode", defaults["time_mode"])
+    out["time_mode"] = mode if mode in ("next_start", "midpoint", "last") else "next_start"
+    return out
 
 
 def default_dlog_save_dir() -> str:
@@ -657,7 +708,7 @@ class _InstrumentEditDialog(QDialog):
 # ---------------------------------------------------------------------------
 
 class N6705CSettingsDialog(QDialog):
-    """Datalog 页设置对话框（六标签页）。
+    """Datalog 页设置对话框（七标签页）。
 
     datalog_ui：N6705CDatalogUI 实例，用于仪器列表变更后的卡片联动
     （apply_instrument_settings / is_instrument_busy / 自动连接触发）。
@@ -683,6 +734,7 @@ class N6705CSettingsDialog(QDialog):
         self._tabs.addTab(self._build_network_tab(), "Network Scan")
         self._tabs.addTab(self._build_dlog_tab(), "DLog Save")
         self._tabs.addTab(self._build_waveform_tab(), "Waveform Summary")
+        self._tabs.addTab(self._build_stage_resample_tab(), "Stage Resample")
         self._tabs.addTab(self._build_update_log_tab(), "Update Log")
         self._tabs.addTab(self._build_about_tab(), "About")
         layout.addWidget(self._tabs, 1)
@@ -1151,7 +1203,139 @@ class N6705CSettingsDialog(QDialog):
             self._wave_param_form.addRow(fld.name, editor)
             self._wave_param_editors[fld.name] = editor
 
-    # ---- Tab 5: Update Log ----------------------------------------------------
+    # ---- Tab 5: Stage Resample ----------------------------------------------
+
+    def _build_stage_resample_tab(self) -> QWidget:
+        tab = QWidget()
+        outer = QVBoxLayout(tab)
+        outer.setContentsMargins(12, 12, 12, 12)
+        outer.setSpacing(8)
+
+        hint = QLabel(
+            "Stage Resample export (Export dialog) compresses the waveform into "
+            "stage boundary times + stage means. Parameters below apply to every "
+            "exported channel. An external stage log file, if provided in the "
+            "export dialog, takes priority over automatic detection."
+        )
+        hint.setStyleSheet(dss.HINT_TEXT_STYLE)
+        hint.setWordWrap(True)
+        outer.addWidget(hint)
+
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        body = QWidget()
+        form = QFormLayout(body)
+        form.setSpacing(8)
+
+        self._rs_min_size_spin = QSpinBox()
+        self._rs_min_size_spin.setRange(2, 1000)
+        self._rs_min_size_spin.setToolTip(
+            "Minimum points per stage. Lower keeps shorter spikes; higher rejects glitch segments.")
+        form.addRow("Min Stage Size (points)", self._rs_min_size_spin)
+
+        self._rs_beta_spin = QDoubleSpinBox()
+        self._rs_beta_spin.setRange(0.1, 1000.0)
+        self._rs_beta_spin.setDecimals(2)
+        self._rs_beta_spin.setSingleStep(0.5)
+        self._rs_beta_spin.setToolTip(
+            "PELT penalty coefficient (penalty = beta * sigma^2 * ln N). Higher = fewer, coarser stages.")
+        form.addRow("PELT Penalty Beta", self._rs_beta_spin)
+
+        self._rs_jump_spin = QSpinBox()
+        self._rs_jump_spin.setRange(1, 1000)
+        self._rs_jump_spin.setToolTip(
+            "PELT candidate grid step. Higher = faster but boundary error up to ±jump points.")
+        form.addRow("PELT Jump (points)", self._rs_jump_spin)
+
+        self._rs_lshort_spin = QSpinBox()
+        self._rs_lshort_spin.setRange(0, 100)
+        self._rs_lshort_spin.setToolTip(
+            "Segments with length ≤ this value are absorbed into the closer neighbor (transition points).")
+        form.addRow("Short Segment Absorb (points)", self._rs_lshort_spin)
+
+        self._rs_abs_tol_spin = QDoubleSpinBox()
+        self._rs_abs_tol_spin.setRange(0.0, 10000.0)
+        self._rs_abs_tol_spin.setDecimals(3)
+        self._rs_abs_tol_spin.setSingleStep(0.1)
+        self._rs_abs_tol_spin.setToolTip(
+            "Merge adjacent stages when mean difference ≤ this absolute tolerance (in exported unit A/V/W).")
+        form.addRow("Abs Merge Tol (A/V/W)", self._rs_abs_tol_spin)
+
+        self._rs_rel_tol_spin = QDoubleSpinBox()
+        self._rs_rel_tol_spin.setRange(0.0, 1.0)
+        self._rs_rel_tol_spin.setDecimals(3)
+        self._rs_rel_tol_spin.setSingleStep(0.01)
+        self._rs_rel_tol_spin.setToolTip(
+            "Relative merge tolerance for large levels: merge when diff ≤ rel_tol * max(|m1|, |m2|).")
+        form.addRow("Rel Merge Tol", self._rs_rel_tol_spin)
+
+        self._rs_pull_cb = QCheckBox("Pull the point before a spike into the spike stage")
+        self._rs_pull_cb.setToolTip(
+            "Approximates stage splits that include one pre-spike plateau point (not inferable from waveform).")
+        form.addRow("Pull Pre-Spike", self._rs_pull_cb)
+
+        self._rs_pull_max_len_spin = QSpinBox()
+        self._rs_pull_max_len_spin.setRange(1, 100)
+        self._rs_pull_max_len_spin.setToolTip(
+            "Only spikes with length ≤ this value are pulled; keeps long pulses (e.g. 9-point 200 A) untouched.")
+        form.addRow("Pull Max Spike Len (points)", self._rs_pull_max_len_spin)
+
+        self._rs_spike_ratio_spin = QDoubleSpinBox()
+        self._rs_spike_ratio_spin.setRange(1.0, 100.0)
+        self._rs_spike_ratio_spin.setDecimals(2)
+        self._rs_spike_ratio_spin.setSingleStep(0.1)
+        self._rs_spike_ratio_spin.setToolTip(
+            "Spike criterion: stage mean > ratio * |previous stage mean|. Higher = only very tall spikes pulled.")
+        form.addRow("Spike Ratio", self._rs_spike_ratio_spin)
+
+        self._rs_time_mode_combo = QComboBox()
+        self._rs_time_mode_combo.addItems(["next_start", "midpoint", "last"])
+        self._rs_time_mode_combo.setToolTip(
+            "Boundary time: next_start = first sample of next stage; midpoint = halfway; last = last sample of stage.")
+        form.addRow("Boundary Time Mode", self._rs_time_mode_combo)
+
+        self._rs_step_cb = QCheckBox("Emit start + end point per stage (true step)")
+        self._rs_step_cb.setToolTip(
+            "Enable when downstream tools interpolate linearly, otherwise steps become ramps.")
+        form.addRow("Step Format", self._rs_step_cb)
+
+        self._rs_round_t_spin = QSpinBox()
+        self._rs_round_t_spin.setRange(0, 9)
+        self._rs_round_t_spin.setToolTip("Decimal digits for time columns in exported files.")
+        form.addRow("Time Decimals (digits)", self._rs_round_t_spin)
+
+        self._rs_round_y_spin = QSpinBox()
+        self._rs_round_y_spin.setRange(0, 9)
+        self._rs_round_y_spin.setToolTip("Decimal digits for value columns in exported files.")
+        form.addRow("Value Decimals (digits)", self._rs_round_y_spin)
+
+        scroll.setWidget(body)
+        outer.addWidget(scroll, 1)
+        self._reload_stage_resample_controls()
+        return tab
+
+    def _reload_stage_resample_controls(self):
+        """把 self._settings['stage_resample'] 回填到控件（构建 / RESET 共用）。"""
+        rs = self._settings.get("stage_resample", {})
+        defaults = _DEFAULT_SETTINGS["stage_resample"]
+        self._rs_min_size_spin.setValue(int(rs.get("min_size", defaults["min_size"])))
+        self._rs_beta_spin.setValue(float(rs.get("beta", defaults["beta"])))
+        self._rs_jump_spin.setValue(int(rs.get("jump", defaults["jump"])))
+        self._rs_lshort_spin.setValue(int(rs.get("L_short", defaults["L_short"])))
+        self._rs_abs_tol_spin.setValue(float(rs.get("abs_tol", defaults["abs_tol"])))
+        self._rs_rel_tol_spin.setValue(float(rs.get("rel_tol", defaults["rel_tol"])))
+        self._rs_pull_cb.setChecked(bool(rs.get("pull_pre_spike", defaults["pull_pre_spike"])))
+        self._rs_pull_max_len_spin.setValue(int(rs.get("pull_max_len", defaults["pull_max_len"])))
+        self._rs_spike_ratio_spin.setValue(float(rs.get("spike_ratio", defaults["spike_ratio"])))
+        mode = rs.get("time_mode", defaults["time_mode"])
+        idx = self._rs_time_mode_combo.findText(mode)
+        self._rs_time_mode_combo.setCurrentIndex(idx if idx >= 0 else 0)
+        self._rs_step_cb.setChecked(bool(rs.get("step_format", defaults["step_format"])))
+        self._rs_round_t_spin.setValue(int(rs.get("round_t", defaults["round_t"])))
+        self._rs_round_y_spin.setValue(int(rs.get("round_y", defaults["round_y"])))
+
+    # ---- Tab 6: Update Log ----------------------------------------------------
 
     def _build_update_log_tab(self) -> QWidget:
         # 懒导入：datalog 包 __init__ 会拉起主页面，模块级 import 形成循环依赖
@@ -1204,7 +1388,7 @@ class N6705CSettingsDialog(QDialog):
             parts.append('<p style="font-size:5px; margin:0;">&nbsp;</p>')
         self._update_log_view.setHtml("".join(parts))
 
-    # ---- Tab 6: About ---------------------------------------------------------
+    # ---- Tab 7: About ---------------------------------------------------------
 
     def _build_about_tab(self) -> QWidget:
         tab = QWidget()
@@ -1289,7 +1473,7 @@ class N6705CSettingsDialog(QDialog):
             "将执行以下还原操作：\n\n"
             "1. 清空默认仪器列表（default_devices.json）\n"
             "2. 清空跨网段扫描配置（discovery.json）\n"
-            "3. 重置本页设置（datalog_settings.json，含 DLog 保存 / 摘要参数）\n"
+            "3. 重置本页设置（datalog_settings.json，含 DLog 保存 / 摘要 / 阶段重采样参数）\n"
             "4. 清除窗口位置记忆（window_geometry.json）\n"
             "5. 波形摘要算法恢复默认（stalta，清空参数覆盖）\n\n"
             "已连接的仪器不会断开。是否继续？",
@@ -1340,6 +1524,7 @@ class N6705CSettingsDialog(QDialog):
         self._max_stages_spin.setValue(int(ws_cfg.get("max_stages", 40)))
         self._lttb_spin.setValue(int(ws_cfg.get("lttb_threshold", 3000)))
         self._pelt_max_n_spin.setValue(int(ws_cfg.get("pelt_max_n", 4000)))
+        self._reload_stage_resample_controls()
         idx = self._wave_algo_combo.findData("stalta")
         if idx >= 0:
             self._wave_algo_combo.setCurrentIndex(idx)
@@ -1407,6 +1592,23 @@ class N6705CSettingsDialog(QDialog):
             "pelt_max_n": self._pelt_max_n_spin.value(),
         }
         self._apply_waveform_algo_settings()
+
+        # 5) Stage Resample
+        self._settings["stage_resample"] = {
+            "min_size": self._rs_min_size_spin.value(),
+            "beta": self._rs_beta_spin.value(),
+            "jump": self._rs_jump_spin.value(),
+            "L_short": self._rs_lshort_spin.value(),
+            "abs_tol": self._rs_abs_tol_spin.value(),
+            "rel_tol": self._rs_rel_tol_spin.value(),
+            "pull_pre_spike": self._rs_pull_cb.isChecked(),
+            "pull_max_len": self._rs_pull_max_len_spin.value(),
+            "spike_ratio": self._rs_spike_ratio_spin.value(),
+            "time_mode": self._rs_time_mode_combo.currentText(),
+            "step_format": self._rs_step_cb.isChecked(),
+            "round_t": self._rs_round_t_spin.value(),
+            "round_y": self._rs_round_y_spin.value(),
+        }
 
         if not save_datalog_app_settings(self._settings):
             QMessageBox.warning(self, "保存失败", "写入 datalog_settings.json 失败，请查看日志。")

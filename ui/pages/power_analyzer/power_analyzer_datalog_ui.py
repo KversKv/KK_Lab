@@ -67,6 +67,13 @@ from ui.pages.power_analyzer.datalog.workers import (
     _ScanWorker,
     _ConnectWorker,
     _DatalogWorker,
+    _StageResampleWorker,
+)
+# 按阶段重采样算法（docs/plans/datalog_algorithm.md）：实现位于 core 层，此处兼容 re-export。
+from core.n6705c.datalog_resample import (
+    ResampleConfig,
+    resample_stages,
+    write_stage_files,
 )
 from ui.pages.power_analyzer.datalog.datalog_ui import N6705CDatalogUI
 from ui.pages.power_analyzer.datalog.standalone import _StandaloneTitleBar, _StandaloneDatalogWindow

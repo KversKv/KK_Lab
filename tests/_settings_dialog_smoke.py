@@ -55,10 +55,10 @@ def test_auto_save_paths():
 def test_dialog_construction():
     app = QApplication.instance() or QApplication([])
     dialog = m.N6705CSettingsDialog(None)
-    assert dialog._tabs.count() == 5
-    titles = [dialog._tabs.tabText(i) for i in range(5)]
+    assert dialog._tabs.count() == 7
+    titles = [dialog._tabs.tabText(i) for i in range(7)]
     assert titles == ["Instruments", "Network Scan", "DLog Save",
-                      "Waveform Summary", "About"], titles
+                      "Waveform Summary", "Stage Resample", "Update Log", "About"], titles
     # 仪器编辑子对话框
     edit = m._InstrumentEditDialog(dialog)
     edit._ip_edit.setText("10.0.0.5")

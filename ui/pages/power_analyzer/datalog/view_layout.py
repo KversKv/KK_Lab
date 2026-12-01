@@ -1439,7 +1439,7 @@ class LayoutViewMixin:
         self._show_left_panel(None)
 
     def _on_open_settings_dialog(self):
-        """底部控制栏设置齿轮：弹出六标签设置对话框（仪器/网段/DLog/摘要/更新日志/关于）。"""
+        """底部控制栏设置齿轮：弹出七标签设置对话框（仪器/网段/DLog/摘要/阶段重采样/更新日志/关于）。"""
         dialog = N6705CSettingsDialog(self)
         dialog.exec()
 
@@ -1510,7 +1510,7 @@ class LayoutViewMixin:
             {
                 "target": self.export_btn,
                 "title": "第 9 步：导出数据",
-                "text": "点击 Export Datalog 将数据导出为 CSV 或 DLOG 文件；旁边的 Import 按钮可导入外部数据文件进行对比分析。\nDLOG 原始导出仅适用于已有 N6705C 原始数据的情况。",
+                "text": "点击 Export Datalog 将数据导出为 CSV、DLOG 或 Stage Resample（阶段边界时间 + 阶段均值）文件；旁边的 Import 按钮可导入外部数据文件进行对比分析。\nDLOG 原始导出仅适用于已有 N6705C 原始数据的情况。",
             },
             {
                 "target": None,

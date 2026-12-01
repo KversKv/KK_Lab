@@ -56,6 +56,8 @@ class N6705CDatalogUI(QWidget, ConnectionViewMixin, LayoutViewMixin, ChannelConf
 
         self._record_thread = None
         self._record_worker = None
+        self._stage_resample_thread = None
+        self._stage_resample_worker = None
         # 一键引导覆盖层（GuideTourOverlay），None 表示未在引导中
         self._guide_tour = None
 
@@ -239,6 +241,11 @@ class N6705CDatalogUI(QWidget, ConnectionViewMixin, LayoutViewMixin, ChannelConf
                 self._record_worker.stop()
             self._record_thread.quit()
             self._record_thread.wait(3000)
+        if self._stage_resample_thread and self._stage_resample_thread.isRunning():
+            if self._stage_resample_worker:
+                self._stage_resample_worker.stop()
+            self._stage_resample_thread.quit()
+            self._stage_resample_thread.wait(3000)
         for attr in ("_scan_thread", "_connect_thread"):
             thread = getattr(self, attr, None)
             if thread is not None and thread.isRunning():

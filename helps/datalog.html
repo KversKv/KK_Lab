@@ -74,7 +74,9 @@
 <ul>
   <li><b>.csv</b> — 每通道使用独立 Time/Value 列，保留原始时间位置；不等长或稀疏数据尾部留空，同时导出自定义标注与通道重命名信息</li>
   <li><b>.dlog</b> — 原始二进制 Datalog 数据（需先有采集或导入的原始数据）</li>
+  <li><b>Stage Resample</b> — 把每个可见通道压缩为「阶段边界时间 + 阶段均值」序列，输出 stages.txt（时间/均值两列）与 stages_stats.txt（每段 t_start / t_end / n / mean / max / min / std）。多通道时文件名自动附加通道名。检测与合并参数在设置对话框 <b>Stage Resample</b> 页签调整；可选外部阶段日志文件（每行一个时刻，秒）优先于自动检测。</li>
 </ul>
+<p>Stage Resample 两点注意：阶段均值会削低平台峰值（如 199 A 脉冲含过渡点后均值约 177 A），关心峰值时请看统计文件的 max 列；紧凑格式在下游做线性插值时阶梯会变斜坡，此场景请在参数页开启 Step Format（每段输出起止两点）。电流/电压/功率分别以 A / V / W 导出。</p>
 
 <h3>自动保存（DLog Save）</h3>
 <p>在设置对话框的 <b>DLog Save</b> 页签中可开启录制正常结束后的自动写盘（.dlog），支持命名模板占位符 {date} / {time} / {datetime} / {seq}（递增序号）。录制出错时自动跳过保存。原始 .dlog 自动保存与 DLOG 导出仅适用于 N6705C 原生数据；IT2705 ELOG 采样数据可导出 CSV。</p>
@@ -85,6 +87,7 @@
   <li><b>Network Scan</b> — 配置设备搜索的额外网段</li>
   <li><b>DLog Save</b> — 自动保存目录与命名模板</li>
   <li><b>Waveform Summary</b> — 波形摘要事件检测算法参数</li>
+  <li><b>Stage Resample</b> — 按阶段重采样导出参数：最少段长、PELT 惩罚/步长、短段吸收、合并容差、尖峰前拉、边界时间取法、Step Format 与输出小数位</li>
   <li><b>Update Log</b> — 按日期分组的改动要点，支持 EN/中文 切换与跨行选中复制（Ctrl+A 全选）</li>
   <li><b>About</b> — 版本信息、配置目录、还原默认设置</li>
 </ul>

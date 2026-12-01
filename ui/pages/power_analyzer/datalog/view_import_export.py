@@ -5,12 +5,14 @@ import os
 import re
 import traceback
 import numpy as np
+from PySide6.QtCore import QThread
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
     QFileDialog,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QMessageBox,
     QPushButton,
     QRadioButton,
@@ -24,7 +26,10 @@ from instruments.power.keysight.n6705c_datalog_process import (
     paired_samples,
 )
 from ui.pages.power_analyzer import datalog_style as dss
-from ui.pages.power_analyzer.datalog.helpers import _display_label, _parse_ch_label, _sort_key_for_label
+from ui.pages.power_analyzer.datalog.helpers import _display_label, _parse_ch_label, _sort_key_for_label, _unit_for_label
+from ui.pages.power_analyzer.datalog.workers import _StageResampleWorker
+from ui.pages.power_analyzer.power_analyzer_settings_dialog import stage_resample_params
+from ui.widgets.toast_notification import ToastNotification
 from log_config import get_logger
 
 logger = get_logger(__name__)
@@ -257,13 +262,16 @@ class ImportExportViewMixin:
         if not self.datalog_data:
             return
 
-        mode = self._show_export_dialog()
-        if mode is None:
+        result = self._show_export_dialog()
+        if result is None:
             return
+        mode, stage_log_path = result
         if mode == "combined":
             self._export_combined_csv()
         elif mode == "marker":
             self._export_marker_csv()
+        elif mode == "stage":
+            self._export_stage_resample(stage_log_path)
         else:
             self._export_standard()
 
@@ -345,6 +353,50 @@ class ImportExportViewMixin:
                             f"    for currently visible channels (.csv or .dlog).\n"
                             f"    Region: {lo:.4f}s ~ {hi:.4f}s")
 
+        rb_stage = QRadioButton(
+            f"Stage Resample  (visible channels only: {visible_count})"
+        )
+        group.addButton(rb_stage)
+        layout.addWidget(rb_stage)
+
+        stage_hint = QLabel("    Compresses each visible channel into stage boundary\n"
+                            "    times + stage means (stages.txt + _stats.txt).\n"
+                            "    Parameters: Settings > Stage Resample.")
+        stage_hint.setStyleSheet(dss.HINT_TEXT_STYLE)
+        layout.addWidget(stage_hint)
+
+        if visible_count == 0:
+            rb_stage.setEnabled(False)
+            stage_hint.setText("    (No visible channels — enable at least one in Channel Config)")
+            stage_hint.setStyleSheet(dss.HINT_ERROR_STYLE)
+
+        log_row = QHBoxLayout()
+        log_row.setSpacing(6)
+        log_edit = QLineEdit()
+        log_edit.setReadOnly(True)
+        log_edit.setPlaceholderText("Optional stage log (one time per line, seconds)")
+        log_browse = QPushButton("Browse...")
+        log_row.addWidget(log_edit, 1)
+        log_row.addWidget(log_browse)
+        layout.addLayout(log_row)
+        log_edit.setEnabled(False)
+        log_browse.setEnabled(False)
+
+        def _on_stage_toggled(checked):
+            log_edit.setEnabled(checked)
+            log_browse.setEnabled(checked)
+
+        rb_stage.toggled.connect(_on_stage_toggled)
+
+        def _browse_stage_log():
+            path, _ = QFileDialog.getOpenFileName(
+                dialog, "Select Stage Log", "",
+                "Text Files (*.txt *.csv *.log);;All Files (*)")
+            if path:
+                log_edit.setText(path)
+
+        log_browse.clicked.connect(_browse_stage_log)
+
         btn_layout = QHBoxLayout()
         btn_layout.setSpacing(8)
         btn_layout.addStretch()
@@ -356,13 +408,16 @@ class ImportExportViewMixin:
         btn_layout.addWidget(ok_btn)
         layout.addLayout(btn_layout)
 
-        result = {"mode": None}
+        result = {"mode": None, "stage_log": ""}
 
         def _accept():
             if rb_marker.isChecked():
                 result["mode"] = "marker"
             elif rb_combined.isChecked():
                 result["mode"] = "combined"
+            elif rb_stage.isChecked():
+                result["mode"] = "stage"
+                result["stage_log"] = log_edit.text().strip()
             else:
                 result["mode"] = "standard"
             dialog.accept()
@@ -372,7 +427,84 @@ class ImportExportViewMixin:
 
         if dialog.exec() != QDialog.Accepted:
             return None
-        return result["mode"]
+        return result["mode"], result["stage_log"]
+
+    def _export_stage_resample(self, stage_log_path=""):
+        """按阶段重采样导出：可见通道 → SI 单位 → QThread worker 计算 + 写盘。"""
+        if getattr(self, "_stage_resample_thread", None) is not None:
+            self._show_stage_toast(
+                "Stage resample export already running", ToastNotification.TYPE_INFO)
+            return
+        visible = sorted(self._get_visible_keys(), key=_sort_key_for_label)
+        if not visible:
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Stage Resample", "stages.txt",
+            "Text Files (*.txt);;All Files (*)")
+        if not path:
+            return
+        data = self._ai_waveform_data()
+        channels = []
+        for label in visible:
+            ch = data.get(label)
+            if not ch or not ch.get("time"):
+                continue
+            unit = _unit_for_label(label)
+            factor = 1e-3 if unit in ("mA", "mV", "mW") else 1.0
+            channels.append({
+                "label": label,
+                "display": _display_label(label),
+                "time": np.asarray(ch["time"], dtype=float),
+                "values": np.asarray(ch["values"], dtype=float) * factor,
+            })
+        if not channels:
+            return
+        params = stage_resample_params()
+        self._stage_resample_thread = QThread()
+        self._stage_resample_worker = _StageResampleWorker(
+            channels, path, params, stage_log_path)
+        self._stage_resample_worker.moveToThread(self._stage_resample_thread)
+        self._stage_resample_thread.started.connect(self._stage_resample_worker.run)
+        self._stage_resample_worker.result_ready.connect(self._on_stage_resample_result)
+        self._stage_resample_worker.error.connect(self._on_stage_resample_error)
+        self._stage_resample_worker.finished.connect(self._stage_resample_thread.quit)
+        self._stage_resample_thread.finished.connect(self._stage_resample_worker.deleteLater)
+        self._stage_resample_thread.finished.connect(self._stage_resample_thread.deleteLater)
+        self._stage_resample_thread.finished.connect(self._on_stage_resample_finished)
+        self._stage_resample_thread.start()
+
+    def _on_stage_resample_result(self, payload):
+        summaries = payload.get("channels", [])
+        if not summaries:
+            self._show_stage_toast(
+                "Stage resample: no output", ToastNotification.TYPE_INFO)
+            return
+        lines = []
+        for s in summaries:
+            m = s["metrics"]
+            pct = m.get("charge_error_pct")
+            pct_s = (f"{pct:.4f}%" if pct is not None
+                     else f"abs {m.get('charge_error_abs', 0.0):.3e}")
+            lines.append(
+                f"{s['display']}: {m['n_stages']} stages, {m['compression']:.0f}x, "
+                f"charge err {pct_s}, RMS {m['rms_error']:.3f}")
+        logger.info("Stage resample export: %s", "; ".join(lines))
+        self._show_stage_toast(
+            "Stage resample exported\n" + "\n".join(lines), ToastNotification.TYPE_SUCCESS)
+
+    def _on_stage_resample_error(self, msg):
+        logger.error("Stage resample export failed: %s", msg)
+        self._show_stage_toast(
+            "Stage resample export failed, see log", ToastNotification.TYPE_ERROR)
+
+    def _on_stage_resample_finished(self):
+        self._stage_resample_worker = None
+        self._stage_resample_thread = None
+
+    def _show_stage_toast(self, message, toast_type):
+        if not hasattr(self, "_stage_toast"):
+            self._stage_toast = ToastNotification()
+        self._stage_toast.show_toast(message, toast_type, self)
 
     def _export_standard(self):
         path, selected_filter = QFileDialog.getSaveFileName(
