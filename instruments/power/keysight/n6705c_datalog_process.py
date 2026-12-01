@@ -254,8 +254,16 @@ def _parse_csv_field(field):
 
 
 def import_csv_file(path):
-    with open(path, "r", encoding="utf-8") as f:
-        raw_text = f.read()
+    with open(path, "rb") as f:
+        raw_bytes = f.read()
+    # 仪器/Excel 在中文系统导出的 CSV 可能是 GBK/ANSI 编码，逐级回退解码
+    for enc in ("utf-8-sig", "gbk", "latin-1"):
+        try:
+            raw_text = raw_bytes.decode(enc)
+            break
+        except UnicodeDecodeError:
+            continue
+    logger.info("import_csv_file: %s decoded as %s", path, enc)
 
     section_data = raw_text
     custom_labels = []

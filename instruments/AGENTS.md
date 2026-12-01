@@ -45,7 +45,7 @@
 - **§6 断线重连**：`is_connected()` 不假设恒真；`read/write` 前要有超时保护，异常落盘日志并通知 UI。
 - **§13 温箱 Modbus CRC**：VT6002 用 Modbus RTU（CRC16），串口参数需严格匹配；超时建议 2–3s（默认 1s 不够）。
 - **温箱串口瞬时中断（WriteFile AccessDenied / WinError 5）**：USB-RS485 受压缩机强电干扰 / USB 电源管理挂起会瞬时拒写，pyserial 抛 `SerialException("WriteFile failed ...")`，重开串口（`disconnect()+connect()`）即可恢复；`TemperatureStabilizer` 新增 `max_read_failures`（默认 0=不限制，>0 时连续 N 次 PV 读失败抛 RuntimeError）防止稳定等待期串口断开还静默干等到 watchdog。
-- **§14 N6705C Datalog 格式**：二进制 + CSV 混合，解析走 [power/keysight/n6705c_datalog_process.py](./power/keysight/n6705c_datalog_process.py)，不要重复造轮子。
+- **§14 N6705C Datalog 格式**：二进制 + CSV 混合，解析走 [power/keysight/n6705c_datalog_process.py](./power/keysight/n6705c_datalog_process.py)，不要重复造轮子。CSV 导入禁写死 utf-8：中文系统导出常为 GBK/ANSI，`import_csv_file` 已按 utf-8-sig→gbk→latin-1 回退解码。
 - **VISA 数值响应禁用 `[:-1]` 去换行**：必须用 `strip()`，否则无换行时会截掉科学计数法指数末位（`E-01 → E-0`，读数放大 10 倍）。
 - **IT2705 PS 模式限流前提 = 电压优先（真机 2026-11）**：`CURR:LIM` 是**电压优先**（`FUNC VOLT`）下才生效的限流值；电流优先（`FUNC CURR`）时 PS 通道按 `CURR` 定值输出，限流不起作用。优先级不随 `EMUL` 切换重置（面板可改），`set_mode(PS4Q/PS2Q/PS1Q)` 已自动补写 `FUNC VOLT`；显式控制用 `set_function(ch, "VOLT"/"CURR")`。另：`CURR?` 读回值随优先级变化——电压优先下镜像 `CURR:LIM`，电流优先下才是电流定值。
 - **IT2705 MEAS 耗时 = 通道积分时间（真机 2026-11）**：`MEAS:*?` 按 `SENS:APER` 积分开后才返回，面板可设到 20.48s（NPLC 1024），远超 VISA 10s 超时——超时后迟到响应污染 socket 缓冲，后续读写全部错位，仪器报 Query Interrupted/Invalid Command。`measure_voltage/current/power` 已封装"查 APER→>0.02 临时压到 0.02→测量→恢复"（`MEAS_APER_FAST`），APER 查询按通道 5s TTL 缓存（`MEAS_APER_CACHE_TTL_S`，面板手动改 APER 最坏 5s 后自愈）；输出 OFF 时测量返回 `nan`，`_query_float` 视为无有效测量值抛 ValueError。`FETC:*?` 仅返回已完成采集的缓存，不能替代实时测量。
