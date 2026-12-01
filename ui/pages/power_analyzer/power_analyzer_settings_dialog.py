@@ -59,6 +59,13 @@ logger = get_logger(__name__)
 
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
+    ("2026-12-01", [
+        "AI Assistant now analyzes imported waveforms on the same aligned time axis as the chart: zoomed-window summaries and Marker A/B statistics correctly cover file-imported channels with time offsets.",
+        "Fixed combined CSV re-import applying time offsets twice: reopened files now keep the exact timeline of the original session.",
+    ], [
+        "AI 助手现按与图表一致的对齐时间轴分析导入波形：缩放窗口摘要与 Marker A/B 区间统计正确覆盖带时差的导入通道。",
+        "修复合并 CSV 重新导入时时差被双重应用：重开文件的时间轴与原会话完全一致。",
+    ]),
     ("2026-11-26", [
         "MEASUREMENT table height now adapts to window height: extra height fills the table until all rows fit, then goes to the Datalog Viewer.",
         "Added an invisible drag handle in the gap between the chart and MEASUREMENT: hover to reveal the grip, drag to resize the table manually.",

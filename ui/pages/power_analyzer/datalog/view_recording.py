@@ -686,22 +686,48 @@ class RecordingViewMixin:
             self._record_worker.stop()
             self.start_btn.setEnabled(False)
 
+    def _ai_waveform_data(self):
+        """AI 链路统一数据源：时间轴换算为图表同款有效时间（raw + B机/文件对齐时差）。
+
+        可见窗口 / Marker / 摘要 / drill-down / 波形 CSV 导出全部以有效时间为准，
+        否则导入波形带时差时按原始时间切片会错位（导入通道被静默丢弃或取错段）。
+        无时差的通道直接复用原 dict，不做拷贝。
+        """
+        data = {}
+        for label, channel in self.datalog_data.items():
+            if not isinstance(channel, dict):
+                continue
+            off = self._get_total_time_offset(label)
+            if off != 0.0:
+                times = channel.get("time") or []
+                eff = (np.asarray(times, dtype=np.float64) + off).tolist()
+                channel = {**channel, "time": eff}
+            data[label] = channel
+        return data
+
     def get_waveform_data(self):
-        """返回当前内存中的波形数据（供 AI 摘要），结构 {label: {time, values}}。"""
-        return self.datalog_data
+        """返回当前内存中的波形数据（供 AI 摘要/导出），结构 {label: {time, values}}。
+
+        时间轴为含对齐时差的有效时间，与图表横轴一致。
+        """
+        return self._ai_waveform_data()
 
     def _data_time_extent(self):
-        """返回当前内存波形的整体时间范围 (t_min, t_max)，无数据返回 None。"""
+        """返回当前内存波形的整体时间范围 (t_min, t_max)，无数据返回 None。
+
+        按有效时间（含 B机/文件对齐时差）计算，与图表横轴坐标一致。
+        """
         t_min = None
         t_max = None
-        for channel in self.datalog_data.values():
+        for label, channel in self.datalog_data.items():
             if not isinstance(channel, dict):
                 continue
             times = channel.get("time") or []
             if not times:
                 continue
-            c_min = times[0]
-            c_max = times[-1]
+            off = self._get_total_time_offset(label)
+            c_min = times[0] + off
+            c_max = times[-1] + off
             t_min = c_min if t_min is None else min(t_min, c_min)
             t_max = c_max if t_max is None else max(t_max, c_max)
         if t_min is None or t_max is None:
@@ -747,6 +773,7 @@ class RecordingViewMixin:
 
         x_range=None → 全量；否则按 [x0, x1] 快速切片后构建摘要。
         marker={"a","b"} → 附带 Marker A→B 区间派生统计。
+        数据时间轴统一为有效时间（含 B机/文件对齐时差），与图表横轴一致。
         """
         from core.ai.config import AISettings
         from core.ai.providers.waveform_provider import (
@@ -757,7 +784,7 @@ class RecordingViewMixin:
 
         if not self.datalog_data:
             return None
-        data = dict(self.datalog_data)
+        data = self._ai_waveform_data()
         settings = AISettings.load()
         algo = settings.waveform_event_algo
         algo_params = settings.waveform_algo_params.get(algo, {})
@@ -790,23 +817,29 @@ class RecordingViewMixin:
             digest.marker_segment = marker_segment_stats(
                 data, marker.get("a"), marker.get("b")
             )
+        if any(self._get_total_time_offset(lbl) != 0.0 for lbl in data):
+            digest.note = (getattr(digest, "note", "") or "") + (
+                "；时间轴为含 B机/导入文件对齐时差的有效时间（与图表横轴一致）"
+            )
         return digest
 
     def get_waveform_data_windowed(self):
         """返回按当前可见窗口裁剪后的波形数据，供 AI drill-down 钳制范围。
 
         未缩放（看全程）时返回完整数据。仅在 UI 线程调用。
+        时间轴为有效时间（含 B机/文件对齐时差），与图表横轴一致。
         """
         if not self.datalog_data:
             return None
+        data = self._ai_waveform_data()
         x_range = self.get_visible_x_range()
         if x_range is None:
-            return dict(self.datalog_data)
+            return data
         from core.ai.providers.waveform_provider import slice_channel_fast
 
         lo, hi = x_range
         windowed = {}
-        for label, channel in self.datalog_data.items():
+        for label, channel in data.items():
             if not isinstance(channel, dict):
                 continue
             times = channel.get("time") or []
@@ -822,7 +855,7 @@ class RecordingViewMixin:
                 lo,
                 hi,
             )
-            return dict(self.datalog_data)
+            return data
         return windowed
 
     def _on_data_ready(self, data):

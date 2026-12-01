@@ -4,6 +4,7 @@
 import os
 import re
 import traceback
+import numpy as np
 from PySide6.QtWidgets import (
     QButtonGroup,
     QDialog,
@@ -186,13 +187,29 @@ class ImportExportViewMixin:
                 if new_prefix:
                     self._file_time_offsets[new_prefix] = off_val
 
+        # 合并导出写入的是有效时间（raw+时差）且随文件携带 [TIME_OFFSETS]，
+        # 上方恢复时差后若不减回，显示/AI 链路会双重应用时差（波形整体平移）。
+        # 按恢复后实际生效的时差减回 raw，保证重开文件的时间轴与导出前一致。
+        for key, ch in remapped_data.items():
+            if not isinstance(ch, dict):
+                continue
+            off = self._get_total_time_offset(key)
+            if off != 0.0:
+                times = ch.get("time") or []
+                ch["time"] = (np.asarray(times, dtype=np.float64) - off).tolist()
+
         self._sync_checkboxes_to_data()
 
         if custom_labels:
             for lbl in custom_labels:
                 ch_raw = lbl.get("channel", "")
                 if ch_raw:
-                    lbl["channel"] = _remap_key(ch_raw)
+                    new_ch = _remap_key(ch_raw)
+                    lbl["channel"] = new_ch
+                    # 标签时间存有效时间；导出时同样被加了时差，此处减回
+                    off = self._get_total_time_offset(new_ch)
+                    if off != 0.0:
+                        lbl["time"] = lbl.get("time", 0.0) - off
             self.custom_labels.extend(custom_labels)
             self._refresh_labels_display()
 
