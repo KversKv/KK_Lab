@@ -1,0 +1,111 @@
+# -*- coding: utf-8 -*-
+"""波形摘要注入链路回归（2026-12-01「AI 读不到内容」事故）。
+
+事故链：事件感知降采样在事件区保留全密度（244k 点 → 18917 形状点 ≈ 360KB 单行）
+→ clip_context_block 遇超预算单行整体中止 → 模型只收到标题+省略标记。
+覆盖：①裁剪器跳过超大行保住结构化摘要；②摘要文本形状点封顶；
+③真实样本 Temp_Docs/test.dlog（缺则 test.csv）端到端（均缺失时跳过）。
+"""
+from pathlib import Path
+
+import pytest
+
+from core.ai import context_budget
+from core.ai.prompt_manager import format_waveform_digest
+from core.ai.providers.waveform_provider import build_digest
+
+
+def test_clip_skips_oversized_line_keeps_summary():
+    lines = [
+        "[波形数据摘要]",
+        "分析范围：全程",
+        "- 通道 CH1 I（244141 点）：min=-4.5 mA，max=205.1 mA，avg=14.4 mA",
+        "  · 尖峰事件（按时间聚簇计 20 处）：事件1[0.0029~0.0045]s 峰值=201.7 mA",
+        "[降采样形状点（LTTB，仅供观察趋势，非原始精度）]",
+        "- CH1 I: " + ", ".join(["(0.123456,7.89)"] * 30000),
+    ]
+    clipped = context_budget.clip_context_block("\n".join(lines), 2000)
+    assert "[波形数据摘要]" in clipped
+    assert "通道 CH1 I" in clipped
+    assert "尖峰事件" in clipped
+    assert "已省略中段" in clipped
+    assert context_budget.estimate_tokens(clipped) <= 2000 + 60
+
+
+def test_clip_small_text_unchanged():
+    text = "[波形数据摘要]\n- 通道 CH1 I：avg=1 mA"
+    assert context_budget.clip_context_block(text, 2000) == text
+
+
+def test_digest_shape_points_capped():
+    n = 20000
+    data = {"CH1 I": {"time": [i * 1e-3 for i in range(n)], "values": [1.0] * n}}
+    digest = build_digest(data)
+    # 模拟事件感知降采样产物：形状点远超 base_points
+    digest.downsampled["CH1 I"] = {
+        "time": data["CH1 I"]["time"], "values": data["CH1 I"]["values"],
+    }
+    text = format_waveform_digest(digest)
+    shape = next(ln for ln in text.splitlines() if ln.startswith("- CH1 I:"))
+    assert shape.count("(") <= 1500
+    assert "已再压缩至每通道 ≤1500 点" in text
+    # 未超限的通道不加压缩注记
+    small = build_digest({"CH1 I": {"time": [0.0, 1.0], "values": [1.0, 2.0]}})
+    assert "已再压缩" not in format_waveform_digest(small)
+
+
+_TEMP_DOCS = Path(__file__).resolve().parents[3] / "Temp_Docs"
+_DLOG_PATH = _TEMP_DOCS / "test.dlog"
+_CSV_PATH = _TEMP_DOCS / "test.csv"
+
+
+def _build_user_wave_text(wave_text: str, cap: int = 8192) -> str:
+    """走真实注入路径：PromptManager.build_messages 的波形裁剪分支。"""
+    from core.ai.prompt_manager import BudgetConfig, PromptManager
+
+    pm = PromptManager(enable_log_masking=False)
+    messages = pm.build_messages(
+        page_key="datalog", history=[], user_text="解读数据",
+        budget=BudgetConfig(max_context_block_tokens=cap, waveform_block_tokens=cap),
+        waveform_context=wave_text,
+    )
+    return messages[-1]["content"]
+
+
+def test_marker_section_survives_shape_budget():
+    # Marker 段在形状点之后，裁剪不得把它随形状点一起丢弃
+    lines = [
+        "[波形数据摘要]",
+        "- 通道 CH1 I（100 点）：avg=1 mA",
+        "[降采样形状点（LTTB，仅供观察趋势，非原始精度）]",
+        "- CH1 I: " + ", ".join(["(0.123456,7.89)"] * 30000),
+        "[Marker A→B 区间] A=0.1s, B=0.2s, 时长=0.1s",
+        "- 通道 CH1 I（50 点）：avg=2 mA",
+    ]
+    text = _build_user_wave_text("\n".join(lines), cap=2000)
+    assert "通道 CH1 I" in text
+    assert "[Marker A→B 区间]" in text
+    assert "avg=2 mA" in text
+
+
+@pytest.mark.skipif(not _DLOG_PATH.is_file() and not _CSV_PATH.is_file(),
+                    reason="Temp_Docs/test.dlog|test.csv 为 gitignore 的本机校验样本，缺失时跳过")
+def test_real_sample_digest_survives_wave_budget():
+    """端到端：真实样本事件感知摘要经 8192-token 波形预算裁剪后，
+    通道统计/尖峰事件/事件段落必须仍在（模型可分析的最小字段集）。"""
+    from instruments.power.keysight.n6705c_datalog_process import (
+        import_csv_file,
+        import_dlog_file,
+    )
+
+    if _DLOG_PATH.is_file():
+        data, _raw = import_dlog_file(str(_DLOG_PATH))
+    else:
+        data, _cl, _rn, _meta = import_csv_file(str(_CSV_PATH))
+    assert data
+    label = next(iter(data))
+    digest = build_digest(data, event_aware=True)
+    text = _build_user_wave_text(format_waveform_digest(digest))
+    assert f"通道 {label}" in text
+    assert "尖峰事件" in text
+    assert "事件感知段落" in text

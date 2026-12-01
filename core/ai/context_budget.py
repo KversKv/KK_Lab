@@ -107,17 +107,22 @@ def clip_context_block(text: str, max_tokens: int) -> str:
         if take_head:
             cost = estimate_tokens(lines[i]) + 1
             if cost > budget:
-                break
-            head_lines.append(lines[i])
-            budget -= cost
-            i += 1
+                # 单行超预算（如巨型形状点行）：跳过该行继续收其它行。
+                # 不能整体中止——否则一行超大就把结构化摘要全部裁掉，
+                # 模型只剩标题+省略标记（2026-12-01 实踩：波形摘要「读不到内容」）。
+                i += 1
+            else:
+                head_lines.append(lines[i])
+                budget -= cost
+                i += 1
         else:
             cost = estimate_tokens(lines[j]) + 1
             if cost > budget:
-                break
-            tail_lines.insert(0, lines[j])
-            budget -= cost
-            j -= 1
+                j -= 1
+            else:
+                tail_lines.insert(0, lines[j])
+                budget -= cost
+                j -= 1
         take_head = not take_head
     return "\n".join(head_lines + ["…[上下文过长，已省略中段]…"] + tail_lines)
 

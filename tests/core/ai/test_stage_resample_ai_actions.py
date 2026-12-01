@@ -2,9 +2,13 @@
 """Stage Resample AI 动作单测（handler 级，fake deps，无 Qt）。
 
 覆盖 resample_waveform_stages 试算（SI 换算/参数覆盖/stage_log/时间窗/点数保护）
-与 apply_stage_resample_params 受控落地（回调委托/降级）。
+与 apply_stage_resample_params 受控落地（回调委托/降级）；
+另含基于 Temp_Docs/test.dlog 的三阶段闭环校验（小窗标定→全波形提取，文件缺失时跳过）。
 """
+from pathlib import Path
+
 import numpy as np
+import pytest
 
 from core.ai.actions.handlers.deps import ActionDeps
 from core.ai.actions.handlers.query import build_handlers as build_query_handlers
@@ -84,6 +88,62 @@ def test_point_cap_guard():
     h = _query_handlers(data=data)
     res = h["resample_waveform_stages"]({})
     assert not res["ok"] and "点数过多" in res["_message"]
+
+
+def test_point_cap_guard_respects_jump():
+    # 保护按评估网格点数 n/jump 计：jump 足够大时放行（全波形提取路径）
+    n = 60001
+    data = {"CH1 I": {"time": [i * DT for i in range(n)], "values": [5000.0] * n}}
+    h = _query_handlers(data=data)
+    res = h["resample_waveform_stages"]({"params": {"jump": 2}})
+    assert res["ok"] and res["n_points"] == n
+    still = h["resample_waveform_stages"]({"params": {"jump": 1}})
+    assert not still["ok"] and "点数过多" in still["_message"]
+
+
+_DLOG_PATH = Path(__file__).resolve().parents[3] / "Temp_Docs" / "test.dlog"
+
+
+@pytest.mark.skipif(not _DLOG_PATH.is_file(),
+                    reason="Temp_Docs/test.dlog 为 gitignore 的本机校验样本，缺失时跳过")
+def test_dlog_closed_loop_window_calibration_then_full_extraction():
+    """三阶段闭环校验（真实样本）：默认参数整窗吞成 1 段 → 小窗收紧容差
+    复现用户描述的前 5 段 → 同一 params+jump 去掉时间窗提取全波形。"""
+    from instruments.power.keysight.n6705c_datalog_process import import_dlog_file
+
+    data, _raw = import_dlog_file(str(_DLOG_PATH))
+    assert data and "CH1 I" in data
+    n_full = len(data["CH1 I"]["time"])
+    assert n_full > 60000  # 全波形必须走 jump 保护路径
+    h = _query_handlers(data=data)
+
+    # 阶段二·小窗标定：0–0.5s 窗内默认 abs_tol=3A 远大于信号幅值，整窗 1 段
+    win = {"t0": 0.0, "t1": 0.5}
+    base = h["resample_waveform_stages"](dict(win))
+    assert base["ok"] and base["stage_count"] == 1
+    # 收紧 abs_tol/rel_tol 后复现前 5 段（电平/边界对照「用户描述」）
+    cal = h["resample_waveform_stages"](
+        dict(win, params={"abs_tol": 0.002, "rel_tol": 0.02}))
+    assert cal["ok"] and cal["stage_count"] >= 5
+    s = cal["stages"]
+    assert abs(s[0]["mean"] - 0.0333) < 0.002
+    assert abs(s[0]["t_end"] - 0.002478) < 1e-4
+    assert abs(s[1]["mean"] - 0.0165) < 0.002
+    assert abs(s[2]["mean"] - 0.0741) < 0.005
+    assert abs(s[3]["mean"] - 0.0218) < 0.002
+    assert abs(s[4]["mean"] - 0.0168) < 0.002
+
+    # 阶段三·全波形提取：无 jump 被保护拒绝；同一 params+jump=5 放行
+    tuned = {"abs_tol": 0.002, "rel_tol": 0.02}
+    rejected = h["resample_waveform_stages"]({"params": tuned})
+    assert not rejected["ok"] and "点数过多" in rejected["_message"]
+    full = h["resample_waveform_stages"](
+        {"params": dict(tuned, jump=5), "max_stages_report": 5})
+    assert full["ok"] and full["n_points"] == n_full
+    assert full["stage_count"] > 1000
+    assert full["metrics"]["compression"] > 50
+    assert abs(full["metrics"]["charge_error_pct"]) < 1.0
+    assert len(full["stages"]) == 5  # 报告只回前 N 段，控制回灌 token
 
 
 def test_apply_params_callback_delegation():

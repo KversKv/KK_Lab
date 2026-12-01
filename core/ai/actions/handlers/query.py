@@ -131,10 +131,12 @@ SPECS: list[ActionSpec] = [
     ActionSpec(
         name="resample_waveform_stages",
         description=(
-            "Stage Resample 试算：对指定通道（缺省第一个电流通道）全量数据按给定参数"
-            "做按阶段重采样，返回前 N 段（点数/均值/峰值/边界时间）与电荷量误差/RMS/压缩比，"
-            "数值为 SI 单位（A/V/W）。用于对照用户描述的阶段特征迭代推导最适配的分段参数；"
-            "收敛后用 apply_stage_resample_params 落地。数据量大时用 t0/t1 收窄或增大 jump。"
+            "Stage Resample 试算：对指定通道（缺省第一个电流通道）按给定参数做按阶段重采样，"
+            "返回前 N 段（点数/均值/峰值/边界时间）与电荷量误差/RMS/压缩比，"
+            "数值为 SI 单位（A/V/W）。标准用法：先用 t0/t1 收窄到用户描述的 5 段小窗"
+            "迭代标定 params，收敛后去掉 t0/t1 用同一 params 提取全波形"
+            "（评估点数 n/jump 超 60000 时增大 params.jump），"
+            "最后用 apply_stage_resample_params 落地。"
         ),
         parameters_schema={
             "type": "object",
@@ -482,20 +484,25 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
             t, v = t[mask], v[mask]
             if t.size == 0:
                 return {"ok": False, "_message": "时间窗内无数据点。"}
-        if t.size > 60000:
+        params = args.get("params") or {}
+        if not isinstance(params, dict):
+            return {"ok": False, "_message": "params 必须为对象。"}
+        try:
+            jump = max(1, int(params.get("jump", 1)))
+        except (TypeError, ValueError):
+            jump = 1
+        # 保护按 PELT 实际评估网格点数（n/jump）计：jump 足够大时允许全波形提取。
+        if t.size / jump > 60000:
             return {
                 "ok": False,
                 "_message": (
-                    f"窗内点数过多（{int(t.size)}），请用 t0/t1 收窄时间窗，"
-                    "或传 params.jump≥2 降低计算量后重试。"
+                    f"窗内点数过多（{int(t.size)}，jump={jump} 后仍超 60000），"
+                    "请用 t0/t1 收窄时间窗，或增大 params.jump 降低计算量后重试。"
                 ),
             }
         unit = unit_for_label(label) or "mA"
         factor = 1e-3 if unit in ("mA", "mV", "mW") else 1.0
         si_unit = {"mA": "A", "mV": "V", "mW": "W"}.get(unit, unit)
-        params = args.get("params") or {}
-        if not isinstance(params, dict):
-            return {"ok": False, "_message": "params 必须为对象。"}
         merged = dict(params)
         stage_log = args.get("stage_log")
         try:

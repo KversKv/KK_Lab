@@ -38,6 +38,9 @@ def _get_local_project_rules() -> str:
 
 _KK_LAB_MEMORY_SUMMARY_BUDGET = 1500
 
+# 摘要文本中每通道形状点上限（与 build_digest 的 LTTB 目标一致）。
+_SHAPE_POINTS_CAP = 1500
+
 
 def _kk_lab_memory_summary(page_key: str | None, budget: BudgetConfig | None) -> str:
     """读取当前页面 KK Lab AI 记忆摘要（memory + lessons + _shared/cross_page_lessons）。
@@ -91,6 +94,36 @@ def _fmt(value: float) -> str:
         return f"{float(value):.6g}"
     except (TypeError, ValueError):
         return str(value)
+
+
+_SHAPE_SECTION_PREFIX = "[降采样形状点"
+
+
+def _clip_waveform_context(text: str, cap: int) -> str:
+    """波形摘要裁剪：结构化摘要（统计/事件/段落/Marker）优先保全，
+    形状点只分剩余预算——防巨型形状点行把可分析字段全部挤出（2026-12-01 实踩）。
+    """
+    lines = text.splitlines()
+    start = next(
+        (i for i, ln in enumerate(lines) if ln.startswith(_SHAPE_SECTION_PREFIX)),
+        None,
+    )
+    if start is None:
+        return context_budget.clip_context_block(text, cap)
+    end = next(
+        (i for i in range(start + 1, len(lines)) if lines[i].startswith("[")),
+        len(lines),
+    )
+    structured = "\n".join(lines[:start] + lines[end:])
+    structured = context_budget.clip_context_block(structured, cap)
+    remaining = cap - context_budget.estimate_tokens(structured)
+    if remaining <= 64:
+        return (
+            structured
+            + "\n[降采样形状点因预算省略，可用 get_waveform_window 按需取回]"
+        )
+    shape = "\n".join(lines[start:end])
+    return structured + "\n" + context_budget.clip_context_block(shape, remaining)
 
 
 def format_waveform_digest(digest, *, include_downsampled: bool = True) -> str:
@@ -177,14 +210,27 @@ def format_waveform_digest(digest, *, include_downsampled: bool = True) -> str:
             )
 
     if include_downsampled and getattr(digest, "downsampled", None):
+        from core.ai.algorithms.downsample import lttb_downsample
+
+        header_idx = len(lines)
         lines.append("[降采样形状点（LTTB，仅供观察趋势，非原始精度）]")
+        compressed = False
         for label, series in digest.downsampled.items():
-            times = series.get("time", [])
-            values = series.get("values", [])
+            times = list(series.get("time", []))
+            values = list(series.get("values", []))
+            # 事件感知降采样在事件区保留全密度，点数可远超 base_points
+            # （实测 244k 点波形 → 18917 形状点 ≈ 360KB 单行），注入前再压一道。
+            if len(times) > _SHAPE_POINTS_CAP:
+                times, values = lttb_downsample(times, values, _SHAPE_POINTS_CAP)
+                compressed = True
             pairs = ", ".join(
                 f"({_fmt(t)},{_fmt(v)})" for t, v in zip(times, values)
             )
             lines.append(f"- {label}: {pairs}")
+        if compressed:
+            lines[header_idx] += (
+                f"（事件高密度区已再压缩至每通道 ≤{_SHAPE_POINTS_CAP} 点）"
+            )
 
     marker = getattr(digest, "marker_segment", None)
     if marker and marker.get("per_channel"):
@@ -308,7 +354,7 @@ class PromptManager:
                 else waveform_context
             )
             if wave_cap > 0:
-                wave = context_budget.clip_context_block(wave, wave_cap)
+                wave = _clip_waveform_context(wave, wave_cap)
             text = (
                 "【本轮波形数据（最新，以此为准）】\n"
                 "以下为当前 Marker / 屏幕可见范围对应的波形数据；"

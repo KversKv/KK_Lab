@@ -21,7 +21,7 @@
 | `get_test_sequence_status` | 无 | low | 否 | 获取当前测试序列运行状态（是否运行/暂停/步骤数） |
 | `get_waveform_window` | `label`, `t0`, `t1`, `max_points`(10-5000) | low | 否 | 波形按需放大：截取指定通道 [t0,t1] 高分辨率片段（超出 LTTB 压缩） |
 | `get_waveform_segments` | `label`, `t0`, `t1`, `pen`(0.1-1000) | low | 否 | 波形段落子结构分析（PELT 变点检测），返回形态标签/均值/峰值/宽度/电荷 |
-| `resample_waveform_stages` | `label`(可选), `t0`/`t1`(可选), `params`(对象), `stage_log`(数组), `max_stages_report`(1-100) | low | 否 | Stage Resample 试算：按参数对通道全量数据做按阶段重采样，返回前 N 段（SI 单位）+ 电荷量误差/RMS/压缩比；>60000 点拒绝并提示收窄/jump；供 AI 对照用户描述迭代分段参数 |
+| `resample_waveform_stages` | `label`(可选), `t0`/`t1`(可选), `params`(对象), `stage_log`(数组), `max_stages_report`(1-100) | low | 否 | Stage Resample 试算：按参数对通道数据做按阶段重采样，返回前 N 段（SI 单位）+ 电荷量误差/RMS/压缩比；保护按评估网格点数 n/jump>60000 拒绝（jump 足够大时放行全波形）；三阶段闭环：无 Marker 先问用户 5 段描述 → t0/t1 小窗标定 params → 去窗+jump 全波形提取 → apply 落地（datalog profile `max_tool_rounds=12`） |
 | `get_instrument_errors` | `session_id` | low | 否 | 读取已连接仪器 SCPI 错误队列（驱动 get_errors），返回错误列表/数量/has_errors |
 | `run_instrument_selftest` | `session_id` | medium | 否 | 触发仪器自检（*TST?），持 busy 租约；返回结果码与 passed 标志（0=通过） |
 | `ping_instrument` | `session_id` | low | 否 | 连通性检查（ping / identify_instrument / *IDN?），返回 alive 与 idn |

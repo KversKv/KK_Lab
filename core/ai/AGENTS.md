@@ -30,6 +30,8 @@
 - **序列草案两步流（agent 模式，orchestrator）**：模型调 `generate_sequence_draft(sequence=…)` 生成 `script_draft` 句柄（生成即本地反序列化 + preflight 校验，error 阻止登记并回显供模型修正），再调 `apply_test_config_draft(draft_id)` 经确认闭环载入画布；可用节点类型目录由 `SequenceContextProvider` 自 `NODE_REGISTRY` 生成注入（过滤旧版 `IfElse/IfThenElse` 与 `unsupported_reason` 非空节点，调整节点可见性时同步 `sequence_provider.py` 的过滤规则）。
 - **流式仅 chat 模式**：`agent / analysis / draft` 仍走非流式。
 - **模型选择优先级**：`set_model_override` > Profile > 默认。
+- **工具轮次上限按 profile 可配**：`max_tool_rounds`（缺省 `_MAX_TOOL_ROUNDS=5`），send/resume 进 agent 时读入 `_agent_max_rounds`；datalog=12（Stage Resample 标定闭环需多轮，5 轮曾中途截断）。
+- **Datalog Stage Resample 三阶段闭环**（profiles.py datalog 规则 5）：无 Marker 先问用户 5 段描述 → t0/t1 小窗标定 params → 去窗全波形一次提取 → apply 落地；`resample_waveform_stages` 点数保护按评估网格 n/jump>60000 计，jump 足够大放行全波形。
 - **SerialSessionManager 是每页面实例**，非全局单例；解析当前活动页的 `_sc_session_manager`。
 - **历史污染防控**：凡"声称已执行控制类动作"的轮次必须强制真 `tool_call`，禁止文字假装完成（见 §26）。
 - **领域经验落点**：页面级长期经验（被测对象背景、电压域划分、典型波形形态等）写 `docs/kk_lab_ai_memory/<归类>/<page_key>/memory.md`（项目级）或 `.local.md`（本机），由 `read_summary()` 自动注入 system 段，**禁止**为此改 `profiles.py` 的 `system_prompt`（那里只写页面能力边界与铁律）。`_entries_to_summary` 会过滤 `页面/来源/稳定性/类型/风险等级/关联项/验证方式` 等元数据字段行，只送 `摘要/内容/适用条件/现象/原因/处理办法` 等要点（每条上限 12 行、每类取最近 12 条），故经验务必写进 `内容` / `适用条件` 而非塞在标题或元数据里。
@@ -42,5 +44,6 @@
 - **§26 强制重试闪退**：worker `finished` 槽链里用 `singleShot(0)` 再起新 worker，会与首轮 QThread `finished→deleteLater` 清理竞态 → 无声闪退（faulthandler 为空）。必须用 `singleShot(≥50ms)`。
 - **§27 AI 经验写盘**：`resources/` 打包后只读；纠偏片段 / 快捷指令 / 项目规则写 `user_data/ai/*.local.json` / `.local.md`，加载侧按 `id` / `page_key` 合并，本机优先。
 - **波形摘要时效**：`prompt_manager.build_messages` 的 `waveform_context` 放在**本轮 user 消息开头**并附时效声明，防止模型锚定历史 Marker 旧值。
+- **波形摘要裁剪三律（2026-12-01「AI 读不到内容」事故）**：① `format_waveform_digest` 形状点每通道封顶 `_SHAPE_POINTS_CAP=1500`（事件感知降采样事件区全密度，点数可远超 base_points，实测 18917 点≈360KB 单行）；② 波形裁剪走 `_clip_waveform_context`——结构化摘要（统计/事件/段落/Marker）优先保全，形状点只分剩余预算；③ `clip_context_block` 遇超预算单行**跳过继续**收其它行，禁整体中止（否则一行超大把摘要裁成只剩标题+省略标记）。
 - **§28 推理模型空回复误报「无受控能力」**：datalog 等纯分析页（无 CAP_* 契约能力但注册了 UI 动作）仍进 agent 模式；推理模型（glm-5.2-fp8）若 `max_tokens` 过小（如 2048），推理耗尽全部 output token 导致 content 为空 → `_empty_response_fallback()` 误报「未声明任何 AI 受控能力」。修复四管齐下：① datalog profile `max_tokens` 提至 8192；② profile system_prompt 显式声明波形分析无需工具；③ `_empty_response_fallback` 检查 `_last_had_waveform` 标记，波形场景不报「无能力」而是引导重试；④ **超时同步放大**：`max_tokens` 提高后推理耗时翻倍，全局 `timeout_seconds=60` 不够——新增 `AISettings.model_timeouts` 按模型配置超时，glm-5.x-fp8 默认 180s，`_make_client(model)` 按 `timeout_for(model)` 解析。
 - **§29 推理耗尽空响应排查三件套**：orchestrator 页复现"流式响应为空"——GLM 长任务（序列草案生成）reasoning 在 content/tool_calls 输出前耗尽 max_tokens（当时 4096）；且智谱流式推理字段为 `reasoning_content` 非 `reasoning`，未兼容时 reasoning 累计也为空 → 三者全空误报。修复：① 全页 max_tokens 统一 131072，超时默认同步 300s；② `_parse_chunk`/`_parse` 兼容 `reasoning_content`；③ 空响应报错带 `finish_reason`+`max_tokens`。另：trace 的 `mode` 字段在失败路径固定记 `chat`（`_on_failed`），不代表真实请求模式，排查勿当真。

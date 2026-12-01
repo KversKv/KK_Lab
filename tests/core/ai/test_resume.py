@@ -115,6 +115,30 @@ def test_max_tool_rounds_constant():
     assert _mod._MAX_TOOL_ROUNDS >= 1
 
 
+def test_profile_max_tool_rounds_wiring():
+    """send 进入 agent 模式时须采纳 profile.max_tool_rounds（datalog=12），
+    未声明的页面回退 _MAX_TOOL_ROUNDS；防标定闭环在默认 5 轮内被截断。"""
+    from core.ai import ai_service as _mod
+    from core.ai.actions.builder import build_action_system
+    from core.ai.actions.handlers.deps import ActionDeps
+    from core.ai.profiles import get_profile
+
+    assert get_profile("datalog").get("max_tool_rounds") == 12
+    svc = _make_service()
+    svc._settings.base_url = "http://localhost"
+    svc._settings.set_runtime_api_key("test-key")
+    registry, dispatcher = build_action_system(ActionDeps())
+    svc.set_action_system(registry, dispatcher)
+    # 桩掉模型轮启动：只验证 send 的 agent 参数接线，不发起网络请求
+    svc._start_agent_round = lambda tools: None
+    svc._page_key = "datalog"
+    svc.send("试算")
+    assert svc._agent_max_rounds == 12
+    svc._page_key = "kk_serials"
+    svc.send("你好")
+    assert svc._agent_max_rounds == _mod._MAX_TOOL_ROUNDS
+
+
 def test_resume_resets_agent_rounds():
     """续跑入口须把 _agent_rounds 归零，保证每次回灌从 0 起算受 _MAX_TOOL_ROUNDS 约束。
 

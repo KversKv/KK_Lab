@@ -62,12 +62,16 @@ logger = get_logger(__name__)
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
     ("2026-12-01", [
-        "AI Assistant now asks you to describe the first five stages or special waveform features before precise Stage Resample analysis, then trial-runs the resampling with different parameters, iterates to the best fit, and saves the converged parameters for your next export (with confirmation).",
+        "AI Assistant Stage Resample now follows a three-step loop: without markers it first asks you to describe the first five stages (or any five consecutive stages), calibrates parameters inside that small time window, then extracts the whole waveform in one pass with the converged parameters and saves them for your next export (with confirmation).",
+        "AI Assistant can now run more tool rounds per request on the Datalog page, so parameter calibration no longer stops halfway with a tool-limit message; large waveforms are extracted with a coarser evaluation grid instead of being rejected.",
+        "Fixed AI Assistant reporting no waveform data on long recordings: the injected summary is now trimmed with statistics, spike events and stage segments kept intact, instead of being cut down to a title by an oversized trend-point block.",
         "New Stage Resample export: compress waveforms into stage boundary times + stage means (stages.txt + per-stage stats), with a dedicated settings tab for detection/merge/output parameters and an optional external stage log that takes priority over automatic detection.",
         "AI Assistant now analyzes imported waveforms on the same aligned time axis as the chart: zoomed-window summaries and Marker A/B statistics correctly cover file-imported channels with time offsets.",
         "Fixed combined CSV re-import applying time offsets twice: reopened files now keep the exact timeline of the original session.",
     ], [
-        "AI 助手在精确 Stage Resample 分析前会先请你描述前 5 个阶段或特殊波形特征，随后用不同参数试算重采样、迭代到最适配划分，并经确认保存收敛参数供下次导出使用。",
+        "AI 助手 Stage Resample 改为三步闭环：未打 Marker 时先请你描述前 5 段（或其它任意连续 5 段）波形，在该小时间窗内标定参数，收敛后一次性提取全波形并经确认保存参数供下次导出使用。",
+        "AI 助手在本页单次请求可执行更多轮工具调用，参数标定不再中途因「达到工具调用上限」停止；大点数波形改用更粗评估网格提取，不再被直接拒绝。",
+        "修复长录制波形下 AI 助手报「无波形数据」：注入摘要裁剪改为优先保全统计/尖峰事件/阶段段落，不再被超大趋势点块裁成只剩标题。",
         "新增 Stage Resample 导出：把波形压缩为阶段边界时间 + 阶段均值（stages.txt + 每段统计），设置新增专用参数页，支持外部阶段日志优先切分。",
         "AI 助手现按与图表一致的对齐时间轴分析导入波形：缩放窗口摘要与 Marker A/B 区间统计正确覆盖带时差的导入通道。",
         "修复合并 CSV 重新导入时时差被双重应用：重开文件的时间轴与原会话完全一致。",

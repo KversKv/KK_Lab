@@ -245,6 +245,7 @@ _MODE_CONFIG_DRAFT = "config_draft"
 _MODE_SCRIPT_DRAFT = "script_draft"
 _MODE_AGENT = "agent"
 
+# 默认工具轮次上限；可被 profile 的 max_tool_rounds 覆盖（如 datalog 标定闭环需多轮）。
 _MAX_TOOL_ROUNDS = 5
 
 _FORCE_RETRY_DELAY_MS = 50
@@ -366,6 +367,7 @@ class AIService(QObject):
         self._scheduled_task_registry = ScheduledTaskRegistry()
         self._agent_messages: list[dict] = []
         self._agent_rounds = 0
+        self._agent_max_rounds = _MAX_TOOL_ROUNDS
         self._agent_model = ""
         self._agent_temperature = 0.2
         self._agent_max_tokens = 131072
@@ -841,6 +843,9 @@ class AIService(QObject):
             self._pending_mode = _MODE_AGENT
             self._agent_messages = list(messages)
             self._agent_rounds = 0
+            self._agent_max_rounds = int(
+                profile.get("max_tool_rounds", _MAX_TOOL_ROUNDS)
+            )
             self._agent_forced_retry = False
             self._agent_model = model
             self._agent_temperature = temperature
@@ -1222,7 +1227,7 @@ class AIService(QObject):
             )
 
         self._agent_rounds += 1
-        if self._agent_rounds >= _MAX_TOOL_ROUNDS:
+        if self._agent_rounds >= self._agent_max_rounds:
             self._pending_mode = _MODE_CHAT
             self._history.append(
                 {
@@ -1369,6 +1374,9 @@ class AIService(QObject):
             self._agent_model = model
             self._agent_temperature = profile.get("temperature", 0.2)
             self._agent_max_tokens = profile.get("max_tokens", 131072)
+            self._agent_max_rounds = int(
+                profile.get("max_tool_rounds", _MAX_TOOL_ROUNDS)
+            )
             self._agent_messages = self._prompt_manager.build_messages(
                 page_key=self._page_key,
                 history=self._history,
