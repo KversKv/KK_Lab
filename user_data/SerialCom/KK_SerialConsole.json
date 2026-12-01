@@ -60,6 +60,7 @@
     "test2",
     "test1"
   ],
+  "filter_history": [],
   "quick_commands": {
     "version": "1.0",
     "last_project_id": "project_fbeb006a",
