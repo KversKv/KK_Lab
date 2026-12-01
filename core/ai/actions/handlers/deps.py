@@ -47,6 +47,8 @@ ChamberWaitStableCallback = Callable[
     [str, float, float, float], "dict[str, Any]"
 ]
 DatalogExportCallback = Callable[[str, str], "dict[str, Any]"]
+# Stage Resample 参数受控落地（UI 注入，写 datalog_settings.json，不触仪器）
+StageResampleApplyCallback = Callable[[dict], "dict[str, Any]"]
 # 调度（§3）：UI 注入，登记后据 delay_seconds 起 QTimer，到点 dispatch 目标动作。
 ScheduleRegisterCallback = Callable[[str, float], "tuple[bool, str]"]
 SessionKeyGetter = Callable[[], "str"]
@@ -101,6 +103,7 @@ class ActionDeps:
     chamber_wait_stable_callback: ChamberWaitStableCallback | None = None
 
     datalog_export_callback: DatalogExportCallback | None = None
+    stage_resample_apply_callback: StageResampleApplyCallback | None = None
 
     # 调度（§3）：登记成功后由 UI 起 QTimer，到点执行目标动作
     schedule_register_callback: ScheduleRegisterCallback | None = None

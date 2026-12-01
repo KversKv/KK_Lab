@@ -89,6 +89,32 @@ SPECS: list[ActionSpec] = [
         require_confirmation=True,
         category=CATEGORY_UI,
     ),
+    ActionSpec(
+        name="apply_stage_resample_params",
+        description=(
+            "把收敛后的 Stage Resample 参数写入 Datalog 设置（datalog_settings.json），"
+            "用户随后 Export > Stage Resample 即按新参数导出。params 字段同 "
+            "resample_waveform_stages（另支持 round_t/round_y），仅写入已知字段。"
+            "若设置对话框正打开，需关闭重开才能看到新值。"
+        ),
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "params": {
+                    "type": "object",
+                    "description": (
+                        "要写入的参数字段：min_size/beta/jump/L_short/abs_tol/rel_tol/"
+                        "pull_pre_spike/pull_max_len/spike_ratio/time_mode/step_format/"
+                        "round_t/round_y。"
+                    ),
+                }
+            },
+            "required": ["params"],
+        },
+        risk_level="medium",
+        require_confirmation=True,
+        category=CATEGORY_UI,
+    ),
 ]
 
 
@@ -154,9 +180,23 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
             return {"ok": False, "_message": "UI 动作执行异常，详见日志。"}
         return {"ok": bool(ok), "_message": message or ("已触发" if ok else "触发失败")}
 
+    def apply_stage_resample_params(args: dict) -> dict:
+        params = args.get("params")
+        if not isinstance(params, dict) or not params:
+            return {"ok": False, "_message": "params 必须为非空对象。"}
+        if deps.stage_resample_apply_callback is None:
+            return {"ok": False, "_message": "当前环境不支持 Stage Resample 参数写入。"}
+        try:
+            result = deps.stage_resample_apply_callback(params)
+        except Exception:  # noqa: BLE001
+            logger.error("apply_stage_resample_params 执行异常", exc_info=True)
+            return {"ok": False, "_message": "参数写入异常，详见日志。"}
+        return result if isinstance(result, dict) else {"ok": False, "_message": "参数写入返回异常。"}
+
     return {
         "open_page": open_page,
         "toggle_ai_panel": toggle_ai_panel,
         "list_ui_actions": list_ui_actions,
         "ui_invoke": ui_invoke,
+        "apply_stage_resample_params": apply_stage_resample_params,
     }

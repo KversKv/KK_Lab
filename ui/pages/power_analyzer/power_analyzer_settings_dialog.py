@@ -62,10 +62,12 @@ logger = get_logger(__name__)
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
     ("2026-12-01", [
+        "AI Assistant now asks you to describe the first five stages or special waveform features before precise Stage Resample analysis, then trial-runs the resampling with different parameters, iterates to the best fit, and saves the converged parameters for your next export (with confirmation).",
         "New Stage Resample export: compress waveforms into stage boundary times + stage means (stages.txt + per-stage stats), with a dedicated settings tab for detection/merge/output parameters and an optional external stage log that takes priority over automatic detection.",
         "AI Assistant now analyzes imported waveforms on the same aligned time axis as the chart: zoomed-window summaries and Marker A/B statistics correctly cover file-imported channels with time offsets.",
         "Fixed combined CSV re-import applying time offsets twice: reopened files now keep the exact timeline of the original session.",
     ], [
+        "AI 助手在精确 Stage Resample 分析前会先请你描述前 5 个阶段或特殊波形特征，随后用不同参数试算重采样、迭代到最适配划分，并经确认保存收敛参数供下次导出使用。",
         "新增 Stage Resample 导出：把波形压缩为阶段边界时间 + 阶段均值（stages.txt + 每段统计），设置新增专用参数页，支持外部阶段日志优先切分。",
         "AI 助手现按与图表一致的对齐时间轴分析导入波形：缩放窗口摘要与 Marker A/B 区间统计正确覆盖带时差的导入通道。",
         "修复合并 CSV 重新导入时时差被双重应用：重开文件的时间轴与原会话完全一致。",
@@ -292,6 +294,30 @@ def stage_resample_params() -> dict:
     mode = cfg.get("time_mode", defaults["time_mode"])
     out["time_mode"] = mode if mode in ("next_start", "midpoint", "last") else "next_start"
     return out
+
+
+def apply_stage_resample_params(params: dict) -> dict:
+    """AI 受控写入：已知字段合并进 stage_resample 并持久化，返回钳位后的读回值。"""
+    from core.n6705c.datalog_resample import ResampleConfig
+
+    known = {f.name for f in dataclasses.fields(ResampleConfig)} - {"stage_log"}
+    updates = {k: v for k, v in params.items() if k in known}
+    if not updates:
+        return {"ok": False, "_message": "无可写入的参数字段（未知键被忽略）。"}
+    cfg = load_datalog_app_settings()
+    cfg.setdefault("stage_resample", {}).update(updates)
+    if not save_datalog_app_settings(cfg):
+        return {"ok": False, "_message": "写入 datalog_settings.json 失败，请查看日志。"}
+    applied = stage_resample_params()
+    logger.info("AI 写入 Stage Resample 参数: %s", updates)
+    return {
+        "ok": True,
+        "applied": applied,
+        "_message": (
+            f"已写入 {len(updates)} 个 Stage Resample 参数，下次导出即生效；"
+            "若设置对话框正打开，请关闭重开以看到新值。"
+        ),
+    }
 
 
 def default_dlog_save_dir() -> str:

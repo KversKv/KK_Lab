@@ -129,6 +129,48 @@ SPECS: list[ActionSpec] = [
         category=CATEGORY_QUERY,
     ),
     ActionSpec(
+        name="resample_waveform_stages",
+        description=(
+            "Stage Resample 试算：对指定通道（缺省第一个电流通道）全量数据按给定参数"
+            "做按阶段重采样，返回前 N 段（点数/均值/峰值/边界时间）与电荷量误差/RMS/压缩比，"
+            "数值为 SI 单位（A/V/W）。用于对照用户描述的阶段特征迭代推导最适配的分段参数；"
+            "收敛后用 apply_stage_resample_params 落地。数据量大时用 t0/t1 收窄或增大 jump。"
+        ),
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "label": {
+                    "type": "string",
+                    "description": "通道标签，如 'CH1 I'；缺省取第一个电流通道。",
+                },
+                "t0": {"type": "number", "description": "可选时间窗起点（秒）。"},
+                "t1": {"type": "number", "description": "可选时间窗终点（秒）。"},
+                "params": {
+                    "type": "object",
+                    "description": (
+                        "参数覆盖：min_size(int≥2)、beta(float)、jump(int≥1)、L_short(int)、"
+                        "abs_tol(float)、rel_tol(float 0-1)、pull_pre_spike(bool)、"
+                        "pull_max_len(int)、spike_ratio(float)、"
+                        "time_mode(next_start/midpoint/last)、step_format(bool)。"
+                    ),
+                },
+                "stage_log": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "description": "外部阶段切换时刻（秒），优先于自动检测。",
+                },
+                "max_stages_report": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "description": "返回阶段数上限（默认 12）。",
+                },
+            },
+        },
+        risk_level="low",
+        category=CATEGORY_QUERY,
+    ),
+    ActionSpec(
         name="get_instrument_errors",
         description="读取已连接仪器 SCPI 错误队列（驱动 get_errors，low：只读）。",
         parameters_schema={
@@ -403,6 +445,99 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
             ),
         }
 
+    def resample_waveform_stages(args: dict) -> dict:
+        from dataclasses import asdict
+
+        import numpy as np
+
+        from core.n6705c.datalog_resample import config_from_dict, resample_stages
+        from instruments.power.keysight.n6705c_datalog_process import unit_for_label
+
+        getter = deps.waveform_full_data_getter or deps.waveform_data_getter
+        all_data = getter() if getter else None
+        if not all_data:
+            return {"ok": False, "_message": "当前无可试算的波形数据（请切到 Datalog 页并先采集/导入）。"}
+        label = str(args.get("label", "")).strip()
+        if not label:
+            label = next((k for k in all_data if str(k).endswith(" I")), "")
+        if label not in all_data:
+            return {
+                "ok": False,
+                "available_labels": list(all_data.keys()),
+                "_message": f"通道 '{label}' 不存在，请从 available_labels 选择。",
+            }
+        ch = all_data[label]
+        t = np.asarray(ch.get("time", []), dtype=float)
+        v = np.asarray(ch.get("values", []), dtype=float)
+        if t.size == 0 or t.size != v.size:
+            return {"ok": False, "_message": f"通道 {label} 数据为空或时间/数值长度不一致。"}
+        t0, t1 = args.get("t0"), args.get("t1")
+        if t0 is not None or t1 is not None:
+            try:
+                lo = float(t0) if t0 is not None else float(t[0])
+                hi = float(t1) if t1 is not None else float(t[-1])
+            except (TypeError, ValueError):
+                return {"ok": False, "_message": "t0/t1 必须为数值。"}
+            mask = (t >= lo) & (t <= hi)
+            t, v = t[mask], v[mask]
+            if t.size == 0:
+                return {"ok": False, "_message": "时间窗内无数据点。"}
+        if t.size > 60000:
+            return {
+                "ok": False,
+                "_message": (
+                    f"窗内点数过多（{int(t.size)}），请用 t0/t1 收窄时间窗，"
+                    "或传 params.jump≥2 降低计算量后重试。"
+                ),
+            }
+        unit = unit_for_label(label) or "mA"
+        factor = 1e-3 if unit in ("mA", "mV", "mW") else 1.0
+        si_unit = {"mA": "A", "mV": "V", "mW": "W"}.get(unit, unit)
+        params = args.get("params") or {}
+        if not isinstance(params, dict):
+            return {"ok": False, "_message": "params 必须为对象。"}
+        merged = dict(params)
+        stage_log = args.get("stage_log")
+        try:
+            if stage_log:
+                merged["stage_log"] = [float(x) for x in stage_log]
+            cfg = config_from_dict(merged)
+        except (TypeError, ValueError):
+            return {"ok": False, "_message": "params/stage_log 含非法数值。"}
+        try:
+            max_report = max(1, min(int(args.get("max_stages_report", 12)), 100))
+        except (TypeError, ValueError):
+            max_report = 12
+        try:
+            _rows, stats, metrics = resample_stages(t, v * factor, cfg)
+        except (TypeError, ValueError):
+            return {"ok": False, "_message": "params 字段类型非法（整数字段须为 int，浮点字段须为数值）。"}
+        report = [
+            {
+                "t_start": round(s["t_start"], 6), "t_end": round(s["t_end"], 6),
+                "n": s["n"], "mean": round(s["mean"], 4),
+                "max": round(s["max"], 4), "min": round(s["min"], 4),
+                "std": round(s["std"], 4),
+            }
+            for s in stats[:max_report]
+        ]
+        met = {k: (round(vv, 6) if isinstance(vv, float) else vv)
+               for k, vv in metrics.items()}
+        return {
+            "ok": True,
+            "label": label,
+            "unit": si_unit,
+            "n_points": int(t.size),
+            "stage_count": len(stats),
+            "stages": report,
+            "metrics": met,
+            "params_used": asdict(cfg),
+            "_message": (
+                f"通道 {label} 试算切出 {len(stats)} 段（返回前 {len(report)} 段），数值单位 {si_unit}。"
+                "请对照用户描述的阶段电平/点数/边界调整 params 再试算。"
+            ),
+        }
+
     def get_instrument_errors(args: dict) -> dict:
         session_id = str(args.get("session_id", ""))
 
@@ -569,6 +704,7 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
         "get_test_sequence_status": get_test_sequence_status,
         "get_waveform_window": get_waveform_window,
         "get_waveform_segments": get_waveform_segments,
+        "resample_waveform_stages": resample_waveform_stages,
         "get_instrument_errors": get_instrument_errors,
         "run_instrument_selftest": run_instrument_selftest,
         "ping_instrument": ping_instrument,

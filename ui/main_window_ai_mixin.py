@@ -73,6 +73,7 @@ class MainWindowAiMixin:
             script_apply_callback=self._apply_ai_script_draft,
             chamber_wait_stable_callback=self._ai_chamber_wait_stable,
             datalog_export_callback=self._ai_export_datalog_csv,
+            stage_resample_apply_callback=self._ai_apply_stage_resample_params,
             ui_action_registry=self._ui_action_registry,
             ui_invoke_callback=self._ai_ui_invoke,
         )
@@ -628,6 +629,17 @@ class MainWindowAiMixin:
         except Exception:  # noqa: BLE001 - 导出异常转可读结果
             logger.error("AI Datalog CSV 导出失败", exc_info=True)
             return {"ok": False, "message": "导出异常，请查看日志。"}
+
+    def _ai_apply_stage_resample_params(self, params):
+        """AI 受控写入 Stage Resample 参数：委托设置模块持久化，不触仪器。"""
+        from ui.pages.power_analyzer.power_analyzer_settings_dialog import (
+            apply_stage_resample_params,
+        )
+        try:
+            return apply_stage_resample_params(params)
+        except Exception:  # noqa: BLE001 - 写入异常转可读结果
+            logger.error("AI 写入 Stage Resample 参数失败", exc_info=True)
+            return {"ok": False, "_message": "参数写入异常，请查看日志。"}
 
     def _apply_ai_script_draft(self, nodes):
         ui = getattr(self, "orchestrator_ui", None)

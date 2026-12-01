@@ -21,6 +21,7 @@
 | `get_test_sequence_status` | 无 | low | 否 | 获取当前测试序列运行状态（是否运行/暂停/步骤数） |
 | `get_waveform_window` | `label`, `t0`, `t1`, `max_points`(10-5000) | low | 否 | 波形按需放大：截取指定通道 [t0,t1] 高分辨率片段（超出 LTTB 压缩） |
 | `get_waveform_segments` | `label`, `t0`, `t1`, `pen`(0.1-1000) | low | 否 | 波形段落子结构分析（PELT 变点检测），返回形态标签/均值/峰值/宽度/电荷 |
+| `resample_waveform_stages` | `label`(可选), `t0`/`t1`(可选), `params`(对象), `stage_log`(数组), `max_stages_report`(1-100) | low | 否 | Stage Resample 试算：按参数对通道全量数据做按阶段重采样，返回前 N 段（SI 单位）+ 电荷量误差/RMS/压缩比；>60000 点拒绝并提示收窄/jump；供 AI 对照用户描述迭代分段参数 |
 | `get_instrument_errors` | `session_id` | low | 否 | 读取已连接仪器 SCPI 错误队列（驱动 get_errors），返回错误列表/数量/has_errors |
 | `run_instrument_selftest` | `session_id` | medium | 否 | 触发仪器自检（*TST?），持 busy 租约；返回结果码与 passed 标志（0=通过） |
 | `ping_instrument` | `session_id` | low | 否 | 连通性检查（ping / identify_instrument / *IDN?），返回 alive 与 idn |
@@ -37,6 +38,7 @@
 | `toggle_ai_panel` | `open`(bool) | low | 否 | 打开或关闭右侧 AI 助手面板 |
 | `list_ui_actions` | 无 | low | 否 | 列出当前页面可由 AI 触发的具名 UI 动作（白名单制，仅返回 enabled 项） |
 | `ui_invoke` | `action_id`(string) | medium | 是 | 触发当前页已登记的具名 UI 动作（无专用接口的按钮，如 Auto Set） |
+| `apply_stage_resample_params` | `params`(对象) | medium | 是 | 把收敛后的 Stage Resample 参数写入 datalog_settings.json（经 `stage_resample_apply_callback`，仅已知字段，不触仪器） |
 
 `open_page` 的 `page` 枚举：`power_analyser` / `datalog` / `oscilloscope` / `thermal_chamber` / `pmu_test` / `consumption_test` / `charger_test` / `custom_test` / `vmin_hunter` / `kk_serials` / `collection`。
 
@@ -168,7 +170,7 @@
 
 - 只读访问器：`instrument_manager`、`page_key_getter`、`serial_status_getter`、`serial_manager_getter`、`serial_ports_getter`、`execution_logs_getter`、`app_logs_getter`、`rx_recent_getter`、`test_status_getter`、`test_config_getter`、`test_steps_getter`、`test_result_summary_getter`、`waveform_data_getter`、`waveform_full_data_getter`、`draft_registry`、`artifact_registry`。
 - 任务注册表（S1/S4）：`pending_task_registry`（异步任务登记/结果回灌）、`scheduled_task_registry`（定时/延迟任务登记）。
-- 受控操作回调：`open_page_callback`、`toggle_ai_panel_callback`、`serial_send_text_callback`、`serial_clear_callback`、`test_run_callback`、`test_pause_callback`、`test_stop_callback`、`test_set_variable_callback`、`test_run_single_step_callback`、`config_apply_callback`、`script_apply_callback`、`chamber_wait_stable_callback`、`datalog_export_callback`、`schedule_register_callback`（S4：登记成功后由 UI 起 QTimer 触发器）。
+- 受控操作回调：`open_page_callback`、`toggle_ai_panel_callback`、`serial_send_text_callback`、`serial_clear_callback`、`test_run_callback`、`test_pause_callback`、`test_stop_callback`、`test_set_variable_callback`、`test_run_single_step_callback`、`config_apply_callback`、`script_apply_callback`、`chamber_wait_stable_callback`、`datalog_export_callback`、`stage_resample_apply_callback`、`schedule_register_callback`（S4：登记成功后由 UI 起 QTimer 触发器）。
 
 ---
 
