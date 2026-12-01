@@ -11,5 +11,20 @@
     "max_stages": 40,
     "lttb_threshold": 3000,
     "pelt_max_n": 4000
+  },
+  "stage_resample": {
+    "min_size": 3,
+    "beta": 10.0,
+    "jump": 1,
+    "L_short": 3,
+    "abs_tol": 3.0,
+    "rel_tol": 0.08,
+    "pull_pre_spike": false,
+    "pull_max_len": 5,
+    "spike_ratio": 2.0,
+    "time_mode": "next_start",
+    "step_format": false,
+    "round_t": 6,
+    "round_y": 4
   }
 }
