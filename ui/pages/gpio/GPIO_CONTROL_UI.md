@@ -100,7 +100,7 @@ Top Bar（品牌 + DUT 副标题 / 5 大视图 Tab / Speed / i2c.bes_chip_check(
 ### 6.4 右键菜单
 
 - **Set Function** 二级菜单：列出该脚 `func_options`（iomux 复用功能名，GPIO 在前，checkable 勾选当前值），选中即 OP_BITS 写 func_sel 位域；未配置 func_sel 时禁用。
-- **Export Config** 二级菜单：Output High / Output Low / Input Pull-Up / Input Pull-Down 四种模式收集进 Export Manager（三元组去重；pull 未配置时对应项禁用）。
+- **Export Config** 二级菜单：Output High / Output Low / Input Pull-Up / Input Pull-Down 四种模式收集进 Export Manager（三元组去重；pull 未配置时对应项禁用）。右键脚已在 Ctrl 多选中时保留多选，菜单标题显示 `Export Config (N pins)`，选模式后全部选中脚按同一模式批量入列（pull 项需全体选中脚支持 pull）；右键未选中脚则重置为单选（原行为）。
 
 ### 6.5 底部读取条
 

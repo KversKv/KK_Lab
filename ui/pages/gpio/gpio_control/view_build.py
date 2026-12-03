@@ -525,8 +525,9 @@ class ViewBuildMixin:
         head.addWidget(clear_btn)
         lay.addLayout(head)
 
-        hint = QLabel("Right-click a pin in Pin Matrix -> Export Config to add")
+        hint = QLabel("Right-click a pin (or Ctrl multi-select) -> Export Config to add")
         hint.setObjectName("gpioDim")
+        hint.setWordWrap(True)
         lay.addWidget(hint)
 
         self._export_list_area = QScrollArea()

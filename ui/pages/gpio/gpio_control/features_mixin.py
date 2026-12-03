@@ -297,10 +297,16 @@ class FeaturesMixin:
     # ================================================================ Export Manager
 
     def _on_pin_context_menu(self, group, pin, pos):
-        """Pin Matrix 卡片右键：Set Function 切换复用功能；Export Config 收集导出配置。"""
+        """Pin Matrix 卡片右键：Set Function 切换复用功能；Export Config 收集导出配置。
+
+        右键脚已在 Ctrl 多选中时保留多选，Export Config 将全部选中脚
+        按同一模式批量加入导出列表；否则重置为单选（原行为）。
+        """
         if not self._ready():
             return
-        self._on_pin_clicked(group, pin)
+        if (group, pin) not in self._selected_pins:
+            self._on_pin_clicked(group, pin)
+        targets = list(self._selected_pins)
         menu = QMenu(self)
         fsub = menu.addMenu("Set Function")
         cur = self._func_sel_value(group, pin)
@@ -313,15 +319,19 @@ class FeaturesMixin:
                 lambda checked=False, g=group, p=pin, v=value, n=fname:
                 self._set_pin_function(g, p, v, n))
         fsub.setEnabled(bool(options))
-        sub = menu.addMenu("Export Config")
+        title = "Export Config"
+        if len(targets) > 1:
+            title += " ({0} pins)".format(len(targets))
+        sub = menu.addMenu(title)
+        pull_ok = all(self._cfg.pull_supported(g) for g, _ in targets)
         for label, mode in self.EXPORT_MODES:
             act = sub.addAction(label)
             if (mode in (MODE_IN_PULL_UP, MODE_IN_PULL_DOWN)
-                    and not self._cfg.pull_supported(group)):
+                    and not pull_ok):
                 act.setEnabled(False)
             act.triggered.connect(
-                lambda checked=False, g=group, p=pin, m=mode:
-                self._add_export_item(g, p, m))
+                lambda checked=False, m=mode:
+                self._add_export_pins(targets, m))
         menu.exec(pos)
 
     def _set_pin_function(self, group, pin, value, fname):
@@ -337,17 +347,24 @@ class FeaturesMixin:
             [(OP_BITS, addr, value, high, low)],
             label="{0} function -> {1}".format(name, fname))
 
-    def _add_export_item(self, group, pin, mode):
-        item = (group, pin, mode)
-        name = self._cfg.gpio_name(group, pin)
+    def _add_export_pins(self, pins, mode):
+        """单脚或 Ctrl 多选按同一模式加入导出列表（去重后一次持久化/刷新）。"""
         label = self._EXPORT_MODE_LABELS[mode]
-        if item in self._export_items:
-            self.append_log("[INFO] {0} ({1}) already in export list".format(name, label))
+        added = []
+        for group, pin in pins:
+            item = (group, pin, mode)
+            name = self._cfg.gpio_name(group, pin)
+            if item in self._export_items:
+                self.append_log("[INFO] {0} ({1}) already in export list".format(name, label))
+                continue
+            self._export_items.append(item)
+            added.append(name)
+        if not added:
             return
-        self._export_items.append(item)
         self._save_export_items()
         self._refresh_export_manager()
-        self.append_log("[EXPORT] Added to export: {0} ({1})".format(name, label))
+        self.append_log("[EXPORT] Added to export: {0} ({1})".format(
+            ", ".join(added), label))
 
     def _remove_export_item(self, index):
         if not (0 <= index < len(self._export_items)):
