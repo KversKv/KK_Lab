@@ -37,6 +37,11 @@ from ui.modules.serialCom_module.file_dialog_memory import last_dir, remember_di
 
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
+    ("2026-12-11", [
+        "Added Filter above Highlight in the log right-click menu to immediately filter by the selected text.",
+    ], [
+        "日志右键菜单在 Highlight 上方新增 Filter，可立即按选中文本过滤日志。",
+    ]),
     ("2026-11-30", [
         "Fixed a crash that could happen when a connected serial device was unplugged: if the read thread is stuck in a driver call, the port handle is now closed by the read thread itself on exit instead of being closed from under it, and the thread objects are kept alive until they really finish.",
         "Fixed the Save toggle occasionally failing with an internal error when clicked.",

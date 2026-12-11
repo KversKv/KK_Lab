@@ -937,6 +937,16 @@ class SerialLogPanel(QFrame):
             return
         self.filter_match_label.setText("Press Enter to apply")
 
+    def apply_filter_keyword(self, keyword):
+        """启用过滤栏，以指定关键词立即过滤日志。"""
+        keyword = keyword.strip()
+        if not keyword:
+            return
+        self.filter_btn.setChecked(True)
+        self.set_filter_visible(True)
+        self.filter_input.setText(keyword)
+        self.apply_filter()
+
     def apply_filter(self, _text=None):
         self.filter_dirty = False
         pattern = self.filter_input.text().strip()
@@ -1200,6 +1210,11 @@ class SerialLogPanel(QFrame):
                 word = ""
         if word:
             display = word if len(word) <= 40 else word[:37] + "..."
+            filter_act = QAction(f'Filter "{display}"', self)
+            filter_act.triggered.connect(
+                lambda checked, w=word: self.apply_filter_keyword(w)
+            )
+            menu.addAction(filter_act)
             act = QAction(f'Highlight "{display}"', self)
             act.triggered.connect(lambda checked, w=word: self.add_highlight_keyword(w))
             menu.addAction(act)
