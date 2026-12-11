@@ -45,8 +45,8 @@
     "auto_scroll_default": true,
     "primary_panel_title": "Serial Log",
     "center_split_sizes": [
-      287,
-      185
+      420,
+      0
     ],
     "show_raw_hex": true,
     "log_auto_save": false,
@@ -60,7 +60,9 @@
     "test2",
     "test1"
   ],
-  "filter_history": [],
+  "filter_history": [
+    "ialize"
+  ],
   "quick_commands": {
     "version": "1.0",
     "last_project_id": "project_fbeb006a",
