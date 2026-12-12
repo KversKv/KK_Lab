@@ -387,7 +387,6 @@ ui/
 │   ├── chamber_module_frame.py         # 通用温箱连接区 Mixin (型号选择/串口搜索/连接/断开)
 │   ├── mcu_io_module_frame.py          # MCU IO 连接区 Mixin (串口搜索/连接/GPIO 高低HighZ 输出/读取)
 │   ├── ch9114f_gpio_module_frame.py    # CH9114F GPIO 连接区 Mixin (CH9114F 端口搜索/连接/GPIO 高低输出/读取)
-│   ├── serialcom_module_standalone/    # 可独立分发的串口工具源码快照 (完整运行闭包/资源/requirements/spec)
 │   └── serialCom_module/               # 串口通信连接区 Mixin (串口搜索/连接/断开/收发/脚本)
 │       ├── AGENTS.md                   # serialCom_module 局部 AI 协作指引（就近加载）
 │       ├── serialCom_module_frame.py   # SerialComMixin 薄壳：装配 8 Mixin + complete_serialComWidget + __main__ demo
@@ -699,7 +698,6 @@ docs/
 ├── plans/                       # 工程计划与设计稿
 │   ├── 工程审查与优化落地计划.md # 工程审查结论、实施路线与 AI 维护的进度表
 │   ├── 工程目录与临时文档治理方案.md # 本次目录整理决策、实施证据与进度表
-│   ├── SerialCom日志性能优化方案.md # SerialCom 大日志 Filter/Highlight 卡顿根因、实测数据与 Python/Qt 优化路线
 │   ├── 1811_Tool_UI.md           # PMU 1811 UI 设计稿
 │   └── mcu_io_change.md          # MCU IO 变更记录
 ├── ai/                          # AI 协作规范、架构专题与历史功能提案

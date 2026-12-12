@@ -18,7 +18,6 @@
 
 import os
 import sys
-import time
 import traceback
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -58,7 +57,6 @@ def test_independent_window_buttons_and_autoscroll():
     assert sb is not None and sb.maximum() > 0, "滚动条无有效范围"
 
     # 用户上滚 -> 暂停自动滚动
-    panel._user_scroll_input_ts = time.monotonic()
     panel._on_user_scroll(0)
     assert panel.auto_scroll is False and not panel.scroll_lock_btn.isChecked(), "上滚未暂停 auto-scroll"
     # 回到底部 -> 恢复
@@ -76,7 +74,6 @@ def test_independent_window_buttons_and_autoscroll():
     assert panel.auto_scroll is False and not panel.scroll_lock_btn.isChecked(), "关闭后被新数据复活"
     assert sb.value() == frozen_value, "关闭后画面未冻结"
     # 用户真实回底 -> 恢复
-    panel._user_scroll_input_ts = time.monotonic()
     sb.setValue(sb.maximum())
     app.processEvents()
     assert panel.auto_scroll is True and panel.scroll_lock_btn.isChecked(), "真实回底未恢复"
@@ -163,7 +160,7 @@ def test_top_controls_follow_focus():
     w._sc_extra_panel_on_data(panel, b"hello\n")
     assert panel["frame"].rx_bytes > rx_before, "Pause 应保留 RX 字节计数"
     assert len(panel["frame"].all_logs) > logs_before, "Pause 应保留 RX 数据到 all_logs"
-    assert not panel["frame"].pending_entries, "Pause 期间不应渲染到视图"
+    assert not panel["frame"].pending_html, "Pause 期间不应渲染到视图"
 
     # 切回主面板 -> 按钮恢复主串口状态
     w._sc_on_primary_panel_clicked()
@@ -240,7 +237,6 @@ def test_top_controls_follow_focus():
     app.processEvents()
     assert panel["frame"].auto_scroll is False and not panel["scroll_btn"].isChecked(), "面板关闭后被新数据复活"
     assert psb.value() == frozen, "面板关闭后画面未冻结"
-    panel["frame"]._user_scroll_input_ts = time.monotonic()
     psb.setValue(psb.maximum())
     app.processEvents()
     assert panel["frame"].auto_scroll is True and panel["scroll_btn"].isChecked(), "面板真实回底未恢复"
@@ -370,67 +366,12 @@ def test_multipanel_layout_persist_restore():
     app.processEvents()
 
 
-def test_plain_text_filter_highlight_and_line_numbers():
-    from PySide6.QtGui import QTextCursor
-    from ui.modules.serialCom_module.serial_log_panel import SerialLogPanel
-
-    app = _ensure_app()
-    panel = SerialLogPanel(max_lines=5000, show_timestamp=False)
-    panel.append_log("[RX] alpha  1")
-    panel.append_log("[ERROR] beta")
-    panel.append_log("[RX] alpha 2")
-    panel.flush_pending()
-    assert panel.log_edit.toPlainText() == "[RX] alpha  1\n[ERROR] beta\n[RX] alpha 2"
-
-    rebuilds = []
-    original_set_view = panel._set_view_entries
-    panel._set_view_entries = lambda entries: rebuilds.append(entries)
-    cursor = panel.log_edit.textCursor()
-    cursor.setPosition(0)
-    cursor.select(QTextCursor.WordUnderCursor)
-    panel.log_edit.setTextCursor(cursor)
-    selected = cursor.selectedText()
-    panel.add_highlight_keyword("alpha")
-    assert not rebuilds, "关键词高亮不应重建文档"
-    assert panel.log_edit.textCursor().selectedText() == selected, "高亮后选区丢失"
-
-    panel.set_filter_visible(True)
-    panel.filter_highlight_only_cb.setChecked(True)
-    panel.filter_input.setText("ERROR")
-    panel.apply_filter()
-    assert not rebuilds, "Highlight Only 不应重建文档"
-    assert panel.log_edit.toPlainText().count("\n") == 2
-    panel._set_view_entries = original_set_view
-
-    panel.filter_highlight_only_cb.setChecked(False)
-    panel.apply_filter()
-    assert panel.log_edit.toPlainText() == "[ERROR] beta"
-    panel.set_filter_visible(False)
-    panel.set_line_numbers_visible(True)
-    assert panel.line_number_area_width() > 0
-    cursor = panel.log_edit.textCursor()
-    cursor.select(QTextCursor.Document)
-    assert "1 " not in cursor.selectedText().split("\u2029")[0]
-
-    panel.clear_logs()
-    for i in range(2100):
-        panel.append_log(f"[RX] bulk {i}")
-    panel.flush_pending()
-    assert not panel.pending_entries, "超过 2000 行的积压应一次排空"
-    assert panel.log_edit.document().blockCount() == 2100
-
-    panel.close()
-    panel.deleteLater()
-    app.processEvents()
-
-
 def _run_standalone():
     failed = False
     for name, fn in [
         ("test_independent_window_buttons_and_autoscroll", test_independent_window_buttons_and_autoscroll),
         ("test_top_controls_follow_focus", test_top_controls_follow_focus),
         ("test_multipanel_layout_persist_restore", test_multipanel_layout_persist_restore),
-        ("test_plain_text_filter_highlight_and_line_numbers", test_plain_text_filter_highlight_and_line_numbers),
     ]:
         try:
             fn()

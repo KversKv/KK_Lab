@@ -1,1 +1,0 @@
-"""SerialComModule Mixin 包。"""

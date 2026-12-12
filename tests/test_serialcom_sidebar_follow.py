@@ -134,7 +134,7 @@ def test_sidebar_follows_focus():
     panel["frame"].flush_pending()
     logs_before = len(panel["frame"].all_logs)
     w._sc_extra_panel_on_data(panel, b"\x01\x02\xab")
-    hex_lines = [entry.raw for entry in list(panel["frame"].all_logs)[logs_before:] if "01 02 ab" in entry.raw]
+    hex_lines = [raw for raw, _h, _n in panel["frame"].all_logs[logs_before:] if "01 02 ab" in raw]
     assert hex_lines, "rx_hex 数据路径未产生 hex 行"
 
     # --- show_send=False 不回显 ---
@@ -144,7 +144,7 @@ def test_sidebar_follows_focus():
     panel["frame"].flush_pending()
     logs_before = len(panel["frame"].all_logs)
     w._sc_send_to_focused_panel(b"hi\r\n", show_send=False, tx_hex=False)
-    tx_lines = [entry.raw for entry in list(panel["frame"].all_logs)[logs_before:] if entry.raw.startswith("[TX]") or "[TX]" in entry.raw]
+    tx_lines = [raw for raw, _h, _n in panel["frame"].all_logs[logs_before:] if raw.startswith("[TX]") or "[TX]" in raw]
     assert not tx_lines, "show_send=False 仍回显 TX"
 
     # --- 切回主面板：侧栏恢复主面板真值 ---

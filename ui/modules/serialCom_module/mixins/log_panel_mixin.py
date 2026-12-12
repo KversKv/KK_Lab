@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import (
     Property, QEasingCurve, QMimeData, QObject, QPoint, QPropertyAnimation,
-    QRect, QRectF, QSize, Qt, QThread, QTimer, Signal,
+    QRect, QRectF, QSize, Qt, QThread, Signal,
 )
 from PySide6.QtGui import (
     QAction, QColor, QCursor, QFont, QIcon, QKeySequence, QPainter, QPen,
@@ -101,6 +101,7 @@ from ui.modules.serialCom_module.serial_style import (
     _CLR_TEXT_BTN_LOG,
     _CLR_TEXT_INFO,
     _CLR_TEXT_LABEL,
+    _CLR_TEXT_LINENO,
     _CLR_TEXT_MUTED,
     _CLR_TEXT_SUBTITLE,
     _CLR_TEXT_TIME,
@@ -213,7 +214,7 @@ class LogPanelMixin:
         )
         panel.show_raw_hex = bool(getattr(self, "_sc_show_raw_hex", True))
         panel.ntp_timestamp_provider = self._sc_ntp_timestamp
-        panel.set_line_numbers_visible(self._sc_show_line_num)
+        panel.entry_renderer = self._sc_render_log_html
         panel.export_fast_path = self._sc_export_fast_path
         # 共享同一 list：兼容 Mixin/持久化层对 _sc_highlight_keywords 的既有引用
         panel.highlight_keywords = self._sc_highlight_keywords
@@ -254,10 +255,6 @@ class LogPanelMixin:
         self._sc_status_rx_label = panel.status_rx_label
         self._sc_status_tx_label = panel.status_tx_label
         self._sc_status_autobaud_label = panel.status_autobaud_label
-        self._sc_log_flush_timer = QTimer(self)
-        self._sc_log_flush_timer.setInterval(500)
-        self._sc_log_flush_timer.timeout.connect(self._sc_flush_log_files)
-        self._sc_log_flush_timer.start()
         return panel
 
     # --- send area ---
@@ -1022,7 +1019,7 @@ class LogPanelMixin:
             new_show_line_num = dlg.display_show_line_num_cb.isChecked()
             if new_show_line_num != getattr(self, '_sc_show_line_num', False):
                 self._sc_show_line_num = new_show_line_num
-                self._sc_log_panel.set_line_numbers_visible(new_show_line_num)
+                self._sc_rebuild_log_view()
 
             self._sc_apply_auto_detect_settings(dlg)
 
@@ -1210,6 +1207,7 @@ class LogPanelMixin:
             if fh is not None:
                 try:
                     fh.write(raw + "\n")
+                    fh.flush()
                 except OSError:
                     try:
                         fh.close()
@@ -1221,6 +1219,7 @@ class LogPanelMixin:
             line = raw if self._sc_save_keep_timestamp else self._sc_strip_timestamp(raw)
             try:
                 save_fh.write(line + "\n")
+                save_fh.flush()
             except OSError:
                 try:
                     save_fh.close()
@@ -1229,22 +1228,6 @@ class LogPanelMixin:
                 self._sc_save_handle = None
                 if hasattr(self, "_sc_save_btn"):
                     self._sc_save_btn.setChecked(False)
-
-    def _sc_flush_log_files(self):
-        handles = [
-            getattr(self, attr, None)
-            for attr in ("_sc_log_temp_handle", "_sc_log_file_handle", "_sc_save_handle")
-        ]
-        handles.extend(
-            panel.get("save_handle")
-            for panel in getattr(self, "_sc_extra_log_panels", [])
-        )
-        for handle in handles:
-            if handle is not None:
-                try:
-                    handle.flush()
-                except OSError:
-                    pass
 
     # --- NTP network time ---
 
@@ -1312,8 +1295,8 @@ class LogPanelMixin:
         else:
             self._sc_stop_ntp_sync()
 
-    def _sc_append_log(self, message: str, color: str = _CLR_TEXT_BODY, *, timestamp=None):
-        self._sc_log_panel.append_log(message, color, timestamp=timestamp)
+    def _sc_append_log(self, message: str, color: str = _CLR_TEXT_BODY):
+        self._sc_log_panel.append_log(message, color)
 
     def _sc_export_fast_path(self):
         """导出优先路径：临时日志落盘文件（flush 后供组件直接复制）。"""
@@ -1327,6 +1310,17 @@ class LogPanelMixin:
                     pass
             return temp_file
         return None
+
+    # --- 日志渲染：行号 + 右键高亮 + 过滤高亮 ---
+
+    def _sc_render_log_html(self, base_html, line_no, apply_filter_highlight=False):
+        """主面板 entry_renderer：过滤/关键词高亮复用组件统一实现，此处仅加行号前缀。"""
+        panel = self._sc_log_panel
+        html = panel.apply_highlights(base_html, apply_filter_highlight)
+        if self._sc_show_line_num:
+            lineno_html = f'<span style="color:{_CLR_TEXT_LINENO};">{line_no:>5} </span>'
+            html = lineno_html + html
+        return html
 
     def _sc_append_system(self, message: str, force_primary: bool = False):
         # 后台诊断日志：先于显示过滤记录（Show System Log 关闭时也保留操作痕迹）

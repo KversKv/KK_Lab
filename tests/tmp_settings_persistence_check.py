@@ -7,7 +7,7 @@ import tempfile
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QPlainTextEdit, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget, QTextEdit
 from PySide6.QtCore import Signal
 
 app = QApplication(sys.argv)
@@ -79,7 +79,7 @@ def check_restore():
     qss = p.log_edit.styleSheet()
     assert "Courier New" in qss, "font family not replayed to log edit"
     assert "16px" in qss, "font size not replayed to log edit"
-    assert p.log_edit.lineWrapMode() == QPlainTextEdit.NoWrap
+    assert p.log_edit.lineWrapMode() == QTextEdit.NoWrap
     assert p.max_lines == 2000
     assert p.auto_scroll is False and not p.scroll_lock_btn.isChecked()
     w.close()
@@ -95,7 +95,7 @@ def check_reset_replay():
     p = w._sc_log_panel
     qss = p.log_edit.styleSheet()
     assert "Consolas" in qss and "11px" in qss, "reset must restore default font QSS"
-    assert p.log_edit.lineWrapMode() == QPlainTextEdit.WidgetWidth
+    assert p.log_edit.lineWrapMode() == QTextEdit.WidgetWidth
     assert p.max_lines == w._SC_MAX_LOG_LINES_DEFAULT
     assert p.auto_scroll is True and p.scroll_lock_btn.isChecked()
     w.close()
