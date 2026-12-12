@@ -571,6 +571,15 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             _cmc_last[0] = now
 
         main_splitter = QSplitter(Qt.Horizontal)
+        main_splitter.setObjectName("mainContentSplitter")
+        main_splitter.setStyleSheet("""
+            QSplitter#mainContentSplitter::handle,
+            QSplitter#mainContentSplitter::handle:hover,
+            QSplitter#mainContentSplitter::handle:pressed {
+                background-color: transparent;
+                border: none;
+            }
+        """)
 
         left_nav, left_nav_layout = self.nav.create_left_nav()
         bottom_widget = self.status_panel.create_bottom_widget()

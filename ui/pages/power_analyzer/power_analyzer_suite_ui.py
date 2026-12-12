@@ -22,8 +22,14 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
     QStackedWidget, QButtonGroup, QApplication, QFrame,
 )
-from PySide6.QtCore import Qt, Signal, QSize, QEvent, QCoreApplication
-from PySide6.QtGui import QPixmap, QCursor, QCloseEvent
+from PySide6.QtCore import (
+    Qt, Signal, QSize, QEvent, QCoreApplication, QRectF, Property,
+    QPropertyAnimation, QEasingCurve,
+)
+from PySide6.QtGui import (
+    QPixmap, QCursor, QCloseEvent, QColor, QFont, QFontMetrics,
+    QPainter, QLinearGradient, QBrush, QPen,
+)
 
 from log_config import get_logger
 from ui.utils.icon_utils import tinted_svg_icon
@@ -41,7 +47,7 @@ _SUITE_PAGES = [
     ("datalog", "Datalog", N6705CDatalogUI),
 ]
 
-_TITLE_BAR_HEIGHT = 32
+_TITLE_BAR_HEIGHT = 40
 _APP_ICON_SVG = os.path.join(
     get_resource_base(), "resources", "icons_svg", "ai", "sparkles.svg"
 )
@@ -52,48 +58,137 @@ _LABELS_ICON_SVG = os.path.join(
     get_resource_base(), "resources", "pages", "n6705c_power_analyzer_SVGs", "tag.svg"
 )
 
+
+class _SuitePageTab(QPushButton):
+    """套件页签：以自绘颜色插值实现克制的 hover / active 过渡。"""
+
+    def __init__(self, text, parent=None):
+        super().__init__(text, parent)
+        self._hover_progress = 0.0
+        self._active_progress = 0.0
+        self.setAttribute(Qt.WA_Hover, True)
+
+        self._hover_animation = QPropertyAnimation(self, b"hoverProgress", self)
+        self._hover_animation.setDuration(170)
+        self._hover_animation.setEasingCurve(QEasingCurve.OutCubic)
+        self._active_animation = QPropertyAnimation(self, b"activeProgress", self)
+        self._active_animation.setDuration(180)
+        self._active_animation.setEasingCurve(QEasingCurve.OutCubic)
+        self.toggled.connect(self._animate_active)
+
+    def _get_hover_progress(self):
+        return self._hover_progress
+
+    def _set_hover_progress(self, value):
+        self._hover_progress = value
+        self.update()
+
+    hoverProgress = Property(float, _get_hover_progress, _set_hover_progress)
+
+    def _get_active_progress(self):
+        return self._active_progress
+
+    def _set_active_progress(self, value):
+        self._active_progress = value
+        self.update()
+
+    activeProgress = Property(float, _get_active_progress, _set_active_progress)
+
+    @staticmethod
+    def _start(animation, current, target):
+        animation.stop()
+        animation.setStartValue(current)
+        animation.setEndValue(target)
+        animation.start()
+
+    def _animate_active(self, checked):
+        self._start(self._active_animation, self._active_progress, float(checked))
+
+    def enterEvent(self, event):
+        self._start(self._hover_animation, self._hover_progress, 1.0)
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self._start(self._hover_animation, self._hover_progress, 0.0)
+        super().leaveEvent(event)
+
+    @staticmethod
+    def _mix_color(start, end, progress):
+        return QColor(
+            round(start.red() + (end.red() - start.red()) * progress),
+            round(start.green() + (end.green() - start.green()) * progress),
+            round(start.blue() + (end.blue() - start.blue()) * progress),
+        )
+
+    def sizeHint(self):
+        font = QFont(self.font())
+        font.setPixelSize(12)
+        font.setWeight(QFont.DemiBold)
+        return QSize(QFontMetrics(font).horizontalAdvance(self.text()) + 30, 30)
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+
+        if self._hover_progress > 0.0:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(255, 255, 255, round(10 * self._hover_progress)))
+            painter.drawRoundedRect(rect, 8, 8)
+        if self._active_progress > 0.0:
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor(99, 102, 241, round(36 * self._active_progress)))
+            painter.drawRoundedRect(rect, 8, 8)
+
+            border = QLinearGradient(rect.topLeft(), rect.bottomLeft())
+            border.setColorAt(0, QColor(165, 180, 252, round(82 * self._active_progress)))
+            border.setColorAt(1, QColor(129, 140, 248, round(48 * self._active_progress)))
+            painter.setPen(QPen(QBrush(border), 1.0))
+            painter.setBrush(Qt.NoBrush)
+            painter.drawRoundedRect(rect, 8, 8)
+
+        text_color = self._mix_color(
+            QColor("#94A3B8"), QColor("#CBD5E1"), self._hover_progress
+        )
+        text_color = self._mix_color(
+            text_color, QColor("#F8FAFC"), self._active_progress
+        )
+        if not self.isEnabled():
+            text_color.setAlpha(96)
+        font = QFont(self.font())
+        font.setPixelSize(12)
+        font.setWeight(QFont.DemiBold if self.isChecked() else QFont.Normal)
+        painter.setFont(font)
+        painter.setPen(text_color)
+        painter.drawText(self.rect(), Qt.AlignCenter, self.text())
+
+
 # 控件高度单一权威：标题栏内按钮用 ID 选择器钉死尺寸，不写裸 QPushButton 规则；
 # tab active/inactive 的 padding/border 盒模型一致（03§25），仅换色不改尺寸
 _TITLE_BAR_STYLE = """
 QWidget#suiteTitleBar {
-    background-color: qlineargradient(x1:0, y1:0, x2:0, y2:1,
-        stop:0 #061127, stop:1 #020817);
-    border-bottom: 1px solid #0f1c36;
+    background-color: #090d14;
+    border-bottom: 1px solid rgba(255, 255, 255, 15);
 }
 QWidget#suiteTitleBar QLabel {
     background: transparent;
     border: none;
 }
 QLabel#suiteTitleText {
-    color: #e8f0ff;
+    color: #e2e8f0;
     font-size: 13px;
-    font-weight: 700;
-    letter-spacing: 1px;
+    font-weight: 600;
+    letter-spacing: 0.4px;
     background: transparent;
     border: none;
 }
 QPushButton#suitePageTab {
-    min-height: 22px;
-    max-height: 22px;
+    min-height: 28px;
+    max-height: 28px;
     padding: 0px 14px;
     border: 1px solid transparent;
-    border-radius: 12px;
+    border-radius: 8px;
     background-color: transparent;
-    color: #93a7cf;
-    font-size: 12px;
-    font-weight: 600;
-}
-QPushButton#suitePageTab:hover {
-    background-color: rgba(147, 176, 230, 26);
-    color: #d7e3fa;
-}
-QPushButton#suitePageTab:checked {
-    background-color: rgba(59, 130, 246, 46);
-    border: 1px solid rgba(96, 150, 250, 140);
-    color: #eef4ff;
-}
-QPushButton#suitePageTab:checked:hover {
-    background-color: rgba(59, 130, 246, 60);
 }
 QPushButton#captureChartBtn {
     min-width: 28px;
@@ -163,6 +258,7 @@ class _SuiteTitleBar(QWidget):
     def __init__(self, pages, standalone=True, parent=None):
         super().__init__(parent)
         self.setObjectName("suiteTitleBar")
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self.setFixedHeight(_TITLE_BAR_HEIGHT)
         self.setStyleSheet(_TITLE_BAR_STYLE)
         self._drag_origin = None
@@ -193,7 +289,7 @@ class _SuiteTitleBar(QWidget):
         self._tab_group.setExclusive(True)
         self._tab_buttons = {}
         for key, text in pages:
-            btn = QPushButton(text, self)
+            btn = _SuitePageTab(text, self)
             btn.setObjectName("suitePageTab")
             btn.setCheckable(True)
             btn.setCursor(QCursor(Qt.PointingHandCursor))
