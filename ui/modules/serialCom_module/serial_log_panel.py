@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QTextCursor
+from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut, QTextCursor
 
 from log_config import get_logger
 from ui.utils.icon_utils import tinted_svg_icon as _tinted_svg_icon
@@ -170,6 +170,7 @@ class SerialLogPanel(QFrame):
     raw_appended = Signal(str)
     save_toggled = Signal(bool)
     cleared = Signal()
+    display_font_zoomed = Signal(int)
 
     # 搜索历史（类级共享：主面板/额外面板/独立浮窗共用；宿主经 filter_history 键持久化）
     filter_history = []
@@ -218,6 +219,8 @@ class SerialLogPanel(QFrame):
         self.notify_on_copy_export = bool(notify_on_copy_export)
         self.all_logs = []          # [(raw, html, line_no)]
         self.pending_html = []
+        self._display_font_family = None
+        self._display_font_size = 14
         self.log_line_counter = 0
         self.auto_scroll = True
         self.appending = False
@@ -516,6 +519,16 @@ class SerialLogPanel(QFrame):
 
         # 右键菜单（Highlight 关键词 + 宿主追加项）
         self.log_edit.customContextMenuRequested.connect(self._on_log_context_menu)
+
+        self._filter_shortcut = QShortcut(QKeySequence("Ctrl+F"), self)
+        self._filter_shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+        self._filter_shortcut.activated.connect(self._on_filter_shortcut)
+        self._font_zoom_shortcuts = []
+        for sequence, delta in (("Ctrl++", 1), ("Ctrl+=", 1), ("Ctrl+-", -1)):
+            shortcut = QShortcut(QKeySequence(sequence), self)
+            shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(lambda delta=delta: self.zoom_display_font(delta))
+            self._font_zoom_shortcuts.append(shortcut)
 
         # 点击上报（焦点切换用），保留原 selection 行为
         _orig_press = self.log_edit.mousePressEvent
@@ -937,6 +950,17 @@ class SerialLogPanel(QFrame):
             return
         self.filter_match_label.setText("Press Enter to apply")
 
+    def _on_filter_shortcut(self):
+        selected = self.log_edit.textCursor().selectedText().replace("\u00a0", " ").strip()
+        if selected:
+            self.apply_filter_keyword(selected)
+            self.filter_input.selectAll()
+            return
+        self.filter_btn.click()
+        if self.filter_btn.isChecked():
+            self.filter_input.setFocus(Qt.ShortcutFocusReason)
+            self.filter_input.selectAll()
+
     def apply_filter_keyword(self, keyword):
         """启用过滤栏，以指定关键词立即过滤日志。"""
         keyword = keyword.strip()
@@ -1346,11 +1370,19 @@ class SerialLogPanel(QFrame):
             if not self.is_filter_active():
                 self.rebuild_view()
 
+    def zoom_display_font(self, delta):
+        new_size = max(6, min(48, self._display_font_size + int(delta)))
+        if new_size != self._display_font_size:
+            self.set_display_font(self._display_font_family, new_size)
+            self.display_font_zoomed.emit(new_size)
+
     def set_display_font(self, font_family, font_size):
+        self._display_font_family = font_family
+        self._display_font_size = int(font_size)
         self.log_edit.setStyleSheet(
             log_edit_style(
                 font_family=font_family,
-                font_size=int(font_size),
+                font_size=self._display_font_size,
                 padding=self._log_edit_padding,
                 include_line_height=True,
             ) + SERIAL_SCROLLBAR_STYLE

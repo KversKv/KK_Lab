@@ -1389,7 +1389,7 @@ def script_editor_dialog_style():
             QFrame#scEditorCard QCheckBox:disabled {{
                 color: #475569;
             }}
-            QFrame#scEditorCard QCheckBox::indicator {{
+            QFrame#scEditorCard QCheckBox::indicator:unchecked {{
                 background-color: {_CLR_INPUT_BG};
             }}
             QFrame#scEditorCard QCheckBox::indicator:disabled {{

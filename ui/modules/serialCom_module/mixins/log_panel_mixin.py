@@ -222,6 +222,7 @@ class LogPanelMixin:
         panel.save_toggled.connect(self._sc_on_save_toggle)
         panel.cleared.connect(self._sc_on_primary_logs_cleared)
         panel.clicked.connect(self._sc_on_primary_panel_clicked)
+        panel.display_font_zoomed.connect(self._sc_on_display_font_zoomed)
         # 主面板右键追加 Connect/Disconnect + Settings（改名），与额外面板同一入口语义
         panel.context_menu_extra = self._sc_primary_panel_menu_extra
         # 主面板本体（日志编辑区以外）右键：弹面板管理菜单，与额外面板同语义
@@ -530,6 +531,10 @@ class LogPanelMixin:
         comp.raw_appended.connect(lambda raw, p=panel: self._sc_extra_panel_write_save(p, raw))
 
         return panel
+
+    def _sc_on_display_font_zoomed(self, font_size):
+        self._sc_display_font_size = int(font_size)
+        self._sc_save_persisted_state()
 
     def _sc_on_primary_panel_clicked(self):
         if self._sc_active_log_panel_index != 0:

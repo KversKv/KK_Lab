@@ -198,11 +198,7 @@ class FilterSaveMixin:
 
     def _sc_install_filter_shortcut(self):
         host_widgets = []
-        # log 容器覆盖主面板 + 全部额外内嵌面板（WidgetWithChildrenShortcut 动态生效）
-        if getattr(self, "_sc_log_container", None) is not None:
-            host_widgets.append(self._sc_log_container)
-        elif getattr(self, "_sc_log_area", None) is not None:
-            host_widgets.append(self._sc_log_area)
+        # 日志面板由 SerialLogPanel 统一处理 Ctrl+F，这里只覆盖面板外的发送输入框。
         if getattr(self, "_sc_send_input", None) is not None:
             host_widgets.append(self._sc_send_input)
 
