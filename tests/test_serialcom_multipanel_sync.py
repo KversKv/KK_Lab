@@ -366,12 +366,98 @@ def test_multipanel_layout_persist_restore():
     app.processEvents()
 
 
+def test_filter_incremental_updates_and_fast_restore():
+    from ui.modules.serialCom_module.serial_log_panel import SerialLogPanel
+
+    def visible_text():
+        lines = []
+        block = panel.log_edit.document().firstBlock()
+        while block.isValid():
+            if block.isVisible():
+                lines.append(block.text())
+            block = block.next()
+        return "\n".join(lines).replace("\u00a0", " ")
+
+    app = _ensure_app()
+    panel = SerialLogPanel()
+    panel.show()
+    app.processEvents()
+    for i in range(120):
+        panel.append_log(f"[RX] line {i} {'MATCH' if i % 2 == 0 else 'skip'}")
+    while panel.pending_html:
+        panel.flush_pending()
+    app.processEvents()
+    original_document = panel.log_edit.document()
+
+    panel.set_filter_visible(True)
+    panel.filter_input.setText("MATCH")
+    panel.apply_filter()
+    assert "line 0 MATCH" in visible_text()
+    assert "line 1 skip" not in visible_text()
+
+    panel.append_log("[RX] new MATCH")
+    panel.append_log("[RX] new skip")
+    panel.flush_pending()
+    assert "new MATCH" in visible_text()
+    assert "new skip" not in visible_text()
+
+    panel.set_display_paused(True)
+    panel.append_log("[RX] paused MATCH")
+    panel.set_display_paused(False)
+    assert "paused MATCH" in visible_text()
+
+    panel.set_filter_visible(False)
+    assert panel.log_edit.document() is original_document
+    assert panel.log_edit.document().blockCount() == len(panel.all_logs) == 123
+
+    panel.set_filter_visible(True)
+    panel.set_filter_visible(False)
+    assert panel.log_edit.document() is original_document
+
+    panel.set_filter_visible(True)
+    panel.filter_input.setText("MATCH")
+    panel.filter_highlight_only_cb.setChecked(True)
+    panel.apply_filter()
+    assert panel._unfiltered_document is None
+    assert "line 1 skip" in visible_text()
+    panel.set_filter_visible(False)
+
+    panel.set_filter_visible(True)
+    panel.filter_input.setText("line 0")
+    panel.filter_highlight_only_cb.setChecked(False)
+    panel.filter_before_spin.setValue(1)
+    panel.filter_after_spin.setValue(1)
+    panel.apply_filter()
+    assert "line 0 MATCH" in visible_text()
+    assert "line 1 skip" in visible_text()
+    assert "line 2 MATCH" not in visible_text()
+    panel.set_filter_visible(False)
+
+    panel.set_filter_visible(True)
+    panel.filter_input.setText("MATCH")
+    panel.filter_before_spin.setValue(0)
+    panel.filter_after_spin.setValue(0)
+    panel.apply_filter()
+    panel.clear_logs()
+    panel.append_log("[RX] MATCH after clear")
+    panel.flush_pending()
+    panel.set_filter_visible(False)
+    assert len(panel.all_logs) == 1
+    assert panel.log_edit.document().blockCount() == 1
+    assert "MATCH after clear" in panel.log_edit.toPlainText()
+
+    panel.close()
+    panel.deleteLater()
+    app.processEvents()
+
+
 def _run_standalone():
     failed = False
     for name, fn in [
         ("test_independent_window_buttons_and_autoscroll", test_independent_window_buttons_and_autoscroll),
         ("test_top_controls_follow_focus", test_top_controls_follow_focus),
         ("test_multipanel_layout_persist_restore", test_multipanel_layout_persist_restore),
+        ("test_filter_incremental_updates_and_fast_restore", test_filter_incremental_updates_and_fast_restore),
     ]:
         try:
             fn()
