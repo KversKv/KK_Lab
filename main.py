@@ -136,6 +136,9 @@ def main():
             border: 1px solid #4a5568;
             padding: 4px 6px;
         }
+        QStackedWidget {
+            border: none;
+        }
     """)
     
     _base = getattr(sys, '_MEIPASS', os.path.dirname(os.path.abspath(__file__)))

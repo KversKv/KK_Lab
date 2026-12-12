@@ -168,7 +168,7 @@ class _SuitePageTab(QPushButton):
 _TITLE_BAR_STYLE = """
 QWidget#suiteTitleBar {
     background-color: #090d14;
-    border-bottom: 1px solid rgba(255, 255, 255, 15);
+    border: none;
 }
 QWidget#suiteTitleBar QLabel {
     background: transparent;
@@ -578,7 +578,28 @@ class N6705CSuiteWindow(QWidget):
         self._title_bar.capture_button.clicked.connect(self._on_capture_current_page)
         root_layout.addWidget(self._title_bar)
 
+        title_bar_separator = QFrame(self)
+        title_bar_separator.setObjectName("suiteTitleBarBottomSeparator")
+        title_bar_separator.setFixedHeight(1)
+        title_bar_separator.setStyleSheet("""
+            QFrame#suiteTitleBarBottomSeparator {
+                background-color: rgba(255, 255, 255, 15);
+                border: none;
+                border-radius: 0px;
+                margin: 0px;
+                padding: 0px;
+            }
+        """)
+        root_layout.addWidget(title_bar_separator)
+
         self._stack = QStackedWidget(self)
+        self._stack.setObjectName("suiteContentStack")
+        self._stack.setStyleSheet("""
+            QStackedWidget#suiteContentStack {
+                border: none;
+                border-radius: 0px;
+            }
+        """)
         root_layout.addWidget(self._stack, 1)
 
         self._pages = {}

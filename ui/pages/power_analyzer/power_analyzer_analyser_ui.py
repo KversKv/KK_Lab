@@ -718,8 +718,15 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         root_layout.setSpacing(0)
 
         self._scroll_area = QScrollArea()
+        self._scroll_area.setObjectName("analyserRootScrollArea")
         self._scroll_area.setWidgetResizable(True)
         self._scroll_area.setFrameShape(QScrollArea.NoFrame)
+        self._scroll_area.setStyleSheet("""
+            QScrollArea#analyserRootScrollArea {
+                border: none;
+                border-radius: 0px;
+            }
+        """)
         self._scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self._scroll_area.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self._scroll_area.viewport().setAutoFillBackground(False)

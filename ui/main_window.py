@@ -573,6 +573,10 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         main_splitter = QSplitter(Qt.Horizontal)
         main_splitter.setObjectName("mainContentSplitter")
         main_splitter.setStyleSheet("""
+            QSplitter#mainContentSplitter {
+                border: none;
+                border-radius: 0px;
+            }
             QSplitter#mainContentSplitter::handle,
             QSplitter#mainContentSplitter::handle:hover,
             QSplitter#mainContentSplitter::handle:pressed {
@@ -619,6 +623,19 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self.top_bar.capture_chart_button.clicked.connect(self._on_capture_chart)
         self.top_bar.labels_button.clicked.connect(self._on_labels_button_toggled)
         self.main_layout.addWidget(self.top_bar)
+        top_bar_separator = QFrame(self)
+        top_bar_separator.setObjectName("appTopBarBottomSeparator")
+        top_bar_separator.setFixedHeight(1)
+        top_bar_separator.setStyleSheet("""
+            QFrame#appTopBarBottomSeparator {
+                background-color: #333;
+                border: none;
+                border-radius: 0px;
+                margin: 0px;
+                padding: 0px;
+            }
+        """)
+        self.main_layout.addWidget(top_bar_separator)
         # 默认首页（N6705C）装载早于 top_bar 创建，_fade_in_widget 时
         # top_bar 尚不存在会跳过同步，此处补一次让缩略按钮正确显示
         self._sync_compact_view_button()
@@ -636,8 +653,13 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             return
 
         outer_splitter = QSplitter(Qt.Horizontal)
+        outer_splitter.setObjectName("outerContentSplitter")
         outer_splitter.setHandleWidth(1)
         outer_splitter.setStyleSheet("""
+        QSplitter#outerContentSplitter {
+            border: none;
+            border-radius: 0px;
+        }
         QSplitter::handle {
             background-color: #1e293b;
         }
