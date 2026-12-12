@@ -43,12 +43,14 @@ _UPDATE_LOG_ENTRIES = [
         "Ctrl+F now immediately filters selected log text, or toggles the Filter bar when no text is selected.",
         "Restored checked checkbox visuals in the suite and sequence editor.",
         "Reduced pauses when applying or removing a log filter.",
+        "Restored the original log line spacing while retaining batched rendering.",
     ], [
         "改善独立控制台 Filter 悬浮提示的可读性。",
         "新增 Ctrl+- / Ctrl++ 日志字体缩放，主面板字号重启后保留。",
         "Ctrl+F 现在可立即按选中的日志文本过滤；未选中文本时切换 Filter 栏。",
         "恢复套件与序列编辑器中勾选框的选中视觉效果。",
         "减少应用或移除日志过滤时的卡顿。",
+        "恢复原有日志行距，同时保留批量渲染优化。",
     ]),
     ("2026-12-11", [
         "Added Filter above Highlight in the log right-click menu to immediately filter by the selected text.",

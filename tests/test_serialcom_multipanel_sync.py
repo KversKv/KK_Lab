@@ -388,6 +388,7 @@ def test_filter_incremental_updates_and_fast_restore():
         panel.flush_pending()
     app.processEvents()
     original_document = panel.log_edit.document()
+    assert original_document.firstBlock().blockFormat().lineHeight() == 0
 
     panel.set_filter_visible(True)
     panel.filter_input.setText("MATCH")

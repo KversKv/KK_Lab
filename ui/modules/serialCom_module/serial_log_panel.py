@@ -803,7 +803,9 @@ class SerialLogPanel(QFrame):
         cursor.beginEditBlock()
         if not doc.isEmpty():
             cursor.insertBlock()
-        cursor.insertHtml("".join(f"<div>{html}</div>" for html in html_list))
+        cursor.insertHtml(
+            "".join(f'<div style="line-height: normal;">{html}</div>' for html in html_list)
+        )
         cursor.endEditBlock()
 
     def _append_html_batch(self, html_list):
