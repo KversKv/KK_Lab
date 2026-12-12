@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import (
     QThread,
     Qt,
+    QTimer,
     Signal,
 )
 from debug_config import DEBUG_MOCK
@@ -74,6 +75,10 @@ class _IndependentSerialWindow(QWidget):
         self._save_keep_timestamp = True
         self._panel.save_toggled.connect(self._on_save_toggle)
         self._panel.raw_appended.connect(self._write_save_line)
+        self._save_flush_timer = QTimer(self)
+        self._save_flush_timer.setInterval(500)
+        self._save_flush_timer.timeout.connect(self._flush_save)
+        self._save_flush_timer.start()
 
         port_text = config.get("port", "N/A")
         baud_text = str(config.get("baudrate", "N/A"))
@@ -102,7 +107,6 @@ class _IndependentSerialWindow(QWidget):
         root.addLayout(send_row)
 
         if config.get("auto_connect", False):
-            from PySide6.QtCore import QTimer
             QTimer.singleShot(200, self, self._do_connect)
 
     def _toggle_connect(self):
@@ -310,7 +314,7 @@ class _IndependentSerialWindow(QWidget):
 
         self._save_keep_timestamp = keep_ts
         try:
-            for raw, _html, _no in self._panel.all_logs:
+            for raw in self._panel.iter_raw_lines():
                 out = raw if keep_ts else self._strip_timestamp(raw)
                 handle.write(out + "\n")
             handle.flush()
@@ -345,13 +349,19 @@ class _IndependentSerialWindow(QWidget):
         if btn is not None and btn.isChecked():
             btn.setChecked(False)
 
+    def _flush_save(self):
+        if self._save_handle is not None:
+            try:
+                self._save_handle.flush()
+            except OSError:
+                pass
+
     def _write_save_line(self, raw: str):
         if self._save_handle is None:
             return
         line = raw if self._save_keep_timestamp else self._strip_timestamp(raw)
         try:
             self._save_handle.write(line + "\n")
-            self._save_handle.flush()
         except OSError:
             try:
                 self._save_handle.close()
@@ -364,6 +374,7 @@ class _IndependentSerialWindow(QWidget):
                 btn.setChecked(False)
 
     def closeEvent(self, event):
+        self._save_flush_timer.stop()
         self._stop_save()
         self._do_disconnect()
         super().closeEvent(event)

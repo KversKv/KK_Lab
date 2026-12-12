@@ -20,15 +20,13 @@ text = panel.log_edit.toPlainText()
 print(repr(text))
 assert "   6/     1034/DSP/I/M0    /   1 |" in text, "alignment lost"
 assert "  46/     5954/I/NONE  /   2 |" in text, "alignment lost (line2)"
-assert panel.all_logs[0][0] == f"[RX] {line}", "raw changed"
+assert panel.all_logs[0].raw == f"[RX] {line}", "raw changed"
 
 # 关键词高亮（含空格关键词）仍应命中
-panel.highlight_keywords.append({"keyword": "CPU USAGE", "bg": "#333300", "fg": "#ffff00"})
-panel.rebuild_view()
+panel.add_highlight_keyword("CPU USAGE")
 text2 = panel.log_edit.toPlainText()
-assert "  46/     5954/I/NONE  /   2 |" in text2, "alignment lost after rebuild"
-html = panel.render_entry(panel.all_logs[1][1], 2)
-assert "CPU&nbsp;USAGE</span>" in html, "keyword highlight broken"
+assert "  46/     5954/I/NONE  /   2 |" in text2, "alignment lost after rehighlight"
+assert panel._keyword_regex.search("CPU USAGE"), "keyword highlight broken"
 
 # 过滤路径对齐
 panel.filter_input.setText("mpu")

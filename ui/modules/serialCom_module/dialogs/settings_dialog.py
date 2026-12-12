@@ -37,6 +37,13 @@ from ui.modules.serialCom_module.file_dialog_memory import last_dir, remember_di
 
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
+    ("2026-12-12", [
+        "Improved large-log Filter and Highlight responsiveness, increased RX display throughput, and reduced log memory usage.",
+        "Reduced Save overhead by batching file flushes without changing the saved text.",
+    ], [
+        "提升大日志 Filter 与 Highlight 响应速度，提高 RX 显示吞吐并降低日志内存占用。",
+        "Save 改为批量刷新文件缓冲，降低磁盘写入开销且保存文本不变。",
+    ]),
     ("2026-12-11", [
         "Added Filter above Highlight in the log right-click menu to immediately filter by the selected text.",
     ], [

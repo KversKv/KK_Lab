@@ -609,12 +609,13 @@ class SendMixin:
         self._sc_log_panel.add_rx_bytes(len(data))
 
         self._sc_chart_feed_bytes(data)
+        timestamp = self._sc_log_panel.format_timestamp()
 
         if self._sc_rx_display_hex:
             display = data.hex(' ')
             for line in display.splitlines():
                 if line.strip():
-                    self._sc_append_log(f"[RX] {line}", _CLR_RX)
+                    self._sc_append_log(f"[RX] {line}", _CLR_RX, timestamp=timestamp)
         else:
             display = ascii_display_text(data)
             for is_hex, seg in split_ascii_hex_segments(display):
@@ -623,7 +624,7 @@ class SendMixin:
                     # Show Raw HEX 关闭时丢弃不显示
                     if getattr(self, "_sc_show_raw_hex", True):
                         self._sc_flush_rx_line_buf()
-                        self._sc_append_log(f"[RX(HEX)] {seg}", _CLR_RX)
+                        self._sc_append_log(f"[RX(HEX)] {seg}", _CLR_RX, timestamp=timestamp)
                     continue
                 self._sc_rx_line_buf += seg
                 while "\n" in self._sc_rx_line_buf:
@@ -631,7 +632,7 @@ class SendMixin:
                     line = line.rstrip("\r")
                     if line.strip():
                         self._sc_chart_feed_line(line)
-                        self._sc_append_log(f"[RX] {line}", _CLR_RX)
+                        self._sc_append_log(f"[RX] {line}", _CLR_RX, timestamp=timestamp)
 
             if self._sc_rx_line_buf and self._sc_rx_auto_flush_cb.isChecked():
                 self._sc_rx_flush_timer.start(self._sc_rx_auto_flush_spin.value())

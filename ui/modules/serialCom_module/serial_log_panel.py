@@ -4,12 +4,11 @@
 主面板 / 额外内嵌面板 / 独立浮窗三处共用同一实现：
 - 工具栏（Filter/Copy/Export/Save?/Clear/Auto-scroll，可注入前导控件）
 - 过滤行（full=Regex/Case/Invert/Highlight/前后文；simple=仅关键字，引擎一致）
-- QTextEdit 日志区（append/着色/最大行数/100ms 批量刷新）
+- QPlainTextEdit 日志区（批量纯文本/QSyntaxHighlighter/最大行数/100ms 批量刷新）
 - auto-scroll（离底 5px 检测 + appending 守卫 + 冻结恢复）
 - Copy/Export/Clear + RX/TX 字节计数状态栏
 
 差异通过构造参数与钩子注入：
-- entry_renderer(base_html, line_no, apply_filter_highlight)：主面板加行号/右键高亮
 - ntp_timestamp_provider()：主面板 NTP 时间戳
 - raw_appended 信号：主面板写日志文件
 - export_fast_path()：主面板导出时优先复制临时日志
@@ -20,15 +19,19 @@
 import os
 import re
 import time
+from collections import deque
 from datetime import datetime
+from itertools import islice
 
 from PySide6.QtWidgets import (
     QApplication, QCheckBox, QFileDialog, QFrame, QGraphicsDropShadowEffect,
-    QHBoxLayout, QLabel, QMenu, QPushButton, QSpinBox, QTextEdit,
+    QHBoxLayout, QLabel, QMenu, QPlainTextEdit, QPushButton, QSpinBox,
     QVBoxLayout, QWidget,
 )
-from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QTextCursor
+from PySide6.QtCore import QEvent, QPoint, QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QAction, QColor, QPainter, QSyntaxHighlighter, QTextCharFormat, QTextCursor,
+)
 
 from log_config import get_logger
 from ui.utils.icon_utils import tinted_svg_icon as _tinted_svg_icon
@@ -63,7 +66,6 @@ from ui.modules.serialCom_module.serial_style import (
     checkbox_style,
     compact_spinbox_style,
     filter_match_label_style,
-    log_document_style,
     log_edit_style,
     log_frame_style,
     log_icon_button_style,
@@ -103,19 +105,6 @@ def ascii_display_text(data: bytes) -> str:
 
 _RX_HEX_RUN_RE = re.compile(r"(?:\\x[0-9A-F]{2})+")
 
-_HTML_TAG_SPLIT_RE = re.compile(r"(<[^>]*>)")
-
-
-def preserve_html_spaces(html: str) -> str:
-    """QTextEdit.append 富文本解析会折叠连续空格并丢弃行首空格，
-    将标签外的空格转为 &nbsp; 以保留固件 %4u/%9u 等格式化对齐。"""
-    parts = _HTML_TAG_SPLIT_RE.split(html)
-    for idx, seg in enumerate(parts):
-        if seg and not seg.startswith("<") and " " in seg:
-            parts[idx] = seg.replace(" ", "&nbsp;")
-    return "".join(parts)
-
-
 def split_ascii_hex_segments(display: str):
     """切分 ascii_display_text() 结果为 [(is_hex, 文本), ...]；HEX 段格式如 'BE 19 03'。
 
@@ -147,6 +136,89 @@ def split_ascii_hex_segments(display: str):
     if buf:
         result.append((True, bytes(buf).hex(" ").upper()))
     return result
+
+
+class LogEntry:
+    __slots__ = ("raw",)
+
+    def __init__(self, raw):
+        self.raw = raw
+
+
+class _SerialLogHighlighter(QSyntaxHighlighter):
+    def __init__(self, panel):
+        super().__init__(panel.log_edit.document())
+        self._panel = panel
+        self._formats = {}
+
+    def _format(self, foreground, background=None):
+        key = (foreground, background)
+        fmt = self._formats.get(key)
+        if fmt is None:
+            fmt = QTextCharFormat()
+            fmt.setForeground(QColor(foreground))
+            if background:
+                fmt.setBackground(QColor(background))
+            self._formats[key] = fmt
+        return fmt
+
+    def highlightBlock(self, text):
+        panel = self._panel
+        if panel._highlight_suspended:
+            return
+        block_no = self.currentBlock().blockNumber()
+        if block_no >= len(panel.view_entries):
+            return
+        entry = panel.view_entries[block_no]
+        if entry is None:
+            self.setFormat(0, len(text), self._format(_CLR_TEXT_LINENO))
+            return
+
+        self.setFormat(0, len(text), self._format(panel._auto_color(text)))
+        if len(text) >= 13 and text[2] == ":" and text[5] == ":" and text[8] == ".":
+            self.setFormat(0, 12, self._format(_CLR_TEXT_TIME))
+        ntp_start = text.find("[NTP]", 0, 20)
+        if ntp_start >= 0:
+            self.setFormat(ntp_start, 5, self._format(_CLR_TEXT_ACCENT))
+            time_start = ntp_start + 6
+            time_end = text.find(" ", time_start)
+            self.setFormat(
+                time_start, (time_end if time_end >= 0 else len(text)) - time_start,
+                self._format(_CLR_TEXT_TIME),
+            )
+
+        if panel._keyword_regex is not None:
+            for match in panel._keyword_regex.finditer(text):
+                info = panel._keyword_lower_map.get(match.group(0).lower())
+                if info is not None:
+                    self.setFormat(
+                        match.start(), match.end() - match.start(),
+                        self._format(info["fg"], info["bg"]),
+                    )
+
+        highlight_filter = (
+            panel.is_highlight_only_active()
+            or panel._view_line_no(block_no) in panel._filter_matched_line_nos
+        )
+        if highlight_filter and panel._display_filter_regex is not None:
+            for match in panel._display_filter_regex.finditer(text):
+                if match.end() > match.start():
+                    self.setFormat(
+                        match.start(), match.end() - match.start(),
+                        self._format(_CLR_FILTER_TEXT, _CLR_FILTER_BG),
+                    )
+
+
+class _LineNumberArea(QWidget):
+    def __init__(self, panel):
+        super().__init__(panel.log_edit)
+        self._panel = panel
+
+    def sizeHint(self):
+        return QSize(self._panel.line_number_area_width(), 0)
+
+    def paintEvent(self, event):
+        self._panel.paint_line_numbers(event)
 
 
 class _FilterHistoryComboBox(SerialHistoryComboBox):
@@ -216,8 +288,16 @@ class SerialLogPanel(QFrame):
         # ASCII 模式下二进制段是否以 [RX(HEX)] 行显示（宿主 Show Raw HEX 开关驱动）
         self.show_raw_hex = True
         self.notify_on_copy_export = bool(notify_on_copy_export)
-        self.all_logs = []          # [(raw, html, line_no)]
-        self.pending_html = []
+        self.all_logs = deque()     # [LogEntry]
+        self._all_logs_first_line_no = 1
+        self.pending_entries = []
+        self.view_entries = []      # 与文档 block 一一对应；None 表示过滤上下文分隔行
+        self._view_line_nos = None
+        self._view_first_line_no = 1
+        self._highlight_suspended = False
+        self._highlighting_visible = False
+        self._filter_matched_line_nos = set()
+        self._display_filter_regex = None
         self.log_line_counter = 0
         self.auto_scroll = True
         self.appending = False
@@ -239,12 +319,15 @@ class SerialLogPanel(QFrame):
         self._filter_hist_nav_stash = ""
         # 右键关键词高亮（组件级，三处容器各自独立）：[{"keyword","bg","fg"}]
         self.highlight_keywords = []
+        self._keyword_regex = None
+        self._keyword_lower_map = {}
         # 显示暂停（Pause 新语义）：True 时数据照常入 all_logs/写文件，但不渲染；
         # 恢复时全量重建视图，日志不丢失
         self.display_paused = False
         # 宿主钩子
         self.ntp_timestamp_provider = None   # callable() -> str
-        self.entry_renderer = None           # callable(base_html, line_no, apply_filter_highlight) -> html
+        self.line_numbers_visible = False
+        self.line_number_area = None
         self.export_fast_path = None         # callable() -> str | None
         self.context_menu_extra = None       # callable(QMenu)：宿主向日志右键菜单追加自定义项
 
@@ -501,13 +584,19 @@ class SerialLogPanel(QFrame):
     def _build_log_edit(self, layout, edit_padding, compact):
         padding = edit_padding if edit_padding is not None else ("6px 8px" if compact else "8px 10px")
         self._log_edit_padding = padding
-        self.log_edit = QTextEdit()
+        self.log_edit = QPlainTextEdit()
         self.log_edit.setReadOnly(True)
+        self.log_edit.setLineWrapMode(QPlainTextEdit.WidgetWidth)
         self.log_edit.setContextMenuPolicy(Qt.CustomContextMenu)
         self.log_edit.setStyleSheet(log_edit_style(padding=padding) + SERIAL_SCROLLBAR_STYLE)
-        self.log_edit.document().setDefaultStyleSheet(log_document_style())
         self.log_edit.document().setMaximumBlockCount(self.max_lines)
         layout.addWidget(self.log_edit, 1)
+        self.highlighter = _SerialLogHighlighter(self)
+        self.line_number_area = _LineNumberArea(self)
+        self.line_number_area.hide()
+        self.log_edit.blockCountChanged.connect(self._on_block_count_changed)
+        self.log_edit.updateRequest.connect(self._on_log_update_request)
+        self._sync_line_number_area()
 
         if self.log_edit.verticalScrollBar():
             self.log_edit.verticalScrollBar().valueChanged.connect(self._on_user_scroll)
@@ -603,30 +692,24 @@ class SerialLogPanel(QFrame):
                 return color
         return _CLR_TEXT_BODY
 
-    def append_log(self, message, color=None):
+    def format_timestamp(self):
+        return datetime.now().strftime("%H:%M:%S.%f")[:-3] if self.show_timestamp else ""
+
+    def append_log(self, message, color=None, *, timestamp=None):
         """追加一条日志（color=None 时按 [TAG] 自动着色）。"""
-        if color is None:
-            color = self._auto_color(message)
         self.log_line_counter += 1
-        line_no = self.log_line_counter
-        ts = datetime.now().strftime("%H:%M:%S.%f")[:-3] if self.show_timestamp else ""
+        ts = self.format_timestamp() if timestamp is None else timestamp
         ntp_ts = self.ntp_timestamp_provider() if self.ntp_timestamp_provider else ""
-        escaped = message.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
-        ts_html = f'<span style="color:{_CLR_TEXT_TIME};">{ts}</span> ' if ts else ""
-        ntp_html = (
-            f'<span style="color:{_CLR_TEXT_ACCENT};">[NTP]</span> '
-            f'<span style="color:{_CLR_TEXT_TIME};">{ntp_ts}</span> '
-            if ntp_ts else ""
-        )
-        html = f'{ts_html}{ntp_html}<span style="color:{color};">{escaped}</span>'
         prefix = ts
         if ntp_ts:
             prefix = f"{prefix} [NTP] {ntp_ts}" if prefix else f"[NTP] {ntp_ts}"
         raw = f"{prefix} {message}" if prefix else message
+        entry = LogEntry(raw)
 
-        self.all_logs.append((raw, html, line_no))
-        if len(self.all_logs) > self.max_lines:
-            del self.all_logs[:-self.max_lines]
+        if len(self.all_logs) >= self.max_lines:
+            self.all_logs.popleft()
+            self._all_logs_first_line_no += 1
+        self.all_logs.append(entry)
         self.raw_appended.emit(raw)
 
         if self.display_paused:
@@ -634,107 +717,61 @@ class SerialLogPanel(QFrame):
         if self.is_filter_active():
             self.filter_dirty = True
         else:
-            self.pending_html.append(
-                self.render_entry(html, line_no, apply_filter_highlight=self.is_highlight_only_active())
-            )
+            self.pending_entries.append(entry)
 
     def append_rx_data(self, data: bytes):
         """接收字节流：计数 + 文本按行追加 [RX]，二进制段以 [RX(HEX)] 显示（额外面板/独立浮窗路径）。"""
         self.add_rx_bytes(len(data))
         display = ascii_display_text(data)
+        timestamp = self.format_timestamp()
         for is_hex, seg in split_ascii_hex_segments(display):
             if is_hex:
                 if self.show_raw_hex:
-                    self.append_log(f"[RX(HEX)] {seg}", _CLR_RX)
+                    self.append_log(f"[RX(HEX)] {seg}", _CLR_RX, timestamp=timestamp)
                 continue
             for line in seg.splitlines():
                 if line.strip():
-                    self.append_log(f"[RX] {line}", _CLR_RX)
+                    self.append_log(f"[RX] {line}", _CLR_RX, timestamp=timestamp)
 
-    def render_entry(self, base_html, line_no, apply_filter_highlight=False):
-        if self.entry_renderer is not None:
-            html = self.entry_renderer(base_html, line_no, apply_filter_highlight)
-        else:
-            html = self.default_render_entry(base_html, line_no, apply_filter_highlight)
-        return preserve_html_spaces(html)
+    def iter_raw_lines(self):
+        for entry in self.all_logs:
+            yield entry.raw
 
-    def default_render_entry(self, base_html, line_no, apply_filter_highlight=False):
-        return self.apply_highlights(base_html, apply_filter_highlight)
-
-    def apply_highlights(self, html, apply_filter_highlight=False):
-        """统一应用过滤高亮 + 右键关键词高亮（主面板 entry_renderer 亦复用）。"""
-        if apply_filter_highlight and self.filter_applied_pattern:
-            html = self.html_with_filter_highlight(
-                html, self.filter_applied_pattern,
-                self.filter_applied_use_regex, self.filter_applied_case,
-            )
-        return self.apply_keyword_highlights(html)
-
-    def apply_keyword_highlights(self, html):
-        """对所有右键高亮关键词着色，多关键词使用不同颜色。"""
-        if not self.highlight_keywords:
-            return html
-        keywords = [kw["keyword"] for kw in self.highlight_keywords]
+    def _refresh_keyword_matcher(self):
+        self._keyword_lower_map = {
+            info["keyword"].lower(): info for info in self.highlight_keywords
+        }
         try:
-            combined = re.compile(
-                '|'.join(re.escape(k) for k in keywords), re.IGNORECASE
-            )
+            self._keyword_regex = re.compile(
+                "|".join(re.escape(info["keyword"]) for info in self.highlight_keywords),
+                re.IGNORECASE,
+            ) if self.highlight_keywords else None
         except re.error:
-            return html
-        kw_lower_map = {}
-        for kw_info in self.highlight_keywords:
-            kw_lower_map[kw_info["keyword"].lower()] = kw_info
+            self._keyword_regex = None
 
-        parts = re.split(r'(<[^>]*>)', html)
-        for idx, seg in enumerate(parts):
-            if not seg or seg.startswith('<'):
-                continue
-            def _replace(m):
-                matched = m.group(0)
-                info = kw_lower_map.get(matched.lower())
-                if info is None:
-                    return matched
-                return (
-                    f'<span style="background-color:{info["bg"]};'
-                    f'color:{info["fg"]};'
-                    f'border-radius:2px;padding:0 1px;">{matched}</span>'
-                )
-            try:
-                parts[idx] = combined.sub(_replace, seg)
-            except re.error:
-                continue
-        return ''.join(parts)
+    def _rehighlight(self):
+        self._highlight_visible_blocks()
+        if self.line_number_area is not None:
+            self.line_number_area.update()
 
-    @staticmethod
-    def html_with_filter_highlight(html, pattern, use_regex, case_sensitive):
-        if not pattern:
-            return html
+    def _highlight_visible_blocks(self):
+        if self._highlighting_visible:
+            return
+        self._highlighting_visible = True
         try:
-            flags = 0 if case_sensitive else re.IGNORECASE
-            source = pattern if use_regex else re.escape(pattern)
-            compiled = re.compile(source, flags)
-        except re.error:
-            return html
-
-        wrap_open = (
-            f'<span style="background-color:{_CLR_FILTER_BG};'
-            f'color:{_CLR_FILTER_TEXT};'
-            f'border:1px solid {_CLR_FILTER_BORDER};'
-            f'border-radius:2px;padding:0 1px;">'
-        )
-        wrap_close = '</span>'
-
-        parts = re.split(r'(<[^>]*>)', html)
-        for idx, seg in enumerate(parts):
-            if not seg or seg.startswith('<'):
-                continue
-            try:
-                parts[idx] = compiled.sub(
-                    lambda m: f'{wrap_open}{m.group(0)}{wrap_close}', seg
-                )
-            except re.error:
-                continue
-        return ''.join(parts)
+            block = self.log_edit.firstVisibleBlock()
+            viewport_bottom = self.log_edit.viewport().rect().bottom()
+            while block.isValid():
+                top = self.log_edit.blockBoundingGeometry(block).translated(
+                    self.log_edit.contentOffset()
+                ).top()
+                if top > viewport_bottom:
+                    break
+                if block.isVisible():
+                    self.highlighter.rehighlightBlock(block)
+                block = block.next()
+        finally:
+            self._highlighting_visible = False
 
     # ------------------------------------------------------------------ 批量刷新
 
@@ -746,10 +783,11 @@ class SerialLogPanel(QFrame):
                     self._flush_filter_incremental()
                 else:
                     self.apply_filter()
-        elif self.pending_html:
-            batch = self.pending_html[:200]
-            del self.pending_html[:200]
-            self._append_html_batch(batch)
+        elif self.pending_entries:
+            batch_size = len(self.pending_entries) if len(self.pending_entries) > 2000 else 200
+            batch = self.pending_entries[:batch_size]
+            del self.pending_entries[:batch_size]
+            self._append_entry_batch(batch)
 
     def _sync_doc_block_cap(self):
         # Auto-scroll 关闭(用户向上翻阅)期间暂停顶部裁行: 否则 maximumBlockCount 会把用户
@@ -759,9 +797,20 @@ class SerialLogPanel(QFrame):
         cap = self.max_lines if self.auto_scroll else self.max_lines * 4
         if doc.maximumBlockCount() != cap:
             doc.setMaximumBlockCount(cap)
+            self._trim_view_to_document()
 
-    def _append_html_batch(self, html_list):
-        if not html_list:
+    def _trim_view_to_document(self):
+        overflow = max(0, len(self.view_entries) - self.log_edit.document().blockCount())
+        if overflow:
+            del self.view_entries[:overflow]
+            if self._view_line_nos is not None:
+                del self._view_line_nos[:overflow]
+            else:
+                self._view_first_line_no += overflow
+        return overflow
+
+    def _append_entry_batch(self, entries, line_nos=None):
+        if not entries:
             return
         self._sync_doc_block_cap()
         sb = self.log_edit.verticalScrollBar()
@@ -772,24 +821,58 @@ class SerialLogPanel(QFrame):
             anchor_cursor = self.log_edit.cursorForPosition(QPoint(0, 0))
             anchor_y = self.log_edit.cursorRect(anchor_cursor).y()
         self.appending = True
+        self._highlight_suspended = True
         try:
             self.log_edit.setUpdatesEnabled(False)
-            cursor = self.log_edit.textCursor()
+            doc = self.log_edit.document()
+            has_content = doc.blockCount() > 1 or bool(doc.firstBlock().text())
+            cursor = QTextCursor(doc)
+            cursor.movePosition(QTextCursor.End)
             cursor.beginEditBlock()
-            for html in html_list:
-                self.log_edit.append(html)
+            if has_content:
+                cursor.insertText("\n")
+            cursor.insertText("\n".join(entry.raw for entry in entries))
             cursor.endEditBlock()
-            self.log_edit.setUpdatesEnabled(True)
+            self.view_entries.extend(entries)
+            if self._view_line_nos is not None and line_nos is not None:
+                self._view_line_nos.extend(line_nos)
+            trimmed = self._trim_view_to_document()
             if self.auto_scroll:
                 self.scroll_to_bottom()
             elif sb:
-                sb.setValue(prev_value)
-                if anchor_cursor is not None:
+                sb.setValue(max(0, prev_value - trimmed))
+                if not trimmed and anchor_cursor is not None:
                     anchor_delta = self.log_edit.cursorRect(anchor_cursor).y() - anchor_y
-                    if anchor_delta:
-                        sb.setValue(sb.value() + anchor_delta)
+                    line_height = self.log_edit.fontMetrics().lineSpacing()
+                    if anchor_delta and line_height > 0:
+                        sb.setValue(max(0, sb.value() + round(anchor_delta / line_height)))
         finally:
+            self._highlight_suspended = False
+            self.log_edit.setUpdatesEnabled(True)
             self.appending = False
+        self._highlight_visible_blocks()
+
+    def _set_view_entries(self, entries, line_nos=None):
+        self.appending = True
+        self._highlight_suspended = True
+        try:
+            self.log_edit.setUpdatesEnabled(False)
+            self.pending_entries.clear()
+            self.view_entries = list(entries)
+            self._view_line_nos = line_nos
+            self._view_first_line_no = self._all_logs_first_line_no
+            self.log_edit.setPlainText("\n".join(
+                entry.raw if entry is not None else "  ───"
+                for entry in self.view_entries
+            ))
+            self._trim_view_to_document()
+            if self.auto_scroll:
+                self.scroll_to_bottom()
+        finally:
+            self._highlight_suspended = False
+            self.log_edit.setUpdatesEnabled(True)
+            self.appending = False
+        self._highlight_visible_blocks()
 
     def _flush_filter_incremental(self):
         pattern = self.filter_applied_pattern
@@ -800,19 +883,20 @@ class SerialLogPanel(QFrame):
         )
 
         start_idx = self.filter_last_count
-        new_html = []
+        new_entries = []
+        new_line_nos = []
         new_match_count = 0
-        for i in range(start_idx, len(self.all_logs)):
-            raw = self.all_logs[i][0]
-            if self._entry_matches(compiled, raw, pattern,
+        for i, entry in enumerate(islice(self.all_logs, start_idx, None), start_idx):
+            if self._entry_matches(compiled, entry.raw, pattern,
                                    self.filter_applied_use_regex,
                                    self.filter_applied_case,
                                    self.filter_applied_invert):
                 new_match_count += 1
-                new_html.append(self.render_entry(
-                    self.all_logs[i][1], self.all_logs[i][2],
-                    apply_filter_highlight=not self.filter_applied_invert,
-                ))
+                new_entries.append(entry)
+                line_no = self._all_logs_first_line_no + i
+                new_line_nos.append(line_no)
+                if not self.filter_applied_invert:
+                    self._filter_matched_line_nos.add(line_no)
 
         self.filter_last_count = len(self.all_logs)
         prev_text = self.filter_match_label.text()
@@ -824,8 +908,8 @@ class SerialLogPanel(QFrame):
                 pass
         self.filter_match_label.setText(f"Matched: {prev_count + new_match_count} lines")
 
-        if new_html:
-            self._append_html_batch(new_html)
+        if new_entries:
+            self._append_entry_batch(new_entries, new_line_nos)
 
     # ------------------------------------------------------------------ 过滤
 
@@ -850,12 +934,19 @@ class SerialLogPanel(QFrame):
         return (not hit) if invert else hit
 
     def matched_indices(self, pattern, use_regex, case_sensitive, invert):
+        if not use_regex and not invert:
+            if case_sensitive:
+                return [i for i, entry in enumerate(self.all_logs) if pattern in entry.raw]
+            pattern = pattern.lower()
+            return [i for i, entry in enumerate(self.all_logs) if pattern in entry.raw.lower()]
         compiled = self._compile_matcher(pattern, use_regex, case_sensitive)
         if use_regex and compiled is None:
             return []
         return [
-            i for i, (raw, _html, _no) in enumerate(self.all_logs)
-            if self._entry_matches(compiled, raw, pattern, use_regex, case_sensitive, invert)
+            i for i, entry in enumerate(self.all_logs)
+            if self._entry_matches(
+                compiled, entry.raw, pattern, use_regex, case_sensitive, invert,
+            )
         ]
 
     def _filter_hist_nav_reset(self):
@@ -916,6 +1007,8 @@ class SerialLogPanel(QFrame):
         self.filter_applied_before = 0
         self.filter_applied_after = 0
         self.filter_applied_highlight_only = False
+        self._display_filter_regex = None
+        self._filter_matched_line_nos.clear()
 
     def _filter_inputs_match_applied(self):
         if self.filter_mode != "full":
@@ -947,7 +1040,22 @@ class SerialLogPanel(QFrame):
         self.filter_input.setText(keyword)
         self.apply_filter()
 
+    def _refresh_display_filter_regex(self):
+        self._display_filter_regex = None
+        if not self.filter_applied_pattern or self.filter_applied_invert:
+            return
+        try:
+            flags = 0 if self.filter_applied_case else re.IGNORECASE
+            source = (
+                self.filter_applied_pattern if self.filter_applied_use_regex
+                else re.escape(self.filter_applied_pattern)
+            )
+            self._display_filter_regex = re.compile(source, flags)
+        except re.error:
+            pass
+
     def apply_filter(self, _text=None):
+        was_filter_active = self.is_filter_active()
         self.filter_dirty = False
         pattern = self.filter_input.text().strip()
         self.filter_applied_pattern = pattern
@@ -968,6 +1076,7 @@ class SerialLogPanel(QFrame):
             self.filter_applied_highlight_only = False
             self.filter_applied_before = 0
             self.filter_applied_after = 0
+        self._refresh_display_filter_regex()
 
         if not pattern:
             self.filter_last_count = len(self.all_logs)
@@ -982,43 +1091,44 @@ class SerialLogPanel(QFrame):
         after = self.filter_applied_after
 
         matched = self.matched_indices(pattern, use_regex, case_sensitive, invert)
+        entries = list(self.all_logs)
         self.filter_match_label.setText(f"Matched: {len(matched)} lines")
+        self._filter_matched_line_nos = {
+            self._all_logs_first_line_no + i for i in matched
+        } if not invert else set()
 
         if self.filter_applied_highlight_only:
             self.filter_last_count = len(self.all_logs)
-            self.rebuild_view()
+            if was_filter_active or len(self.view_entries) != len(self.all_logs):
+                self._set_view_entries(self.all_logs)
+            else:
+                self._rehighlight()
             return
 
-        matched_set = set(matched)
-        visible = set()
-        for idx in matched:
-            start = max(0, idx - before)
-            end = min(len(self.all_logs) - 1, idx + after)
-            for i in range(start, end + 1):
-                visible.add(i)
+        if before == 0 and after == 0:
+            visible = matched
+        else:
+            visible = set()
+            for idx in matched:
+                start = max(0, idx - before)
+                end = min(len(self.all_logs) - 1, idx + after)
+                for i in range(start, end + 1):
+                    visible.add(i)
+            visible = sorted(visible)
 
-        html_list = []
+        view_entries = []
+        view_line_nos = []
         prev_shown = -2
-        for i in sorted(visible):
+        for i in visible:
             if (before > 0 or after > 0) and prev_shown >= 0 and i - prev_shown > 1:
-                html_list.append(f'<span style="color:{_CLR_TEXT_LINENO};">  ───</span>')
-            html_list.append(self.render_entry(
-                self.all_logs[i][1], self.all_logs[i][2],
-                apply_filter_highlight=(i in matched_set and not invert),
-            ))
+                view_entries.append(None)
+                view_line_nos.append(None)
+            view_entries.append(entries[i])
+            view_line_nos.append(self._all_logs_first_line_no + i)
             prev_shown = i
 
-        self.log_edit.setUpdatesEnabled(False)
-        self.log_edit.clear()
-        cursor = self.log_edit.textCursor()
-        cursor.beginEditBlock()
-        for html in html_list:
-            self.log_edit.append(html)
-        cursor.endEditBlock()
-        self.log_edit.setUpdatesEnabled(True)
+        self._set_view_entries(view_entries, view_line_nos)
         self.filter_last_count = len(self.all_logs)
-        if self.auto_scroll:
-            self.scroll_to_bottom()
 
     def is_filter_active(self):
         if not self.filter_row.isVisible():
@@ -1035,21 +1145,8 @@ class SerialLogPanel(QFrame):
                 and self.filter_applied_highlight_only)
 
     def rebuild_view(self):
-        highlight_only = self.is_highlight_only_active()
-        html_list = [
-            self.render_entry(html, line_no, apply_filter_highlight=highlight_only)
-            for _raw, html, line_no in self.all_logs
-        ]
-        self.log_edit.setUpdatesEnabled(False)
-        self.log_edit.clear()
-        cursor = self.log_edit.textCursor()
-        cursor.beginEditBlock()
-        for html in html_list:
-            self.log_edit.append(html)
-        cursor.endEditBlock()
-        self.log_edit.setUpdatesEnabled(True)
-        if self.auto_scroll:
-            self.scroll_to_bottom()
+        self._filter_matched_line_nos.clear()
+        self._set_view_entries(self.all_logs)
 
     # ------------------------------------------------------------------ Copy / Export / Clear
 
@@ -1071,15 +1168,15 @@ class SerialLogPanel(QFrame):
                 end = min(len(self.all_logs) - 1, idx + after)
                 for i in range(start, end + 1):
                     visible.add(i)
+            entries = list(self.all_logs)
             prev_shown = -2
             for i in sorted(visible):
                 if (before > 0 or after > 0) and prev_shown >= 0 and i - prev_shown > 1:
                     lines.append("  ───")
-                lines.append(self.all_logs[i][0])
+                lines.append(entries[i].raw)
                 prev_shown = i
         else:
-            for raw, _html, _no in self.all_logs:
-                lines.append(raw)
+            lines.extend(self.iter_raw_lines())
         if lines:
             cb.setText("\n".join(lines))
             if self.notify_on_copy_export:
@@ -1116,7 +1213,7 @@ class SerialLogPanel(QFrame):
                 shutil.copy2(fast, path)
             else:
                 with open(path, "w", encoding="utf-8") as f:
-                    for raw, _html, _no in self.all_logs:
+                    for raw in self.iter_raw_lines():
                         f.write(raw + "\n")
             if self.notify_on_copy_export:
                 self.append_log(f"[INFO] Log exported: {path}", _CLR_TEXT_INFO)
@@ -1134,7 +1231,12 @@ class SerialLogPanel(QFrame):
 
     def clear_logs(self):
         self.all_logs.clear()
-        self.pending_html.clear()
+        self._all_logs_first_line_no = 1
+        self.pending_entries.clear()
+        self.view_entries.clear()
+        self._view_line_nos = None
+        self._view_first_line_no = 1
+        self._filter_matched_line_nos.clear()
         self.log_edit.clear()
         self.log_line_counter = 0
         self.reset_byte_counters()
@@ -1162,7 +1264,8 @@ class SerialLogPanel(QFrame):
         idx = len(self.highlight_keywords) % len(_SC_HIGHLIGHT_PALETTE)
         bg, fg = _SC_HIGHLIGHT_PALETTE[idx]
         self.highlight_keywords.append({"keyword": keyword, "bg": bg, "fg": fg})
-        self.rebuild_view()
+        self._refresh_keyword_matcher()
+        self._rehighlight()
 
     def remove_highlight_keyword(self, keyword):
         """移除指定右键高亮关键词（原地修改，保持与宿主的共享引用）。"""
@@ -1170,14 +1273,16 @@ class SerialLogPanel(QFrame):
             kw for kw in self.highlight_keywords
             if kw["keyword"].lower() != keyword.lower()
         ]
-        self.rebuild_view()
+        self._refresh_keyword_matcher()
+        self._rehighlight()
 
     def clear_highlight_keywords(self):
         """清除所有右键高亮关键词。"""
         if not self.highlight_keywords:
             return
         self.highlight_keywords.clear()
-        self.rebuild_view()
+        self._refresh_keyword_matcher()
+        self._rehighlight()
 
     def _on_log_context_menu(self, pos):
         """日志区右键菜单：高亮选中词 / 管理已有高亮 + 宿主追加项。"""
@@ -1317,6 +1422,77 @@ class SerialLogPanel(QFrame):
         if sb:
             sb.setValue(sb.maximum())
 
+    # ------------------------------------------------------------------ 行号侧栏
+
+    def _view_line_no(self, block_no):
+        if self._view_line_nos is not None:
+            if block_no < len(self._view_line_nos):
+                return self._view_line_nos[block_no]
+            return None
+        return self._view_first_line_no + block_no
+
+    def line_number_area_width(self):
+        if not self.line_numbers_visible:
+            return 0
+        digits = max(5, len(str(max(1, self.log_line_counter))))
+        return self.log_edit.fontMetrics().horizontalAdvance("9") * digits + 12
+
+    def set_line_numbers_visible(self, visible):
+        self.line_numbers_visible = bool(visible)
+        self._sync_line_number_area()
+
+    def _sync_line_number_area(self):
+        if self.line_number_area is None:
+            return
+        width = self.line_number_area_width()
+        self.log_edit.setViewportMargins(width, 0, 0, 0)
+        self.line_number_area.setVisible(self.line_numbers_visible)
+        rect = self.log_edit.contentsRect()
+        self.line_number_area.setGeometry(QRect(rect.left(), rect.top(), width, rect.height()))
+        self.line_number_area.update()
+
+    def _on_block_count_changed(self, _count):
+        self._sync_line_number_area()
+
+    def _on_log_update_request(self, rect, dy):
+        if dy:
+            self._highlight_visible_blocks()
+        if not self.line_numbers_visible:
+            return
+        if dy:
+            self.line_number_area.scroll(0, dy)
+        else:
+            self.line_number_area.update(0, rect.y(), self.line_number_area.width(), rect.height())
+        contents = self.log_edit.contentsRect()
+        self.line_number_area.setGeometry(QRect(
+            contents.left(), contents.top(), self.line_number_area_width(), contents.height(),
+        ))
+
+    def paint_line_numbers(self, event):
+        if not self.line_numbers_visible:
+            return
+        painter = QPainter(self.line_number_area)
+        painter.setPen(QColor(_CLR_TEXT_LINENO))
+        block = self.log_edit.firstVisibleBlock()
+        top = round(self.log_edit.blockBoundingGeometry(block).translated(
+            self.log_edit.contentOffset()
+        ).top())
+        bottom = top + round(self.log_edit.blockBoundingRect(block).height())
+        while block.isValid() and top <= event.rect().bottom():
+            if block.isVisible() and bottom >= event.rect().top():
+                block_no = block.blockNumber()
+                if block_no < len(self.view_entries):
+                    entry = self.view_entries[block_no]
+                    if entry is not None:
+                        painter.drawText(
+                            0, top, self.line_number_area.width() - 6,
+                            self.log_edit.fontMetrics().height(),
+                            Qt.AlignRight, str(self._view_line_no(block_no)),
+                        )
+            block = block.next()
+            top = bottom
+            bottom = top + round(self.log_edit.blockBoundingRect(block).height())
+
     # ------------------------------------------------------------------ 状态栏 / 配置
 
     def add_rx_bytes(self, n):
@@ -1342,7 +1518,9 @@ class SerialLogPanel(QFrame):
         self.max_lines = value
         self._sync_doc_block_cap()
         if len(self.all_logs) > value:
-            del self.all_logs[:-value]
+            while len(self.all_logs) > value:
+                self.all_logs.popleft()
+                self._all_logs_first_line_no += 1
             if not self.is_filter_active():
                 self.rebuild_view()
 
@@ -1355,8 +1533,9 @@ class SerialLogPanel(QFrame):
                 include_line_height=True,
             ) + SERIAL_SCROLLBAR_STYLE
         )
+        self._sync_line_number_area()
 
     def set_word_wrap(self, enabled):
         self.log_edit.setLineWrapMode(
-            QTextEdit.WidgetWidth if enabled else QTextEdit.NoWrap
+            QPlainTextEdit.WidgetWidth if enabled else QPlainTextEdit.NoWrap
         )

@@ -7,6 +7,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -97,7 +98,7 @@ def main():
     panel = w._build_extra_log_panel({"title": "P1", "port": "", "baudrate": 115200})
     w._sc_extra_log_panels.append(panel)
     w._sc_extra_panel_connect(panel)
-    raws = [r for r, _h, _n in panel["frame"].all_logs]
+    raws = list(panel["frame"].iter_raw_lines())
     check("B16 空端口报错日志", any("No valid port" in r for r in raws), str(raws))
 
     # --- B9: session_id 用稳定 uid，失败重连不累积 session ---
@@ -158,7 +159,7 @@ def main():
     # --- 浮窗：读线程装配（error/finished 已连接）+ 空端口报错 ---
     win = _IndependentSerialWindow({"title": "F", "port": "", "baudrate": 115200}, parent=None)
     win._do_connect()
-    win_raws = [r for r, _h, _n in win._panel.all_logs]
+    win_raws = list(win._panel.iter_raw_lines())
     check("浮窗空端口报错", any("No port configured" in r for r in win_raws), str(win_raws))
     win.close()
 
@@ -190,15 +191,20 @@ def main():
     log_panel = SerialLogPanel(max_lines=100, show_timestamp=False)
     log_panel.resize(600, 180)
     log_panel.show()
-    log_panel._append_html_batch([f"line {i:03d}" for i in range(100)])
+    for i in range(100):
+        log_panel.append_log(f"line {i:03d}")
+    log_panel.flush_pending()
     app.processEvents()
     sb = log_panel.log_edit.verticalScrollBar()
+    log_panel._user_scroll_input_ts = time.monotonic()
     sb.setValue(max(0, sb.maximum() // 2))
     app.processEvents()
     top_cursor = log_panel.log_edit.cursorForPosition(QPoint(5, 5))
     top_text_before = top_cursor.block().text()
     top_y_before = log_panel.log_edit.cursorRect(top_cursor).y()
-    log_panel._append_html_batch([f"line {i:03d}" for i in range(100, 110)])
+    for i in range(100, 110):
+        log_panel.append_log(f"line {i:03d}")
+    log_panel.flush_pending()
     app.processEvents()
     top_cursor = log_panel.log_edit.cursorForPosition(QPoint(5, 5))
     check("B18 大日志冻结可见内容",

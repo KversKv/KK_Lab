@@ -348,7 +348,7 @@ class FilterSaveMixin:
             except OSError:
                 written = False
         if not written:
-            for raw, _, _no in self._sc_all_logs:
+            for raw in self._sc_log_panel.iter_raw_lines():
                 out = raw if keep_ts else self._sc_strip_timestamp(raw)
                 handle.write(out + "\n")
 
@@ -438,7 +438,7 @@ class FilterSaveMixin:
 
         panel["save_keep_timestamp"] = keep_ts
         try:
-            for raw, _html, _no in panel["frame"].all_logs:
+            for raw in panel["frame"].iter_raw_lines():
                 out = raw if keep_ts else self._sc_strip_timestamp(raw)
                 handle.write(out + "\n")
             handle.flush()
@@ -482,7 +482,6 @@ class FilterSaveMixin:
         line = raw if panel.get("save_keep_timestamp", True) else self._sc_strip_timestamp(raw)
         try:
             handle.write(line + "\n")
-            handle.flush()
         except OSError:
             try:
                 handle.close()

@@ -33,7 +33,7 @@ BIN = b"hello\n\xbe\x19\x03\n"
 
 
 def hex_lines(panel):
-    return [raw for raw, _h, _n in panel.all_logs if "[RX(HEX)]" in raw]
+    return [raw for raw in panel.iter_raw_lines() if "[RX(HEX)]" in raw]
 
 
 # 1) 默认开启
@@ -50,7 +50,7 @@ comp.clear_logs()
 comp.show_raw_hex = False
 comp.append_rx_data(BIN)
 assert not hex_lines(comp), "HEX line should be hidden when disabled"
-assert any("[RX] hello" in raw for raw, _h, _n in comp.all_logs)
+assert any("[RX] hello" in raw for raw in comp.iter_raw_lines())
 comp.show_raw_hex = True
 
 # 3) 主面板路径：开 -> 有；勾选框关闭 -> 无且真值/组件跟随
@@ -63,7 +63,7 @@ assert w._sc_log_panel.show_raw_hex is False
 w._sc_log_panel.clear_logs()
 w._sc_on_data_received(BIN)
 assert not hex_lines(w._sc_log_panel), "primary HEX should be hidden when disabled"
-assert any("[RX] hello" in raw for raw, _h, _n in w._sc_log_panel.all_logs)
+assert any("[RX] hello" in raw for raw in w._sc_log_panel.iter_raw_lines())
 
 # 4) 新建额外面板继承当前值（关）
 extra = w._build_extra_log_panel({"title": "T", "port": "COM1", "baudrate": 115200})

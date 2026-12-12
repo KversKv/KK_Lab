@@ -40,6 +40,7 @@
 9. **主动维护 Update Log**：凡改动串口模块功能（新增 / 修复 / 行为变更），收尾必须同步 [dialogs/settings_dialog.py](./dialogs/settings_dialog.py) 顶部 `_UPDATE_LOG_ENTRIES`（Settings → Update Log 标签页数据源），不得遗漏。格式 `(日期, 英文要点列表, 中文要点列表)`，两列表一一对应；新日期条目插在最前，同日改动并入该日期条目；要点面向用户、简洁描述变化本身，不写实现细节。
 10. **文件对话框目录记忆统一走 `file_dialog_memory.py`**：打开前用 `last_dir(key, default)` / `initial_save_path(key, 默认文件名)` 取初始位置，选中后 `remember_dir/remember_path(key, ...)` 记忆；普通偏好值（如导出格式）用 `last_value/remember_value`；新增文件操作须分配独立 key，禁止自写默认目录逻辑。
 11. **搜索历史记忆**：`SerialLogPanel.filter_history` 类级共享（主/额外/浮窗），`apply_filter` 时记录（去重+50 条封顶）；下拉经 `_FilterHistoryComboBox.showPopup` 同步项（保留当前输入），↑/↓ 导航走组件 eventFilter；持久化键 `filter_history`（persistence_mixin 默认/采集/恢复/重置四处齐备）。
+12. **大日志模型**：`all_logs` 为 `deque[LogEntry(raw)]`，禁逐行头删 list 或恢复 HTML；全量行号由首行号+偏移派生，过滤视图用平行行号列表。高亮只重算可见块，批量插入/重建期间挂起、滚动时补算，禁全文档 `rehighlight()`。
 
 ## 本地文档（按需读）
 
