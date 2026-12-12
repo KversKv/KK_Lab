@@ -10,9 +10,10 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QSize, Qt
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QColor, QCursor, QIcon, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QButtonGroup,
     QFrame,
     QHBoxLayout,
     QLabel,
@@ -55,6 +56,29 @@ QLabel#appTitleText {
     letter-spacing: 1px;
     background: transparent;
     border: none;
+}
+QWidget#compactPageNav {
+    background: transparent;
+}
+QPushButton#compactPageTab {
+    color: #8ea3c7;
+    font-size: 11px;
+    font-weight: 600;
+    min-height: 22px;
+    max-height: 22px;
+    padding: 0px 10px;
+    border: 1px solid transparent;
+    border-radius: 5px;
+    background-color: transparent;
+}
+QPushButton#compactPageTab:hover {
+    color: #e2e8f0;
+    background-color: #111c34;
+}
+QPushButton#compactPageTab:checked {
+    color: #f8fafc;
+    background-color: #1d2b4b;
+    border-color: #3b82f6;
 }
 QPushButton#compactViewBtn {
     min-width: 28px;
@@ -193,6 +217,8 @@ def _caption_icon(kind: str, color: str = "#c6d4f2", size: int = 12) -> QIcon:
 class AppTopBar(QWidget):
     """自绘标题栏。承载应用标识、AI 面板按钮、窗口控制按钮，并代理窗口拖动 / 最大化。"""
 
+    compact_page_requested = Signal(str)
+
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("appTopBar")
@@ -214,6 +240,33 @@ class AppTopBar(QWidget):
         self._title_label = QLabel("KK LAB")
         self._title_label.setObjectName("appTitleText")
         layout.addWidget(self._title_label, 0, Qt.AlignVCenter)
+
+        self.compact_page_nav = QWidget(self)
+        self.compact_page_nav.setObjectName("compactPageNav")
+        compact_nav_layout = QHBoxLayout(self.compact_page_nav)
+        compact_nav_layout.setContentsMargins(0, 0, 0, 0)
+        compact_nav_layout.setSpacing(2)
+        self.compact_page_group = QButtonGroup(self)
+        self.compact_page_group.setExclusive(True)
+        self.compact_page_buttons = {}
+        for key, text in (
+            ("power_analyser", "Analyser"),
+            ("oscilloscope", "Oscilloscope"),
+        ):
+            btn = QPushButton(text, self.compact_page_nav)
+            btn.setObjectName("compactPageTab")
+            btn.setCheckable(True)
+            btn.setCursor(QCursor(Qt.PointingHandCursor))
+            btn.setFocusPolicy(Qt.NoFocus)
+            btn.setToolTip(f"Switch to {text}")
+            btn.clicked.connect(
+                lambda _checked=False, page_key=key: self.compact_page_requested.emit(page_key)
+            )
+            self.compact_page_group.addButton(btn)
+            self.compact_page_buttons[key] = btn
+            compact_nav_layout.addWidget(btn, 0, Qt.AlignVCenter)
+        self.compact_page_nav.setVisible(False)
+        layout.addWidget(self.compact_page_nav, 0, Qt.AlignVCenter)
 
         # 紧凑视图切换按钮：仅 N6705C Analyser / Oscilloscope 页显示（MainWindow
         # 控制可见性与 ToolTip），默认隐藏。checked = 最小视图。
@@ -257,6 +310,7 @@ class AppTopBar(QWidget):
         layout.addWidget(self._close_btn, 0, Qt.AlignVCenter)
 
         self._interactive_widgets = [
+            *self.compact_page_buttons.values(),
             self.compact_view_button,
             self.pin_button,
             self.capture_chart_button,
@@ -266,6 +320,18 @@ class AppTopBar(QWidget):
             self._max_btn,
             self._close_btn,
         ]
+
+    def set_compact_mode(self, compact, current_page):
+        self._icon_label.setVisible(not compact)
+        self._title_label.setVisible(not compact)
+        self.compact_page_nav.setVisible(compact)
+        if compact:
+            self.set_current_compact_page(current_page)
+
+    def set_current_compact_page(self, key):
+        btn = self.compact_page_buttons.get(key)
+        if btn is not None and not btn.isChecked():
+            btn.setChecked(True)
 
     def _make_capture_chart_button(self):
         btn = QPushButton(self)

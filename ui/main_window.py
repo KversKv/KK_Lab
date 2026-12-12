@@ -619,6 +619,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self.top_bar = AppTopBar(self)
         _cmc_tick("AppTopBar")
         self.top_bar.compact_view_button.toggled.connect(self._on_compact_view_toggled)
+        self.top_bar.compact_page_requested.connect(self._on_compact_page_requested)
         self.top_bar.pin_button.toggled.connect(self._on_pin_toggled)
         self.top_bar.capture_chart_button.clicked.connect(self._on_capture_chart)
         self.top_bar.labels_button.clicked.connect(self._on_labels_button_toggled)
@@ -1199,13 +1200,35 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             return
         btn = top_bar.compact_view_button
         key = self.current_instrument_ui
-        btn.setVisible(key in ("power_analyser", "oscilloscope"))
+        supported = key in ("power_analyser", "oscilloscope")
+        btn.setVisible(supported)
         if key == "oscilloscope":
             btn.setToolTip("最小视图（Capture / Invert / Run&Stop / Single）")
         else:
             btn.setToolTip("最小视图（仅 Quick Setup）")
-        if not btn.isVisible() and btn.isChecked():
+        if self._compact_view and supported:
+            top_bar.set_current_compact_page(key)
+            page = self._get_compact_page()
+            if page is not None and page is not self._compact_active_page:
+                previous_page = self._compact_active_page
+                self._compact_active_page = page
+                if previous_page is not None:
+                    previous_page.set_compact_mode(False)
+                page.set_compact_mode(True)
+                self._page_switch_geometry = None
+                QTimer.singleShot(80, self._fit_compact_size)
+        if not supported and btn.isChecked():
             btn.setChecked(False)
+
+    def _on_compact_page_requested(self, key):
+        if not self._compact_view or key == self.current_instrument_ui:
+            return
+        if key == "power_analyser":
+            if self.n6705c_suite_ui is not None:
+                self.n6705c_suite_ui.switch_page("analyser")
+            self.nav.n6705c_power_analyzer_btn.click()
+        elif key == "oscilloscope":
+            self.nav.oscilloscope_btn.click()
 
     def _get_compact_page(self):
         """当前页支持最小视图时返回对应页面对象，否则 None。"""
@@ -1262,6 +1285,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             self.top_bar.capture_chart_button.setVisible(False)
             self.top_bar.ai_panel_button.setVisible(False)
             self.top_bar.pin_button.setVisible(True)
+            self.top_bar.set_compact_mode(True, self.current_instrument_ui)
             if page is not None:
                 page.set_compact_mode(True)
             if self.isMaximized():
@@ -1276,6 +1300,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             # 还原顶栏按钮；退出紧凑态强制取消置顶
             self.top_bar.pin_button.setChecked(False)
             self.top_bar.pin_button.setVisible(False)
+            self.top_bar.set_compact_mode(False, self.current_instrument_ui)
             self.top_bar.capture_chart_button.setVisible(True)
             if self.with_ai and self.ai_settings is not None and self.ai_settings.enabled:
                 self.top_bar.ai_panel_button.setVisible(True)
