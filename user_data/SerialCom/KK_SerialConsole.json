@@ -39,7 +39,7 @@
     "footer_visible": false,
     "show_line_num": false,
     "display_font": "Consolas",
-    "display_font_size": 11,
+    "display_font_size": 15,
     "word_wrap": true,
     "max_log_lines": 10000,
     "auto_scroll_default": true,
