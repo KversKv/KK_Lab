@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 from PySide6.QtCore import QEvent, QPoint, QSize, Qt, QTimer, Signal
-from PySide6.QtGui import QAction, QColor, QTextCursor
+from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut, QTextCursor, QTextDocument
 
 from log_config import get_logger
 from ui.utils.icon_utils import tinted_svg_icon as _tinted_svg_icon
@@ -170,6 +170,7 @@ class SerialLogPanel(QFrame):
     raw_appended = Signal(str)
     save_toggled = Signal(bool)
     cleared = Signal()
+    display_font_zoomed = Signal(int)
 
     # 搜索历史（类级共享：主面板/额外面板/独立浮窗共用；宿主经 filter_history 键持久化）
     filter_history = []
@@ -218,6 +219,9 @@ class SerialLogPanel(QFrame):
         self.notify_on_copy_export = bool(notify_on_copy_export)
         self.all_logs = []          # [(raw, html, line_no)]
         self.pending_html = []
+        self._unfiltered_document = None
+        self._display_font_family = None
+        self._display_font_size = 14
         self.log_line_counter = 0
         self.auto_scroll = True
         self.appending = False
@@ -517,6 +521,16 @@ class SerialLogPanel(QFrame):
         # 右键菜单（Highlight 关键词 + 宿主追加项）
         self.log_edit.customContextMenuRequested.connect(self._on_log_context_menu)
 
+        self._filter_shortcut = QShortcut(QKeySequence("Ctrl+F"), self)
+        self._filter_shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+        self._filter_shortcut.activated.connect(self._on_filter_shortcut)
+        self._font_zoom_shortcuts = []
+        for sequence, delta in (("Ctrl++", 1), ("Ctrl+=", 1), ("Ctrl+-", -1)):
+            shortcut = QShortcut(QKeySequence(sequence), self)
+            shortcut.setContext(Qt.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(lambda delta=delta: self.zoom_display_font(delta))
+            self._font_zoom_shortcuts.append(shortcut)
+
         # 点击上报（焦点切换用），保留原 selection 行为
         _orig_press = self.log_edit.mousePressEvent
 
@@ -630,10 +644,14 @@ class SerialLogPanel(QFrame):
         self.raw_appended.emit(raw)
 
         if self.display_paused:
+            if self._unfiltered_document is not None:
+                self.pending_html.append(self.render_entry(html, line_no))
             return
+        if self._unfiltered_document is not None:
+            self.pending_html.append(self.render_entry(html, line_no))
         if self.is_filter_active():
             self.filter_dirty = True
-        else:
+        elif self._unfiltered_document is None:
             self.pending_html.append(
                 self.render_entry(html, line_no, apply_filter_highlight=self.is_highlight_only_active())
             )
@@ -739,6 +757,8 @@ class SerialLogPanel(QFrame):
     # ------------------------------------------------------------------ 批量刷新
 
     def flush_pending(self):
+        if self._unfiltered_document is not None:
+            self._flush_unfiltered_pending()
         if self.is_filter_active():
             if self.filter_dirty:
                 self.filter_dirty = False
@@ -746,19 +766,41 @@ class SerialLogPanel(QFrame):
                     self._flush_filter_incremental()
                 else:
                     self.apply_filter()
-        elif self.pending_html:
+        elif self._unfiltered_document is None and self.pending_html:
             batch = self.pending_html[:200]
             del self.pending_html[:200]
             self._append_html_batch(batch)
 
-    def _sync_doc_block_cap(self):
+    def _flush_unfiltered_pending(self, batch_size=200):
+        if self._unfiltered_document is None or not self.pending_html:
+            return
+        batch = self.pending_html[:batch_size]
+        del self.pending_html[:len(batch)]
+        self._append_document_html(self._unfiltered_document, batch)
+
+    def _sync_document_block_cap(self, doc):
         # Auto-scroll 关闭(用户向上翻阅)期间暂停顶部裁行: 否则 maximumBlockCount 会把用户
         # 正在阅读的内容逐批挤出缓冲区, 滚动条到顶后视图被迫前移, 看起来仍在"自动滚动"。
         # 用 4x 硬上限兜底防内存无限增长; 恢复 Auto-scroll 时回到 max_lines 并裁掉多余行。
-        doc = self.log_edit.document()
         cap = self.max_lines if self.auto_scroll else self.max_lines * 4
         if doc.maximumBlockCount() != cap:
             doc.setMaximumBlockCount(cap)
+
+    def _sync_doc_block_cap(self):
+        self._sync_document_block_cap(self.log_edit.document())
+        if self._unfiltered_document is not None:
+            self._sync_document_block_cap(self._unfiltered_document)
+
+    @staticmethod
+    def _append_document_html(doc, html_list):
+        cursor = QTextCursor(doc)
+        cursor.movePosition(QTextCursor.End)
+        cursor.beginEditBlock()
+        for html in html_list:
+            if not doc.isEmpty():
+                cursor.insertBlock()
+            cursor.insertHtml(html)
+        cursor.endEditBlock()
 
     def _append_html_batch(self, html_list):
         if not html_list:
@@ -774,11 +816,7 @@ class SerialLogPanel(QFrame):
         self.appending = True
         try:
             self.log_edit.setUpdatesEnabled(False)
-            cursor = self.log_edit.textCursor()
-            cursor.beginEditBlock()
-            for html in html_list:
-                self.log_edit.append(html)
-            cursor.endEditBlock()
+            self._append_document_html(self.log_edit.document(), html_list)
             self.log_edit.setUpdatesEnabled(True)
             if self.auto_scroll:
                 self.scroll_to_bottom()
@@ -896,6 +934,11 @@ class SerialLogPanel(QFrame):
         del history[50:]
 
     def set_filter_visible(self, checked):
+        should_restore = (
+            self._unfiltered_document is not None
+            or self.is_filter_active()
+            or self.is_highlight_only_active()
+        )
         self.filter_row.setVisible(checked)
         if not checked:
             self.filter_input.clear()
@@ -904,7 +947,8 @@ class SerialLogPanel(QFrame):
             self.filter_dirty = False
             self.filter_last_count = len(self.all_logs)
             self._reset_applied_filter()
-            self.rebuild_view()
+            if should_restore:
+                self._restore_unfiltered_view()
         else:
             self.filter_input.setFocus()
 
@@ -937,6 +981,17 @@ class SerialLogPanel(QFrame):
             return
         self.filter_match_label.setText("Press Enter to apply")
 
+    def _on_filter_shortcut(self):
+        selected = self.log_edit.textCursor().selectedText().replace("\u00a0", " ").strip()
+        if selected:
+            self.apply_filter_keyword(selected)
+            self.filter_input.selectAll()
+            return
+        self.filter_btn.click()
+        if self.filter_btn.isChecked():
+            self.filter_input.setFocus(Qt.ShortcutFocusReason)
+            self.filter_input.selectAll()
+
     def apply_filter_keyword(self, keyword):
         """启用过滤栏，以指定关键词立即过滤日志。"""
         keyword = keyword.strip()
@@ -948,6 +1003,10 @@ class SerialLogPanel(QFrame):
         self.apply_filter()
 
     def apply_filter(self, _text=None):
+        was_filter_active = self.is_filter_active()
+        was_highlight_only = self.is_highlight_only_active()
+        if self._unfiltered_document is not None:
+            self._flush_unfiltered_pending(batch_size=None)
         self.filter_dirty = False
         pattern = self.filter_input.text().strip()
         self.filter_applied_pattern = pattern
@@ -971,7 +1030,8 @@ class SerialLogPanel(QFrame):
 
         if not pattern:
             self.filter_last_count = len(self.all_logs)
-            self.rebuild_view()
+            if was_filter_active or was_highlight_only or self._unfiltered_document is not None:
+                self._restore_unfiltered_view()
             self.filter_match_label.setText("")
             return
 
@@ -986,6 +1046,8 @@ class SerialLogPanel(QFrame):
 
         if self.filter_applied_highlight_only:
             self.filter_last_count = len(self.all_logs)
+            if self._unfiltered_document is not None:
+                self._restore_unfiltered_view()
             self.rebuild_view()
             return
 
@@ -1008,15 +1070,50 @@ class SerialLogPanel(QFrame):
             ))
             prev_shown = i
 
-        self.log_edit.setUpdatesEnabled(False)
-        self.log_edit.clear()
-        cursor = self.log_edit.textCursor()
-        cursor.beginEditBlock()
-        for html in html_list:
-            self.log_edit.append(html)
-        cursor.endEditBlock()
-        self.log_edit.setUpdatesEnabled(True)
+        if (
+            self._unfiltered_document is None
+            and not was_filter_active
+            and not was_highlight_only
+        ):
+            if self.pending_html:
+                pending = self.pending_html[:]
+                self.pending_html.clear()
+                self._append_html_batch(pending)
+            self._unfiltered_document = self.log_edit.document()
+            self._unfiltered_document.setParent(self)
+            self._sync_document_block_cap(self._unfiltered_document)
+
+        self._show_filtered_html(html_list)
         self.filter_last_count = len(self.all_logs)
+        if self.auto_scroll:
+            self.scroll_to_bottom()
+
+    def _show_filtered_html(self, html_list):
+        if self._unfiltered_document is not None:
+            current = self.log_edit.document()
+            document = QTextDocument(self)
+            document.setDefaultStyleSheet(log_document_style())
+            document.setMaximumBlockCount(current.maximumBlockCount())
+            self.log_edit.setDocument(document)
+            if current is not self._unfiltered_document:
+                current.deleteLater()
+        else:
+            self.log_edit.clear()
+        self._append_html_batch(html_list)
+
+    def _restore_unfiltered_view(self):
+        if self._unfiltered_document is None:
+            self.rebuild_view()
+            return
+        self._flush_unfiltered_pending(batch_size=None)
+        current = self.log_edit.document()
+        document = self._unfiltered_document
+        self._unfiltered_document = None
+        if current is not document:
+            self.log_edit.setUpdatesEnabled(False)
+            self.log_edit.setDocument(document)
+            self.log_edit.setUpdatesEnabled(True)
+            current.deleteLater()
         if self.auto_scroll:
             self.scroll_to_bottom()
 
@@ -1035,6 +1132,16 @@ class SerialLogPanel(QFrame):
                 and self.filter_applied_highlight_only)
 
     def rebuild_view(self):
+        if self.is_filter_active():
+            if self._unfiltered_document is not None:
+                self.pending_html.clear()
+                self._unfiltered_document.clear()
+                self._append_document_html(
+                    self._unfiltered_document,
+                    [self.render_entry(html, line_no) for _raw, html, line_no in self.all_logs],
+                )
+            self.apply_filter()
+            return
         highlight_only = self.is_highlight_only_active()
         html_list = [
             self.render_entry(html, line_no, apply_filter_highlight=highlight_only)
@@ -1042,11 +1149,7 @@ class SerialLogPanel(QFrame):
         ]
         self.log_edit.setUpdatesEnabled(False)
         self.log_edit.clear()
-        cursor = self.log_edit.textCursor()
-        cursor.beginEditBlock()
-        for html in html_list:
-            self.log_edit.append(html)
-        cursor.endEditBlock()
+        self._append_document_html(self.log_edit.document(), html_list)
         self.log_edit.setUpdatesEnabled(True)
         if self.auto_scroll:
             self.scroll_to_bottom()
@@ -1136,6 +1239,8 @@ class SerialLogPanel(QFrame):
         self.all_logs.clear()
         self.pending_html.clear()
         self.log_edit.clear()
+        if self._unfiltered_document is not None:
+            self._unfiltered_document.clear()
         self.log_line_counter = 0
         self.reset_byte_counters()
         self.filter_last_count = 0
@@ -1346,11 +1451,19 @@ class SerialLogPanel(QFrame):
             if not self.is_filter_active():
                 self.rebuild_view()
 
+    def zoom_display_font(self, delta):
+        new_size = max(6, min(48, self._display_font_size + int(delta)))
+        if new_size != self._display_font_size:
+            self.set_display_font(self._display_font_family, new_size)
+            self.display_font_zoomed.emit(new_size)
+
     def set_display_font(self, font_family, font_size):
+        self._display_font_family = font_family
+        self._display_font_size = int(font_size)
         self.log_edit.setStyleSheet(
             log_edit_style(
                 font_family=font_family,
-                font_size=int(font_size),
+                font_size=self._display_font_size,
                 padding=self._log_edit_padding,
                 include_line_height=True,
             ) + SERIAL_SCROLLBAR_STYLE

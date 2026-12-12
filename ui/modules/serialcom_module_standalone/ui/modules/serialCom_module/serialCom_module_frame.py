@@ -352,6 +352,14 @@ if __name__ == "__main__":
 
     app = QApplication(sys.argv)
     app.setStyle("Fusion")
+    app.setStyleSheet("""
+        QToolTip {
+            background-color: #282c30;
+            color: #d7dce2;
+            border: 1px solid #4a5568;
+            padding: 4px 6px;
+        }
+    """)
     qInstallMessageHandler(_custom_message_handler)
 
     _ICON_PATH = os.path.join(
