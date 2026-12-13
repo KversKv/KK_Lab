@@ -15,6 +15,27 @@
     "voltage_min": 4.0,
     "voltage_max": 4.2,
     "voltage_step": 0.05,
+    "linearity_n_reg_addr": "0x00",
+    "linearity_p_reg_addr": "0x00",
+    "linearity_link_np": true,
+    "linearity_auto_best": false,
+    "linearity_auto_strategy": "coarse_fine",
+    "linearity_auto_repeat": 3,
+    "linearity_start": "0",
+    "linearity_end": "7",
+    "linearity_value_start": "0",
+    "linearity_value_end": "7",
+    "linearity_value_step": "1",
+    "linearity_n_start": "0",
+    "linearity_n_end": "7",
+    "linearity_n_value_start": "0",
+    "linearity_n_value_end": "7",
+    "linearity_n_value_step": "1",
+    "linearity_p_start": "0",
+    "linearity_p_end": "7",
+    "linearity_p_value_start": "0",
+    "linearity_p_value_end": "7",
+    "linearity_p_value_step": "1",
     "temp_min": -40.0,
     "temp_max": 125.0,
     "temp_step": 5.0,
@@ -38,6 +59,13 @@
     "current_monitor": {
       "enabled": false,
       "channel": 1
+    },
+    "metrics_options": {
+      "n_bits": 16,
+      "v_spec_range": null,
+      "k_ideal": null,
+      "b_ideal": null,
+      "ref_mode": "none"
     },
     "multi_channels": [
       {
