@@ -3,6 +3,7 @@
 
 import sys
 import os
+from contextlib import contextmanager
 from resource_path import get_resource_base
 
 sys.path.append(get_resource_base())
@@ -15,9 +16,9 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QLineEdit,
     QFrame, QApplication, QMessageBox, QSpacerItem,
-    QScrollArea,
+    QScrollArea, QGridLayout,
 )
-from PySide6.QtCore import Qt, QTimer, Signal, QObject, QThread
+from PySide6.QtCore import Qt, QTimer, Signal, QObject, QThread, QSize
 from PySide6.QtGui import QFont, QPainter, QColor, QPixmap
 from PySide6.QtSvg import QSvgRenderer
 
@@ -26,6 +27,7 @@ from debug_config import DEBUG_MOCK
 from core.ai.ui_action_registry import UIActionSpec
 from log_config import get_logger
 from ui.theme import FONT_MONO
+from ui.utils.icon_utils import tinted_svg_icon
 from core.n6705c import SearchThread as _SearchThread
 from core.instruments.address_presets import get_address_preset
 from ui.pages.power_analyzer.widgets import (
@@ -53,6 +55,22 @@ _PAGE_MIN_CONTENT_WIDTH = 640
 _RESP_H_STANDARD = 900   # >= 标准模式
 _RESP_H_COMPACT = 700    # >= 紧凑模式，否则小屏
 _RESP_W_ARB_STACK = 800  # < Arb Set 上下布局
+
+_SETTING_PANEL_ATTRS = (
+    "setting_frame", "channel_title_label", "cv_btn", "cc_btn", "cr_btn", "cp_btn",
+    "mode_buttons", "output_toggle", "voltage_value", "voltage_input_container",
+    "voltage_set_label", "voltage_set_input", "_voltage_unit_label",
+    "current_value_label", "current_value", "current_input_container",
+    "current_set_label", "limit_current_value", "_current_unit_label",
+    "measure_btn", "set_btn",
+)
+_CHANNEL_LAYOUT_ICONS = {
+    mode: os.path.join(
+        get_resource_base(), "resources", "pages", "n6705c_power_analyzer_SVGs",
+        f"layout-{mode}.svg",
+    )
+    for mode in ("single", "quad")
+}
 
 
 class _ConnectWorker(QObject):
@@ -106,6 +124,13 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         self._dirty_current = False
         self.channels = []
         self._prev_dual_mode = None
+        self._channel_layout_mode = "single"
+        self._setting_panels = {}
+        self._bound_panel_key = None
+        self._visible_setting_keys = []
+        self._poll_channel_keys = []
+        self._poll_channel_index = 0
+        self._read_all_visible_once = False
         self._polling_enabled = False
         self._compact_view_active = False
         self._connect_threads = {}
@@ -412,6 +437,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             self.current_channel = channels[0]
 
         self._build_channel_tab_buttons()
+        self._refresh_setting_layout()
         self._build_batch_columns()
         self._build_ct_cards()
         self._build_arb_tab_buttons()
@@ -524,7 +550,8 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         return getter(f"n6705c:{self.current_device}")
 
     def _refresh_current_channel_once(self):
-        if self._is_channel_supported(self.current_device, self.current_channel):
+        if self._poll_channel_keys:
+            self._read_all_visible_once = self._channel_layout_mode == "quad"
             self._state_poller.refresh_once()
 
     def _start_channel_sync(self):
@@ -568,8 +595,20 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         self.polling_switch.setEnabled(has_connected)
 
     def _read_channel_snapshot(self):
-        device_label = self.current_device
-        channel_num = self.current_channel
+        keys = list(self._poll_channel_keys)
+        if not keys:
+            return None
+        if self._read_all_visible_once:
+            self._read_all_visible_once = False
+            snapshots = [
+                self._read_one_channel_snapshot(*key) for key in keys
+            ]
+            return {"snapshots": [data for data in snapshots if data is not None]}
+        key_index = self._poll_channel_index % len(keys)
+        self._poll_channel_index = (key_index + 1) % len(keys)
+        return self._read_one_channel_snapshot(*keys[key_index])
+
+    def _read_one_channel_snapshot(self, device_label, channel_num):
         dev = self.devices.get(device_label)
         if (
             not dev
@@ -615,9 +654,20 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         return data
 
     def _apply_channel_snapshot(self, data):
-        if data.get("device") != self.current_device or data.get("channel") != self.current_channel:
+        if "snapshots" in data:
+            for snapshot in data["snapshots"]:
+                self._apply_channel_snapshot(snapshot)
             return
+        key = (data.get("device"), data.get("channel"))
+        current_key = (self.current_device, self.current_channel)
+        if key != current_key and key not in self._poll_channel_keys:
+            return
+        if key not in self._setting_panels:
+            return
+        with self._temporarily_bound_setting_panel(key):
+            self._apply_bound_channel_snapshot(data)
 
+    def _apply_bound_channel_snapshot(self, data):
         if data.get("channel_state") is not None:
             self.output_toggle.blockSignals(True)
             self.output_toggle.setChecked(data["channel_state"])
@@ -761,8 +811,12 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         self.channel_tabs = self._create_channel_tabs()
         ci_layout.addWidget(self.channel_tabs)
 
-        self.setting_widget = self._create_setting_widget()
+        self.setting_widget = QWidget()
+        self._setting_grid = QGridLayout(self.setting_widget)
+        self._setting_grid.setContentsMargins(0, 0, 0, 0)
+        self._setting_grid.setSpacing(0)
         ci_layout.addWidget(self.setting_widget)
+        self._refresh_setting_layout()
 
         main_layout.addWidget(self.channel_interaction_frame)
         self._block_spacers.append(QSpacerItem(0, 8))
@@ -945,6 +999,163 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         outer_layout.addWidget(content_widget)
         return top_frame
 
+    def _desired_setting_keys(self):
+        channels = list(self._channels_for_device(self.current_device))
+        if not channels:
+            return []
+        current_index = (
+            channels.index(self.current_channel)
+            if self.current_channel in channels else 0
+        )
+        if self._channel_layout_mode == "single":
+            return [(self.current_device, channels[current_index])]
+        bank_start = (current_index // 4) * 4
+        return [
+            (self.current_device, ch)
+            for ch in channels[bank_start:bank_start + 4]
+        ]
+
+    def _get_or_create_setting_panel(self, key):
+        key = (str(key[0]), int(key[1]))
+        record = self._setting_panels.get(key)
+        if record is not None:
+            return record
+
+        wrapper = self._create_setting_widget(
+            device_label=key[0], channel_num=key[1]
+        )
+        channel_data = self.channels.pop()
+        record = {
+            "wrapper": wrapper,
+            "channel_data": channel_data,
+            "dirty_voltage": False,
+            "dirty_current": False,
+        }
+        for attr in _SETTING_PANEL_ATTRS:
+            record[attr] = getattr(self, attr)
+        self._setting_panels[key] = record
+        return record
+
+    def _bind_setting_panel(self, key):
+        record = self._setting_panels.get(key)
+        if record is None:
+            return
+        changed = self._bound_panel_key != key
+        previous = self._setting_panels.get(self._bound_panel_key)
+        if changed and previous is not None:
+            previous["dirty_voltage"] = self._dirty_voltage
+            previous["dirty_current"] = self._dirty_current
+        for attr in _SETTING_PANEL_ATTRS:
+            setattr(self, attr, record[attr])
+        self.channels[:] = [record["channel_data"]]
+        if changed:
+            self._dirty_voltage = record["dirty_voltage"]
+            self._dirty_current = record["dirty_current"]
+        self._bound_panel_key = key
+        self.current_device, self.current_channel = key
+
+    @contextmanager
+    def _temporarily_bound_setting_panel(self, key):
+        previous_key = self._bound_panel_key
+        previous_channel = (self.current_device, self.current_channel)
+        self._bind_setting_panel(key)
+        try:
+            yield self._setting_panels[key]
+        finally:
+            if previous_key in self._setting_panels:
+                self._bind_setting_panel(previous_key)
+            else:
+                self._bound_panel_key = None
+                self.current_device, self.current_channel = previous_channel
+
+    def _sync_setting_poll_targets(self):
+        keys = [
+            key for key in self._visible_setting_keys
+            if self._is_channel_supported(*key)
+        ]
+        if keys != self._poll_channel_keys:
+            self._poll_channel_index = 0
+        self._poll_channel_keys = keys
+
+    def _refresh_setting_layout(self):
+        if not hasattr(self, "_setting_grid"):
+            return
+        for record in self._setting_panels.values():
+            self._setting_grid.removeWidget(record["wrapper"])
+            record["wrapper"].hide()
+
+        keys = self._desired_setting_keys()
+        quad = self._channel_layout_mode == "quad"
+        self._setting_grid.setSpacing(8 if quad else 0)
+        self._setting_grid.setColumnStretch(0, 1)
+        self._setting_grid.setColumnStretch(1, int(quad))
+        for index, key in enumerate(keys):
+            record = self._get_or_create_setting_panel(key)
+            row, column = divmod(index, 2) if quad else (0, 0)
+            self._setting_grid.addWidget(record["wrapper"], row, column)
+            record["wrapper"].show()
+            record["setting_frame"].show()
+
+        self._visible_setting_keys = keys
+        current_key = (self.current_device, self.current_channel)
+        if current_key not in self._setting_panels and keys:
+            current_key = keys[0]
+        if current_key in self._setting_panels:
+            self._bind_setting_panel(current_key)
+        self._sync_setting_poll_targets()
+
+    def _activate_setting_action(self, device_label, channel_num):
+        if device_label is None or channel_num is None:
+            return
+        key = (device_label, int(channel_num))
+        if key not in self._setting_panels:
+            return
+        changed = self._bound_panel_key != key
+        self._bind_setting_panel(key)
+        if changed:
+            self._apply_channel_theme(*key)
+            self._start_channel_sync()
+
+    def _set_channel_layout_mode(self, mode):
+        if mode not in _CHANNEL_LAYOUT_ICONS:
+            return
+        if mode == self._channel_layout_mode:
+            self._refresh_channel_layout_button_styles()
+            return
+        self._channel_layout_mode = mode
+        self._refresh_setting_layout()
+        self._refresh_channel_layout_button_styles()
+        self._apply_channel_theme(self.current_device, self.current_channel)
+        self._update_ui_connection_state(
+            self.current_device, self.devices[self.current_device]["is_connected"]
+        )
+        self._start_channel_sync()
+        self._refresh_current_channel_once()
+        logger.info("Channel layout changed: %s", mode)
+
+    def _refresh_channel_layout_button_styles(self):
+        for mode, btn in getattr(self, "channel_layout_buttons", {}).items():
+            selected = mode == self._channel_layout_mode
+            accent = self._current_channel_theme()["accent"]
+            icon_color = accent if selected else "#8ea6cf"
+            btn.setIcon(tinted_svg_icon(_CHANNEL_LAYOUT_ICONS[mode], icon_color, 16))
+            btn.setChecked(selected)
+            background = "#172746" if selected else "transparent"
+            btn.setStyleSheet(f"""
+                QPushButton#channelLayoutButton {{
+                    background-color: {background};
+                    border: 1px solid {accent if selected else "#1b2847"};
+                    border-radius: 4px;
+                    padding: 0px;
+                    min-width: 26px; max-width: 26px;
+                    min-height: 26px; max-height: 26px;
+                }}
+                QPushButton#channelLayoutButton:hover {{
+                    background-color: #172746;
+                    border: 1px solid {accent};
+                }}
+            """)
+
     def _create_channel_tabs(self):
         self._tab_bar = ChannelTabBar()
 
@@ -1014,6 +1225,25 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
                 self._channel_tabs_layout.addWidget(btn)
 
         self._channel_tabs_layout.addStretch()
+
+        self.channel_layout_buttons = {}
+        for mode, tooltip in (
+            ("single", "Single-channel layout"),
+            ("quad", "Four-channel layout"),
+        ):
+            btn = QPushButton()
+            btn.setObjectName("channelLayoutButton")
+            btn.setCheckable(True)
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setIconSize(QSize(16, 16))
+            btn.setToolTip(tooltip)
+            btn.clicked.connect(
+                lambda checked=False, layout_mode=mode:
+                self._set_channel_layout_mode(layout_mode)
+            )
+            self.channel_layout_buttons[mode] = btn
+            self._channel_tabs_layout.addWidget(btn)
+        self._refresh_channel_layout_button_styles()
 
         for btn in self.channel_tab_buttons:
             dev_label = btn.property("device_label")
@@ -1195,54 +1425,73 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         elif hasattr(self, '_tab_bar'):
             self._tab_bar.set_active_tab_rect(None)
 
-    def _apply_channel_theme(self, dev_label, channel_num):
-        theme = self._channel_theme(dev_label, channel_num)
-        dual = self._is_dual_mode()
-        if dual:
-            self.channel_title_label.setText(f"{dev_label} - Channel {channel_num}")
-        else:
-            self.channel_title_label.setText(f"Channel {channel_num}")
-
-        border_color = theme['accent_border']
-
-        self.setting_frame.setStyleSheet(f"""
+    def _setting_frame_style(self, border_color, background=CONTENT_BG):
+        quad = self._channel_layout_mode == "quad"
+        border_top = f"1px solid {border_color}" if quad else "none"
+        top_radius = CONTAINER_RADIUS if quad else "0px"
+        return f"""
             QFrame#SettingContentFrame {{
-                background-color: {CONTENT_BG};
+                background-color: {background};
                 border: 1px solid {border_color};
-                border-top: none;
-                border-bottom-left-radius: 14px;
-                border-bottom-right-radius: 14px;
-                border-top-left-radius: 0px;
-                border-top-right-radius: 0px;
+                border-top: {border_top};
+                border-bottom-left-radius: {CONTAINER_RADIUS};
+                border-bottom-right-radius: {CONTAINER_RADIUS};
+                border-top-left-radius: {top_radius};
+                border-top-right-radius: {top_radius};
             }}
-        """)
+        """
 
+    def _apply_bound_panel_theme(self, dev_label, channel_num):
+        theme = self._channel_theme(dev_label, channel_num)
+        if self._is_dual_mode():
+            title = f"{dev_label} - Channel {channel_num}"
+        else:
+            title = f"Channel {channel_num}"
+        self.channel_title_label.setText(title)
+        self.setting_frame.setStyleSheet(
+            self._setting_frame_style(theme["accent_border"])
+        )
+        self.output_toggle.setAccentColor(theme["accent"])
+        btn_style = self._channel_action_button_style(
+            theme["accent"], theme["accent_hover"]
+        )
+        self.measure_btn.setStyleSheet(btn_style)
+        self.set_btn.setStyleSheet(btn_style)
+        self._apply_mode_button_styles()
+        self._update_output_visual_state()
+        self._update_set_button_dirty_state()
+
+    def _apply_channel_theme(self, dev_label, channel_num):
+        current_key = (dev_label, channel_num)
+        panel_keys = list(dict.fromkeys([
+            *self._visible_setting_keys,
+            current_key,
+        ]))
+        for key in panel_keys:
+            if key not in self._setting_panels:
+                continue
+            with self._temporarily_bound_setting_panel(key):
+                self._apply_bound_panel_theme(*key)
+
+        border_color = self._channel_theme(dev_label, channel_num)["accent_border"]
         self.channel_interaction_frame.setStyleSheet(f"""
             QFrame#ChannelInteractionFrame {{
                 background-color: transparent;
                 border: none;
             }}
         """)
-
-        if hasattr(self, '_tab_bar'):
+        if hasattr(self, "_tab_bar"):
             self._tab_bar.set_border_color(border_color)
-
-        self.output_toggle.setAccentColor(theme['accent'])
-
-        btn_style = self._channel_action_button_style(theme['accent'], theme['accent_hover'])
-        self.measure_btn.setStyleSheet(btn_style)
-        self.set_btn.setStyleSheet(btn_style)
-
         self._refresh_channel_tab_styles()
-        self._apply_mode_button_styles()
-        self._update_output_visual_state()
-        self._update_set_button_dirty_state()
+        self._refresh_channel_layout_button_styles()
 
-    def _on_voltage_text_changed(self, text):
+    def _on_voltage_text_changed(self, text, device_label=None, channel_num=None):
+        self._activate_setting_action(device_label, channel_num)
         self._dirty_voltage = True
         self._update_set_button_dirty_state()
 
-    def _on_current_text_changed(self, text):
+    def _on_current_text_changed(self, text, device_label=None, channel_num=None):
+        self._activate_setting_action(device_label, channel_num)
         self._dirty_current = True
         self._update_set_button_dirty_state()
 
@@ -1276,9 +1525,17 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         self.current_channel = ch
         self._dirty_voltage = False
         self._dirty_current = False
+        self._refresh_setting_layout()
+        self._dirty_voltage = False
+        self._dirty_current = False
+        panel = self._setting_panels.get((dev_label, ch))
+        if panel is not None:
+            panel["dirty_voltage"] = False
+            panel["dirty_current"] = False
         self._apply_channel_theme(dev_label, ch)
+        self._update_ui_connection_state(dev_label, True)
         self._start_channel_sync()
-        self._state_poller.refresh_once()
+        self._refresh_current_channel_once()
 
     def _map_instrument_mode_to_ui_mode(self, inst_mode):
         mapping = {
@@ -1331,7 +1588,8 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             self.current_input_container.setStyleSheet(
                 f"QFrame {{ background-color: #070F28; border: 1px solid #131D3A; border-radius: {WIDGET_RADIUS}; }}")
 
-    def _on_mode_button_clicked(self, clicked_button):
+    def _on_mode_button_clicked(self, clicked_button, device_label=None, channel_num=None):
+        self._activate_setting_action(device_label, channel_num)
         for btn in self.mode_buttons:
             btn.setChecked(btn is clicked_button)
         self._apply_mode_button_styles()
@@ -1350,7 +1608,8 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             except Exception as e:
                 logger.error("Failed to set mode: %s", e)
 
-    def _on_output_toggle_clicked(self, checked):
+    def _on_output_toggle_clicked(self, checked, device_label=None, channel_num=None):
+        self._activate_setting_action(device_label, channel_num)
         dev = self.devices[self.current_device]
         if dev["is_connected"] and dev["n6705c"]:
             try:
@@ -1363,7 +1622,8 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
                 logger.error("Toggle failed: %s", e)
         self._update_output_visual_state()
 
-    def _on_voltage_input_enter(self):
+    def _on_voltage_input_enter(self, device_label=None, channel_num=None):
+        self._activate_setting_action(device_label, channel_num)
         dev = self.devices[self.current_device]
         if not dev["is_connected"] or not dev["n6705c"]:
             return
@@ -1379,7 +1639,8 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             logger.error("Voltage set failed: %s", e)
         self.voltage_set_input.selectAll()
 
-    def _on_current_input_enter(self):
+    def _on_current_input_enter(self, device_label=None, channel_num=None):
+        self._activate_setting_action(device_label, channel_num)
         dev = self.devices[self.current_device]
         if not dev["is_connected"] or not dev["n6705c"]:
             return
@@ -1397,10 +1658,12 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             logger.error("Current set failed: %s", e)
         self.limit_current_value.selectAll()
 
-    def _on_measure_clicked(self):
+    def _on_measure_clicked(self, device_label=None, channel_num=None):
+        self._activate_setting_action(device_label, channel_num)
         self._start_channel_sync()
 
-    def _on_set_clicked(self):
+    def _on_set_clicked(self, device_label=None, channel_num=None):
+        self._activate_setting_action(device_label, channel_num)
         dev = self.devices[self.current_device]
         if not dev["is_connected"] or not dev["n6705c"]:
             return
@@ -1429,21 +1692,39 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             logger.error("Set failed: %s", e)
 
     def update_channel_values(self, dev_label, channel_num, voltage, current, limit_current=None):
-        if dev_label == self.current_device and channel_num == self.current_channel:
-            self.voltage_value.setText(f"{voltage:.4f}")
-            abs_current = abs(current)
-            if abs_current < 1e-6:
-                current_scale, current_unit = 1e9, "nA"
-            elif abs_current < 1e-3:
-                current_scale, current_unit = 1e6, "µA"
-            elif abs_current < 1:
-                current_scale, current_unit = 1e3, "mA"
+        key = (dev_label, int(channel_num))
+        panels = getattr(self, "_setting_panels", {})
+        if panels:
+            current_key = (self.current_device, self.current_channel)
+            if key != current_key and key not in self._visible_setting_keys:
+                return
+            if key not in panels:
+                return
+            if self._bound_panel_key == key:
+                self._update_bound_channel_values(voltage, current, limit_current)
             else:
-                current_scale, current_unit = 1, "A"
-            self.current_value.setText(f"{current * current_scale:.4f}")
-            self.current_value_label.setText(f"CURRENT ({current_unit})")
-            if limit_current is not None:
-                self.limit_current_value.setText(f"{limit_current:.4f}")
+                with self._temporarily_bound_setting_panel(key):
+                    self._update_bound_channel_values(voltage, current, limit_current)
+        elif key == (self.current_device, self.current_channel):
+            N6705CAnalyserUI._update_bound_channel_values(
+                self, voltage, current, limit_current
+            )
+
+    def _update_bound_channel_values(self, voltage, current, limit_current=None):
+        self.voltage_value.setText(f"{voltage:.4f}")
+        abs_current = abs(current)
+        if abs_current < 1e-6:
+            current_scale, current_unit = 1e9, "nA"
+        elif abs_current < 1e-3:
+            current_scale, current_unit = 1e6, "µA"
+        elif abs_current < 1:
+            current_scale, current_unit = 1e3, "mA"
+        else:
+            current_scale, current_unit = 1, "A"
+        self.current_value.setText(f"{current * current_scale:.4f}")
+        self.current_value_label.setText(f"CURRENT ({current_unit})")
+        if limit_current is not None:
+            self.limit_current_value.setText(f"{limit_current:.4f}")
 
     def get_channel_settings(self, channel_num):
         if 1 <= channel_num <= 4 and self.channels:
@@ -1637,10 +1918,6 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             for device_label in self._connected_device_labels()
         )
 
-        active_channel_enabled = self._is_channel_supported(
-            self.current_device, self.current_channel
-        )
-
         for btn in self.channel_tab_buttons:
             dev_label = btn.property("device_label")
             ch = btn.property("channel")
@@ -1660,66 +1937,50 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
                 for label in ("A", "B")
             ))
 
-        self.setting_frame.setEnabled(active_channel_enabled)
-        self.setting_frame.setVisible(active_channel_enabled)
+        for key, record in self._setting_panels.items():
+            supported = self._is_channel_supported(*key)
+            panel_visible = supported and key in self._visible_setting_keys
+            record["wrapper"].setVisible(panel_visible)
+            record["setting_frame"].setVisible(panel_visible)
+            with self._temporarily_bound_setting_panel(key):
+                self.setting_frame.setEnabled(supported)
+                if supported:
+                    border_color = self._current_channel_theme()["accent_border"]
+                    background = CONTENT_BG
+                else:
+                    border_color = DISABLED_BORDER
+                    background = DISABLED_BG
+                self.setting_frame.setStyleSheet(
+                    self._setting_frame_style(border_color, background)
+                )
+                for btn in self.mode_buttons:
+                    btn.setEnabled(supported)
+                self.output_toggle.setEnabled(supported)
+                self.measure_btn.setEnabled(supported)
+                self.set_btn.setEnabled(supported)
+                self.voltage_set_input.setEnabled(supported)
+                self.limit_current_value.setEnabled(supported)
+                self.voltage_value.setEnabled(supported)
+                self.current_value.setEnabled(supported)
+                self._update_set_button_dirty_state()
 
-        disabled_border = DISABLED_BORDER
-        disabled_bg = DISABLED_BG
-
-        if not active_channel_enabled:
-            self.setting_frame.setStyleSheet(f"""
-                QFrame#SettingContentFrame {{
-                    background-color: {disabled_bg};
-                    border: 1px solid {disabled_border};
-                    border-top: none;
-                    border-bottom-left-radius: {CONTAINER_RADIUS};
-                    border-bottom-right-radius: {CONTAINER_RADIUS};
-                    border-top-left-radius: 0px;
-                    border-top-right-radius: 0px;
-                }}
-            """)
-            self.channel_interaction_frame.setStyleSheet("""
-                QFrame#ChannelInteractionFrame {
-                    background-color: transparent;
-                    border: none;
-                }
-            """)
-            if hasattr(self, '_tab_bar'):
-                self._tab_bar.set_border_color(disabled_border)
-        else:
-            theme = self._current_channel_theme()
-            border_color = theme['accent_border']
-            self.setting_frame.setStyleSheet(f"""
-                QFrame#SettingContentFrame {{
-                    background-color: {CONTENT_BG};
-                    border: 1px solid {border_color};
-                    border-top: none;
-                    border-bottom-left-radius: {CONTAINER_RADIUS};
-                    border-bottom-right-radius: {CONTAINER_RADIUS};
-                    border-top-left-radius: 0px;
-                    border-top-right-radius: 0px;
-                }}
-            """)
-            self.channel_interaction_frame.setStyleSheet("""
-                QFrame#ChannelInteractionFrame {
-                    background-color: transparent;
-                    border: none;
-                }
-            """)
-            if hasattr(self, '_tab_bar'):
-                self._tab_bar.set_border_color(border_color)
-
+        active_channel_enabled = self._is_channel_supported(
+            self.current_device, self.current_channel
+        )
+        border_color = (
+            self._current_channel_theme()["accent_border"]
+            if active_channel_enabled else DISABLED_BORDER
+        )
+        self.channel_interaction_frame.setStyleSheet("""
+            QFrame#ChannelInteractionFrame {
+                background-color: transparent;
+                border: none;
+            }
+        """)
+        if hasattr(self, "_tab_bar"):
+            self._tab_bar.set_border_color(border_color)
         self._refresh_channel_tab_styles()
-
-        for btn in self.mode_buttons:
-            btn.setEnabled(active_channel_enabled)
-        self.output_toggle.setEnabled(active_channel_enabled)
-        self.measure_btn.setEnabled(active_channel_enabled)
-        self.set_btn.setEnabled(active_channel_enabled)
-        self.voltage_set_input.setEnabled(active_channel_enabled)
-        self.limit_current_value.setEnabled(active_channel_enabled)
-        self.voltage_value.setEnabled(active_channel_enabled)
-        self.current_value.setEnabled(active_channel_enabled)
+        self._sync_setting_poll_targets()
 
         if hasattr(self, 'batch_tools_panel'):
             self.batch_content.setEnabled(any_connected)

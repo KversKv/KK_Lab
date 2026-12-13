@@ -107,6 +107,64 @@ def test_config_restore_does_not_block_channel_snapshot(monkeypatch):
 
 
 @pytest.mark.qt
+def test_channel_layout_single_and_quad(monkeypatch):
+    from instruments.mock.mock_instruments import MockN6705C
+    from ui.pages.power_analyzer.power_analyzer_analyser_ui import N6705CAnalyserUI
+    from ui.widgets.instrument_state_poller import InstrumentStatePoller
+
+    monkeypatch.setattr(InstrumentStatePoller, "refresh_once", lambda self: None)
+    app = QApplication.instance() or QApplication([])
+    instrument = MockN6705C()
+    top = N6705CTop()
+    top.connect_a("MOCK::N6705C", instrument)
+    page = N6705CAnalyserUI(n6705c_top=top)
+    try:
+        assert set(page.channel_layout_buttons) == {"single", "quad"}
+        assert all(not btn.icon().isNull() for btn in page.channel_layout_buttons.values())
+        assert page._visible_setting_keys == [("A", 1)]
+
+        page._set_channel_layout_mode("quad")
+        app.processEvents()
+        expected_keys = [("A", channel) for channel in range(1, 5)]
+        assert page._visible_setting_keys == expected_keys
+        assert all(not page._setting_panels[key]["wrapper"].isHidden() for key in expected_keys)
+        assert page._setting_grid.count() == 4
+        positions = [page._setting_grid.getItemPosition(index)[:2] for index in range(4)]
+        assert positions == [(0, 0), (0, 1), (1, 0), (1, 1)]
+        page.channel_layout_buttons["quad"].click()
+        assert page.channel_layout_buttons["quad"].isChecked()
+        page._read_all_visible_once = True
+        batch = page._read_channel_snapshot()
+        assert [data["channel"] for data in batch["snapshots"]] == [1, 2, 3, 4]
+        page._apply_channel_snapshot(batch)
+
+        page._apply_channel_snapshot({
+            "device": "A", "channel": 3, "channel_state": True, "mode": "PS2Q",
+            "voltage": 6.5, "current": 0.25, "voltage_setpoint": 6.5,
+            "current_setpoint": 0.0, "voltage_limit": 20.0, "limit_current": 0.5,
+        })
+        assert page._setting_panels[("A", 3)]["voltage_value"].text() == "6.5000"
+        assert page.current_channel == 1
+        assert page.voltage_value is page._setting_panels[("A", 1)]["voltage_value"]
+
+        channel_2_toggle = page._setting_panels[("A", 2)]["output_toggle"]
+        channel_2_toggle.setChecked(True)
+        channel_2_toggle.clicked.emit(True)
+        assert page.current_channel == 2
+        assert instrument.get_channel_state(2)
+
+        page._switch_channel("A", 3)
+        page._set_channel_layout_mode("single")
+        assert page._visible_setting_keys == [("A", 3)]
+        assert not page._setting_panels[("A", 3)]["wrapper"].isHidden()
+        assert page._setting_panels[("A", 1)]["wrapper"].isHidden()
+    finally:
+        page.close()
+        page.deleteLater()
+        app.processEvents()
+
+
+@pytest.mark.qt
 def test_it2705_eight_channel_ui_and_model(monkeypatch):
     from instruments.mock.mock_instruments import MockIT2705
     from ui.pages.power_analyzer.datalog.datalog_ui import N6705CDatalogUI
@@ -140,6 +198,10 @@ def test_it2705_eight_channel_ui_and_model(monkeypatch):
         assert accent in value_label.styleSheet()
         assert datalog.ch_current_cbs_a[channel - 1].property("ch_color") == accent
         assert datalog._color_for_data_label(f"A-I{channel}") == accent
+
+    analyser._switch_channel("A", 6)
+    analyser._set_channel_layout_mode("quad")
+    assert analyser._visible_setting_keys == [("A", channel) for channel in range(5, 9)]
 
     window.close()
     window.deleteLater()
@@ -191,6 +253,21 @@ def test_module_whitelist_hides_channels_across_both_pages(monkeypatch):
         assert btn.isHidden() == (channel not in expected_tabs[label])
         assert btn.isChecked() == (label == "A" and channel == 1)
     assert not analyser.setting_frame.isHidden()
+
+    analyser._set_channel_layout_mode("quad")
+    visible_keys = [
+        key for key in analyser._visible_setting_keys
+        if not analyser._setting_panels[key]["wrapper"].isHidden()
+    ]
+    assert visible_keys == [("A", 1), ("A", 2)]
+    analyser._switch_channel("B", 6)
+    visible_keys = [
+        key for key in analyser._visible_setting_keys
+        if not analyser._setting_panels[key]["wrapper"].isHidden()
+    ]
+    assert visible_keys == [("B", 6), ("B", 7)]
+    analyser._set_channel_layout_mode("single")
+    analyser._switch_channel("A", 1)
 
     for label, channel, btn in analyser.batch_channel_buttons:
         supported = channel in expected_tabs[label]

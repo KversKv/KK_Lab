@@ -57,7 +57,7 @@ class SettingViewMixin:
 
         return container, prefix, input_field, unit
 
-    def _create_setting_widget(self):
+    def _create_setting_widget(self, device_label=None, channel_num=None):
         setting_wrapper = QWidget()
         setting_wrapper.setStyleSheet("QWidget { background: transparent; border: none; }")
         wrapper_layout = QVBoxLayout(setting_wrapper)
@@ -104,7 +104,10 @@ class SettingViewMixin:
             btn.setCheckable(True)
             btn.setMinimumHeight(30)
             btn.setMinimumWidth(70)
-            btn.clicked.connect(lambda checked=False, b=btn: self._on_mode_button_clicked(b))
+            btn.clicked.connect(
+                lambda checked=False, b=btn, d=device_label, c=channel_num:
+                self._on_mode_button_clicked(b, d, c)
+            )
 
         self.cv_btn.setChecked(True)
 
@@ -126,7 +129,10 @@ class SettingViewMixin:
         setting_header.addStretch()
 
         self.output_toggle = SlideToggle()
-        self.output_toggle.clicked.connect(self._on_output_toggle_clicked)
+        self.output_toggle.clicked.connect(
+            lambda checked=False, d=device_label, c=channel_num:
+            self._on_output_toggle_clicked(checked, d, c)
+        )
         setting_header.addWidget(self.output_toggle)
 
         setting_layout.addLayout(setting_header)
@@ -160,8 +166,13 @@ class SettingViewMixin:
 
         (self.voltage_input_container, self.voltage_set_label,
          self.voltage_set_input, self._voltage_unit_label) = self._create_unified_input("Set", "5", "V")
-        self.voltage_set_input.returnPressed.connect(self._on_voltage_input_enter)
-        self.voltage_set_input.textEdited.connect(self._on_voltage_text_changed)
+        self.voltage_set_input.returnPressed.connect(
+            lambda d=device_label, c=channel_num: self._on_voltage_input_enter(d, c)
+        )
+        self.voltage_set_input.textEdited.connect(
+            lambda text, d=device_label, c=channel_num:
+            self._on_voltage_text_changed(text, d, c)
+        )
         voltage_layout.addWidget(self.voltage_input_container)
         params_grid.addWidget(voltage_frame, 0, 0)
 
@@ -185,8 +196,13 @@ class SettingViewMixin:
 
         (self.current_input_container, self.current_set_label,
          self.limit_current_value, self._current_unit_label) = self._create_unified_input("Lim", "1", "A")
-        self.limit_current_value.returnPressed.connect(self._on_current_input_enter)
-        self.limit_current_value.textEdited.connect(self._on_current_text_changed)
+        self.limit_current_value.returnPressed.connect(
+            lambda d=device_label, c=channel_num: self._on_current_input_enter(d, c)
+        )
+        self.limit_current_value.textEdited.connect(
+            lambda text, d=device_label, c=channel_num:
+            self._on_current_text_changed(text, d, c)
+        )
         current_layout.addWidget(self.current_input_container)
         params_grid.addWidget(current_frame, 0, 1)
 
@@ -195,10 +211,16 @@ class SettingViewMixin:
         action_row.setSpacing(8)
 
         self.measure_btn = QPushButton("MEASURE")
-        self.measure_btn.clicked.connect(self._on_measure_clicked)
+        self.measure_btn.clicked.connect(
+            lambda checked=False, d=device_label, c=channel_num:
+            self._on_measure_clicked(d, c)
+        )
 
         self.set_btn = QPushButton("SET")
-        self.set_btn.clicked.connect(self._on_set_clicked)
+        self.set_btn.clicked.connect(
+            lambda checked=False, d=device_label, c=channel_num:
+            self._on_set_clicked(d, c)
+        )
 
         action_row.addWidget(self.measure_btn)
         action_row.addWidget(self.set_btn)
