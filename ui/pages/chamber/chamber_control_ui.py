@@ -250,6 +250,7 @@ class ChamberControlUI(QWidget):
         outer_layout.setSpacing(0)
 
         self._layout_stack = QStackedWidget(self)
+        self._layout_stack.setObjectName("chamberLayoutStack")
         outer_layout.addWidget(self._layout_stack)
 
         self._build_large_layout()

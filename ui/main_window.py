@@ -276,8 +276,13 @@ class _CollectionPage(McuIoConnectionMixin, QWidget):
         )
 
         splitter = QSplitter(Qt.Vertical)
+        splitter.setObjectName("mcuIoContentSplitter")
         splitter.setHandleWidth(4)
         splitter.setStyleSheet("""
+            QSplitter#mcuIoContentSplitter {
+                border: none;
+                border-radius: 0px;
+            }
             QSplitter::handle { background-color: transparent; }
             QSplitter::handle:hover { background-color: #18284d; }
             QSplitter::handle:pressed { background-color: #5b7cff; }

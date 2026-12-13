@@ -47,6 +47,7 @@ class ViewBuildMixin:
         self._splitter, self.execution_logs = ExecutionLogsFrame.wrap_with(
             content, title="Activity Logs", show_progress=False,
             stretch=(5, 1))
+        self._splitter.setObjectName("gpioContentSplitter")
         root.addWidget(self._splitter, 1)
         # AI 枢纽日志契约：_get_ai_execution_logs 经 page.logs_frame._all_logs 读取
         self.logs_frame = self.execution_logs

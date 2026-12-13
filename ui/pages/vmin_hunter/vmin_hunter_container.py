@@ -61,6 +61,12 @@ class VminHunterContainerUI(QWidget):
         main_layout.setSpacing(0)
 
         self.tab_widget = QTabWidget()
+        self.tab_widget.setObjectName("vminHunterContentTabs")
+        self.tab_widget.setStyleSheet("""
+            QTabWidget#vminHunterContentTabs::pane {
+                border: none;
+            }
+        """)
         self.tab_widget.tabBar().hide()
 
         # 占位 widget 先占住 tab 槽位；子页在首次选中时构建（_ensure_subpage），

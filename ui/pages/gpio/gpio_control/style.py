@@ -20,6 +20,10 @@ QWidget#gpioPage {
 QWidget#gpioViewPage {
     background-color: #020617;
 }
+QSplitter#gpioContentSplitter {
+    border: none;
+    border-radius: 0px;
+}
 QLabel {
     background-color: transparent;
     color: #E2E8F0;

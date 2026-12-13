@@ -10,6 +10,11 @@ def build_chamber_stylesheet() -> str:
             font-size: 14px;
         }
 
+        QStackedWidget#chamberLayoutStack {
+            border: none;
+            border-radius: 0px;
+        }
+
         QScrollArea#pageScrollArea {
             background: transparent;
             border: none;
