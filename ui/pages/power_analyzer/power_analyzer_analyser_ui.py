@@ -1318,7 +1318,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             background-color: #0c1a38; color: {accent};
             border: 1px solid {accent}; border-radius: {WIDGET_RADIUS};
             padding: 4px 18px; font-size: 12px; min-width: 88px;
-            min-height: 18px; max-height: 18px; font-weight: 700;
+            min-height: 27px; max-height: 27px; font-weight: 700;
         }}
         QPushButton:hover {{ background-color: #12213f; color: {accent_hover}; border: 1px solid {accent_hover}; }}
         QPushButton:disabled {{ background-color: {DISABLED_BTN_BG}; color: {DISABLED_TEXT}; border: 1px solid {DISABLED_BTN_BORDER}; }}
@@ -1331,7 +1331,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         QPushButton {{
             background-color: {accent}; color: #111111; border: 1px solid {accent};
             border-radius: {WIDGET_RADIUS}; padding: 4px 18px; font-size: 12px;
-            min-width: 88px; min-height: 18px; max-height: 18px; font-weight: 700;
+            min-width: 88px; min-height: 27px; max-height: 27px; font-weight: 700;
         }}
         QPushButton:hover {{ background-color: {hover}; }}
         QPushButton:disabled {{ background-color: {DISABLED_BTN_BG}; color: {DISABLED_TEXT}; border: 1px solid {DISABLED_BTN_BORDER}; }}
