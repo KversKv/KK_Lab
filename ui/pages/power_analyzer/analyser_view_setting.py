@@ -143,7 +143,8 @@ class SettingViewMixin:
         """)
         params_grid = QGridLayout(params_container)
         params_grid.setContentsMargins(8, 8, 8, 8)
-        params_grid.setSpacing(12)
+        params_grid.setHorizontalSpacing(6)
+        params_grid.setVerticalSpacing(12)
 
         voltage_frame = QFrame()
         voltage_frame.setStyleSheet(f"QFrame {{ background-color: {CARD_BG}; border: 1px solid {CARD_BORDER}; border-radius: {CONTAINER_RADIUS}; }}")
