@@ -16,10 +16,10 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QLineEdit,
     QFrame, QApplication, QMessageBox, QSpacerItem,
-    QScrollArea, QGridLayout,
+    QScrollArea, QGridLayout, QGraphicsDropShadowEffect,
 )
 from PySide6.QtCore import Qt, QTimer, Signal, QObject, QThread, QSize
-from PySide6.QtGui import QFont, QPainter, QColor, QPixmap
+from PySide6.QtGui import QFont, QPainter, QColor, QPixmap, QIcon
 from PySide6.QtSvg import QSvgRenderer
 
 from instruments.factory import create_power_analyzer, get_power_analyzer_idn
@@ -64,13 +64,19 @@ _SETTING_PANEL_ATTRS = (
     "current_set_label", "limit_current_value", "_current_unit_label",
     "measure_btn", "set_btn",
 )
+_CHANNEL_LAYOUTS = {
+    "single": (1, 1),
+    "dual": (2, 2),
+    "quad": (4, 2),
+}
 _CHANNEL_LAYOUT_ICONS = {
     mode: os.path.join(
         get_resource_base(), "resources", "pages", "n6705c_power_analyzer_SVGs",
         f"layout-{mode}.svg",
     )
-    for mode in ("single", "quad")
+    for mode in _CHANNEL_LAYOUTS
 }
+_CHANNEL_LAYOUT_BUTTON_MODES = ("single", "quad")
 
 
 class _ConnectWorker(QObject):
@@ -551,7 +557,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
 
     def _refresh_current_channel_once(self):
         if self._poll_channel_keys:
-            self._read_all_visible_once = self._channel_layout_mode == "quad"
+            self._read_all_visible_once = self._channel_layout_mode != "single"
             self._state_poller.refresh_once()
 
     def _start_channel_sync(self):
@@ -1007,12 +1013,11 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             channels.index(self.current_channel)
             if self.current_channel in channels else 0
         )
-        if self._channel_layout_mode == "single":
-            return [(self.current_device, channels[current_index])]
-        bank_start = (current_index // 4) * 4
+        bank_size, _ = _CHANNEL_LAYOUTS[self._channel_layout_mode]
+        bank_start = (current_index // bank_size) * bank_size
         return [
             (self.current_device, ch)
-            for ch in channels[bank_start:bank_start + 4]
+            for ch in channels[bank_start:bank_start + bank_size]
         ]
 
     def _get_or_create_setting_panel(self, key):
@@ -1085,13 +1090,14 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             record["wrapper"].hide()
 
         keys = self._desired_setting_keys()
-        quad = self._channel_layout_mode == "quad"
-        self._setting_grid.setSpacing(8 if quad else 0)
+        _, columns = _CHANNEL_LAYOUTS[self._channel_layout_mode]
+        multi_card = columns > 1
+        self._setting_grid.setSpacing(8 if multi_card else 0)
         self._setting_grid.setColumnStretch(0, 1)
-        self._setting_grid.setColumnStretch(1, int(quad))
+        self._setting_grid.setColumnStretch(1, int(multi_card))
         for index, key in enumerate(keys):
             record = self._get_or_create_setting_panel(key)
-            row, column = divmod(index, 2) if quad else (0, 0)
+            row, column = divmod(index, columns)
             self._setting_grid.addWidget(record["wrapper"], row, column)
             record["wrapper"].show()
             record["setting_frame"].show()
@@ -1136,25 +1142,48 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
     def _refresh_channel_layout_button_styles(self):
         for mode, btn in getattr(self, "channel_layout_buttons", {}).items():
             selected = mode == self._channel_layout_mode
-            accent = self._current_channel_theme()["accent"]
-            icon_color = accent if selected else "#8ea6cf"
-            btn.setIcon(tinted_svg_icon(_CHANNEL_LAYOUT_ICONS[mode], icon_color, 16))
+            icon = QIcon()
+            normal_color = "#FACC15" if selected else "#64748B"
+            icon.addPixmap(
+                tinted_svg_icon(_CHANNEL_LAYOUT_ICONS[mode], normal_color, 16).pixmap(16, 16),
+                QIcon.Normal,
+            )
+            icon.addPixmap(
+                tinted_svg_icon(
+                    _CHANNEL_LAYOUT_ICONS[mode],
+                    "#FACC15" if selected else "#94A3B8",
+                    16,
+                ).pixmap(16, 16),
+                QIcon.Active,
+            )
+            btn.setIcon(icon)
             btn.setChecked(selected)
-            background = "#172746" if selected else "transparent"
+            background = "#1E293B" if selected else "transparent"
+            top_highlight = "rgba(250, 204, 21, 102)" if selected else "transparent"
+            hover_background = "#243248" if selected else "rgba(148, 163, 184, 18)"
             btn.setStyleSheet(f"""
                 QPushButton#channelLayoutButton {{
                     background-color: {background};
-                    border: 1px solid {accent if selected else "#1b2847"};
-                    border-radius: 4px;
+                    border: 1px solid transparent;
+                    border-top: 1px solid {top_highlight};
+                    border-radius: 6px;
                     padding: 0px;
                     min-width: 26px; max-width: 26px;
                     min-height: 26px; max-height: 26px;
                 }}
                 QPushButton#channelLayoutButton:hover {{
-                    background-color: #172746;
-                    border: 1px solid {accent};
+                    background-color: {hover_background};
                 }}
             """)
+            if selected:
+                shadow = QGraphicsDropShadowEffect(btn)
+                shadow.setBlurRadius(12)
+                shadow.setXOffset(0)
+                shadow.setYOffset(2)
+                shadow.setColor(QColor(0, 0, 0, 77))
+                btn.setGraphicsEffect(shadow)
+            else:
+                btn.setGraphicsEffect(None)
 
     def _create_channel_tabs(self):
         self._tab_bar = ChannelTabBar()
@@ -1226,23 +1255,39 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
 
         self._channel_tabs_layout.addStretch()
 
+        self.channel_layout_switcher = QFrame()
+        self.channel_layout_switcher.setObjectName("channelLayoutSwitcher")
+        self.channel_layout_switcher.setStyleSheet("""
+            QFrame#channelLayoutSwitcher {
+                background-color: #0F172A;
+                border: 1px solid rgba(255, 255, 255, 20);
+                border-radius: 8px;
+            }
+        """)
+        switcher_layout = QHBoxLayout(self.channel_layout_switcher)
+        switcher_layout.setContentsMargins(4, 4, 4, 4)
+        switcher_layout.setSpacing(2)
+
         self.channel_layout_buttons = {}
-        for mode, tooltip in (
-            ("single", "Single-channel layout"),
-            ("quad", "Four-channel layout"),
-        ):
+        tooltips = {
+            "single": "Single-card layout",
+            "dual": "Two-card layout",
+            "quad": "Four-card grid layout",
+        }
+        for mode in _CHANNEL_LAYOUT_BUTTON_MODES:
             btn = QPushButton()
             btn.setObjectName("channelLayoutButton")
             btn.setCheckable(True)
             btn.setCursor(Qt.PointingHandCursor)
             btn.setIconSize(QSize(16, 16))
-            btn.setToolTip(tooltip)
+            btn.setToolTip(tooltips[mode])
             btn.clicked.connect(
                 lambda checked=False, layout_mode=mode:
                 self._set_channel_layout_mode(layout_mode)
             )
             self.channel_layout_buttons[mode] = btn
-            self._channel_tabs_layout.addWidget(btn)
+            switcher_layout.addWidget(btn)
+        self._channel_tabs_layout.addWidget(self.channel_layout_switcher)
         self._refresh_channel_layout_button_styles()
 
         for btn in self.channel_tab_buttons:
@@ -1427,9 +1472,9 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             self._tab_bar.set_active_tab_rect(None)
 
     def _setting_frame_style(self, border_color, background=CONTENT_BG):
-        quad = self._channel_layout_mode == "quad"
-        border_top = f"1px solid {border_color}" if quad else "none"
-        top_radius = CONTAINER_RADIUS if quad else "0px"
+        multi_card = self._channel_layout_mode != "single"
+        border_top = f"1px solid {border_color}" if multi_card else "none"
+        top_radius = CONTAINER_RADIUS if multi_card else "0px"
         return f"""
             QFrame#SettingContentFrame {{
                 background-color: {background};

@@ -107,9 +107,11 @@ def test_config_restore_does_not_block_channel_snapshot(monkeypatch):
 
 
 @pytest.mark.qt
-def test_channel_layout_single_and_quad(monkeypatch):
+def test_channel_layout_single_dual_and_quad(monkeypatch):
     from instruments.mock.mock_instruments import MockN6705C
-    from ui.pages.power_analyzer.power_analyzer_analyser_ui import N6705CAnalyserUI
+    from ui.pages.power_analyzer.power_analyzer_analyser_ui import (
+        N6705CAnalyserUI, _CHANNEL_LAYOUT_ICONS,
+    )
     from ui.widgets.instrument_state_poller import InstrumentStatePoller
 
     monkeypatch.setattr(InstrumentStatePoller, "refresh_once", lambda self: None)
@@ -120,6 +122,8 @@ def test_channel_layout_single_and_quad(monkeypatch):
     page = N6705CAnalyserUI(n6705c_top=top)
     try:
         assert set(page.channel_layout_buttons) == {"single", "quad"}
+        assert set(_CHANNEL_LAYOUT_ICONS) == {"single", "dual", "quad"}
+        assert "dual" not in page.channel_layout_buttons
         assert all(not btn.icon().isNull() for btn in page.channel_layout_buttons.values())
         assert page._visible_setting_keys == [("A", 1)]
 
@@ -154,6 +158,12 @@ def test_channel_layout_single_and_quad(monkeypatch):
         assert instrument.get_channel_state(2)
 
         page._switch_channel("A", 3)
+        page._set_channel_layout_mode("dual")
+        assert page._visible_setting_keys == [("A", 3), ("A", 4)]
+        assert page._setting_grid.count() == 2
+        positions = [page._setting_grid.getItemPosition(index)[:2] for index in range(2)]
+        assert positions == [(0, 0), (0, 1)]
+
         page._set_channel_layout_mode("single")
         assert page._visible_setting_keys == [("A", 3)]
         assert not page._setting_panels[("A", 3)]["wrapper"].isHidden()
