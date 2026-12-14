@@ -16,6 +16,41 @@ from ui.pages.power_analyzer.power_analyzer_analyser_ui import N6705CAnalyserUI
 
 
 @pytest.mark.qt
+def test_quick_setup_stays_collapsed_without_connection():
+    app = QApplication.instance() or QApplication([])
+    page = N6705CAnalyserUI()
+    try:
+        assert page.batch_collapsed
+        assert page.batch_content.isHidden()
+        assert not page.batch_toggle_btn.isEnabled()
+
+        page._toggle_batch_panel()
+        page.set_compact_mode(True)
+        assert page.batch_collapsed
+        assert page.batch_content.isHidden()
+
+        page.set_compact_mode(False)
+        mock = MockN6705C()
+        page.devices["A"]["n6705c"] = mock
+        page.devices["A"]["is_connected"] = True
+        page._rebuild_dynamic_sections()
+        assert page.batch_toggle_btn.isEnabled()
+        page.batch_toggle_btn.click()
+        assert not page.batch_collapsed
+
+        page.devices["A"]["n6705c"] = None
+        page.devices["A"]["is_connected"] = False
+        page._rebuild_dynamic_sections()
+        assert page.batch_collapsed
+        assert page.batch_content.isHidden()
+        assert not page.batch_toggle_btn.isEnabled()
+    finally:
+        page.close()
+        page.deleteLater()
+        app.processEvents()
+
+
+@pytest.mark.qt
 def test_batch_channel_sync_set_propagates_master_values():
     QApplication.instance() or QApplication([])
     page = N6705CAnalyserUI()

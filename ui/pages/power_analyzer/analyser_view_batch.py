@@ -147,6 +147,8 @@ class BatchViewMixin:
         return outer
 
     def _toggle_batch_panel(self):
+        if self.batch_collapsed and not self.batch_toggle_btn.isEnabled():
+            return
         self.batch_collapsed = not self.batch_collapsed
         self.batch_content.setVisible(not self.batch_collapsed)
         if self.batch_collapsed:

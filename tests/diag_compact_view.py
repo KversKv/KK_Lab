@@ -55,7 +55,10 @@ def check_compact_view(win):
     check("页面仅 Quick Setup：top_bar 隐藏", not page.top_bar.isVisible())
     check("页面仅 Quick Setup：channel 区隐藏", not page.channel_interaction_frame.isVisible())
     check("页面仅 Quick Setup：Quick Setup 可见", page.batch_tools_panel.isVisible())
-    check("Quick Setup 展开态", not page.batch_collapsed)
+    if page.batch_toggle_btn.isEnabled():
+        check("Quick Setup 已连接时展开", not page.batch_collapsed)
+    else:
+        check("Quick Setup 未连接时保持折叠", page.batch_collapsed)
     check("页面仅 Quick Setup：consumption 区隐藏", not page.consumption_test_panel.isVisible())
     check("左导航隐藏", not win.left_nav.isVisible())
 

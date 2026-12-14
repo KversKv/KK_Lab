@@ -878,7 +878,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
     def set_compact_mode(self, compact: bool):
         """紧凑（最小）视图：仅显示 Quick Setup 面板，隐藏其余区块。
 
-        由主窗口顶栏按钮触发；进入时若 Quick Setup 处于收起状态则自动展开。
+        由主窗口顶栏按钮触发；进入时若 Quick Setup 处于收起状态且有可用连接则自动展开。
         紧凑态额外隐藏折叠头并归零区块间距 / 收窄页边距，配合主窗口
         压到 ~600x200。
         """
@@ -2014,6 +2014,8 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         if hasattr(self, 'batch_tools_panel'):
             self.batch_content.setEnabled(any_connected)
             self.batch_toggle_btn.setEnabled(any_connected)
+            if not any_connected and not self.batch_collapsed:
+                self._toggle_batch_panel()
             if any_connected:
                 self.batch_content.setStyleSheet(f"""
                     QFrame {{
