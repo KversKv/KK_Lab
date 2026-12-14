@@ -87,8 +87,8 @@ QFrame#aiAssistPanel, QFrame#aiAssistPanel * {
     font-family: "Segoe UI", "Microsoft YaHei UI", "Inter", system-ui, sans-serif;
 }
 QFrame#aiAssistPanel {
-    background-color: #070709;
-    border-left: 1px solid #1e293b;
+    background-color: #222427;
+    border: none;
     border-radius: 0px;
 }
 QFrame#aiHeaderBar {

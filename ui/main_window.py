@@ -433,7 +433,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
     def _setup_style(self):
         palette = QPalette()
-        palette.setColor(QPalette.Window, QColor(2, 6, 24))
+        palette.setColor(QPalette.Window, QColor(34, 36, 39))
         palette.setColor(QPalette.WindowText, QColor(200, 200, 200))
         palette.setColor(QPalette.Base, QColor(32, 35, 40))
         palette.setColor(QPalette.AlternateBase, QColor(40, 43, 48))
@@ -454,13 +454,18 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self.setWindowTitle("LabControl Pro")
         self.setStyleSheet("""
             QMainWindow {
-                background-color: #020618;
+                background-color: #222427;
+                border: none;
             }
             QWidget#rootWidget {
-                background-color: #030b23;
+                background-color: #222427;
                 color: #eaf1ff;
                 font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
                 font-size: 14px;
+            }
+            QWidget#rightContent {
+                background-color: #222427;
+                border: none;
             }
             QGroupBox {
                 border: 1px solid #333;
@@ -577,6 +582,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
         main_splitter = QSplitter(Qt.Horizontal)
         main_splitter.setObjectName("mainContentSplitter")
+        main_splitter.setHandleWidth(5)
         main_splitter.setStyleSheet("""
             QSplitter#mainContentSplitter {
                 border: none;
@@ -599,6 +605,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         main_splitter.addWidget(self.left_nav)
 
         self.right_content = QWidget()
+        self.right_content.setObjectName("rightContent")
+        self.right_content.setAttribute(Qt.WA_StyledBackground, True)
         self.right_content.setMinimumWidth(400)
         self.right_content_layout = QVBoxLayout(self.right_content)
         self.right_content_layout.setContentsMargins(0, 0, 0, 0)
@@ -634,7 +642,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         top_bar_separator.setFixedHeight(1)
         top_bar_separator.setStyleSheet("""
             QFrame#appTopBarBottomSeparator {
-                background-color: #333;
+                background-color: #222427;
                 border: none;
                 border-radius: 0px;
                 margin: 0px;
@@ -660,17 +668,17 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
         outer_splitter = QSplitter(Qt.Horizontal)
         outer_splitter.setObjectName("outerContentSplitter")
-        outer_splitter.setHandleWidth(1)
+        outer_splitter.setHandleWidth(5)
         outer_splitter.setStyleSheet("""
         QSplitter#outerContentSplitter {
             border: none;
             border-radius: 0px;
         }
-        QSplitter::handle {
-            background-color: #1e293b;
-        }
-        QSplitter::handle:hover {
-            background-color: #3b82f6;
+        QSplitter#outerContentSplitter::handle,
+        QSplitter#outerContentSplitter::handle:hover,
+        QSplitter#outerContentSplitter::handle:pressed {
+            background-color: #222427;
+            border: none;
         }
         """)
         outer_splitter.addWidget(main_splitter)

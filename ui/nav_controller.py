@@ -51,7 +51,7 @@ _DENSITY_GROUP_GAP = {"comfortable": 20, "compact": 14, "dense": 8}
 # QSpacerItem 承担，标题 QSS padding 保持恒定。
 _LEFT_NAV_QSS = """
 QFrame#leftNav {
-    background-color: #0b1020;
+    background-color: #222427;
     border: none;
     border-radius: 0px;
 }

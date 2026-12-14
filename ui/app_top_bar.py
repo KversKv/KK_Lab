@@ -43,7 +43,8 @@ _LABELS_ICON_SVG = os.path.join(
 
 _BAR_STYLE = """
 QWidget#appTopBar {
-    background-color: #020618;
+    background-color: #222427;
+    border: none;
 }
 QWidget#appTopBar QLabel {
     background: transparent;
@@ -222,6 +223,7 @@ class AppTopBar(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setObjectName("appTopBar")
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self.setFixedHeight(_TITLE_BAR_HEIGHT)
         self.setStyleSheet(_BAR_STYLE)
 

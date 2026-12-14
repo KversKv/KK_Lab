@@ -753,7 +753,7 @@ class _FooterIconFilter(QObject):
 
 
 _CHAT_VIEW_RESET_STYLE = """
-QScrollArea { background: transparent; border: none; }
+QScrollArea#aiChatCenter { background-color: #070709; border: none; }
 QFrame { border: none; background: transparent; }
 QLabel { border: none; background: transparent; }
 QTextBrowser { border: none; }
@@ -769,6 +769,7 @@ class ChatView(QScrollArea):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self.setObjectName("aiChatCenter")
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
