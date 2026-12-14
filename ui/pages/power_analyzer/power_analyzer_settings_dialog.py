@@ -61,6 +61,13 @@ logger = get_logger(__name__)
 
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
+    ("2026-12-14", [
+        "Add Instrument Manually now includes Auto Connect, keeping the device card and saved default instrument settings in sync.",
+        "Instrument cards now provide Edit in the right-click menu, updating both the card and its saved default configuration.",
+    ], [
+        "Add Instrument Manually 新增 Auto Connect 勾选项，同步更新设备卡片与默认仪器配置。",
+        "仪器卡片右键菜单新增 Edit，可直接修改仪器信息并同步更新默认配置。",
+    ]),
     ("2026-12-01", [
         "AI Assistant Stage Resample now follows a three-step loop: without markers it first asks you to describe the first five stages (or any five consecutive stages), calibrates parameters inside that small time window, then extracts the whole waveform in one pass with the converged parameters and saves them for your next export (with confirmation).",
         "AI Assistant can now run more tool rounds per request on the Datalog page, so parameter calibration no longer stops halfway with a tool-limit message; large waveforms are extracted with a coarser evaluation grid instead of being rejected.",
@@ -645,12 +652,15 @@ class _InstrumentEditDialog(QDialog):
         layout.addWidget(self._auto_connect_cb)
 
         if lock_address:
-            # 已连接 / 连接中的仪器禁止改地址，仅允许改序列号与自动连接
+            # 已连接 / 连接中的仪器仅允许修改自动连接
             self._conn_type_combo.setEnabled(False)
             self._ip_edit.setEnabled(False)
             self._port_edit.setEnabled(False)
             self._usb_edit.setEnabled(False)
-            lock_hint = QLabel("该仪器当前已连接或连接中，地址不可修改。")
+            self._serial_edit.setEnabled(False)
+            lock_hint = QLabel(
+                "Connected or connecting instrument: only Auto Connect can be changed."
+            )
             lock_hint.setStyleSheet(dss.HINT_TEXT_STYLE)
             layout.addWidget(lock_hint)
 

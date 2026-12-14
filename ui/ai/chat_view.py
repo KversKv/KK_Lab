@@ -30,7 +30,6 @@ from PySide6.QtWidgets import (
 from log_config import get_logger
 from resource_path import get_resource_base
 from ui.utils.icon_utils import tinted_svg_icon, tinted_svg_pixmap
-from ui.widgets.scrollbar import SCROLLBAR_STYLE
 
 logger = get_logger(__name__)
 
@@ -753,7 +752,7 @@ class _FooterIconFilter(QObject):
 
 
 _CHAT_VIEW_RESET_STYLE = """
-QScrollArea#aiChatCenter { background-color: #070709; border: none; }
+QScrollArea#aiChatCenter { background-color: #1a1b1d; border: none; }
 QFrame { border: none; background: transparent; }
 QLabel { border: none; background: transparent; }
 QTextBrowser { border: none; }
@@ -773,7 +772,8 @@ class ChatView(QScrollArea):
         self.setWidgetResizable(True)
         self.setFrameShape(QFrame.NoFrame)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self.setStyleSheet(SCROLLBAR_STYLE + _CHAT_VIEW_RESET_STYLE)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setStyleSheet(_CHAT_VIEW_RESET_STYLE)
 
         self._container = QWidget()
         self._container.setStyleSheet("background: transparent;")

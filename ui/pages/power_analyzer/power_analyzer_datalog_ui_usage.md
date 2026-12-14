@@ -44,8 +44,8 @@ widget = N6705CDatalogUI(n6705c_top=top_instance)
 
 #### Instrument Connection（仪器连接面板）
 - **设备搜索**：点击搜索按钮自动扫描局域网内的 N6705C 设备。
-- **手动添加仪器**：点击 "⋯" 菜单 → "Add Instrument Manually"，支持 TCPIP 和 GPIB 两种连接方式。
-- **设备卡片**：扫描到的设备以卡片形式显示，包含型号、序列号、IP 地址。每张卡片有 Connect / Disconnect 按钮。
+- **手动添加仪器**：点击 "⋯" 菜单 → "Add Instrument Manually"，支持 TCPIP 和 GPIB 两种连接方式；可勾选 "Auto Connect (connect on startup)"，配合 "Save to Default" 保存启动自动连接设置。
+- **设备卡片**：扫描到的设备以卡片形式显示，包含型号、序列号、IP 地址。每张卡片有 Connect / Disconnect 按钮；右键菜单提供 Edit，可修改仪器信息并同步已保存的默认配置。
 - **设备插槽 (A/B/C/D)**：已连接的设备会被分配到插槽。右键插槽可执行断开操作。
 
 ### 3. 左侧面板 —— Settings（设置区域，DATALOG CONFIG + Measurement Settings 合并）

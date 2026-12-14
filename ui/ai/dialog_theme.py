@@ -8,12 +8,46 @@
 """
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import QDialog
 
+from resource_path import get_resource_base
+
 # AI 对话框统一底色（与各 _DIALOG_STYLE 中 QDialog 背景一致）。
 AI_DIALOG_BG = "#070709"
+
+_COMBO_DOWN_ICON = os.path.join(
+    get_resource_base(), "resources", "icons", "combo_chevron.svg"
+).replace("\\", "/")
+
+AI_COMBOBOX_STYLE = """
+QComboBox {
+    background-color: transparent;
+    border: none;
+    qproperty-layoutDirection: RightToLeft;
+}
+QComboBox:focus { border: none; }
+QComboBox::drop-down {
+    subcontrol-origin: padding;
+    subcontrol-position: top left;
+    border: none;
+    background: transparent;
+    width: 18px;
+}
+QComboBox::down-arrow {
+    image: url(""" + _COMBO_DOWN_ICON + """);
+    width: 12px;
+    height: 12px;
+}
+QComboBox QLineEdit,
+QComboBox QLineEdit:focus {
+    background-color: transparent;
+    border: none;
+}
+"""
 
 # 通用 AI 对话框样式：供原本未设样式、靠继承的对话框使用，统一深色观感。
 AI_DIALOG_STYLE = """
@@ -65,4 +99,5 @@ def apply_ai_dialog_theme(
     palette = dialog.palette()
     palette.setColor(dialog.backgroundRole(), QColor(bg))
     dialog.setPalette(palette)
-    dialog.setStyleSheet(style if style is not None else AI_DIALOG_STYLE)
+    base_style = style if style is not None else AI_DIALOG_STYLE
+    dialog.setStyleSheet(base_style + AI_COMBOBOX_STYLE)

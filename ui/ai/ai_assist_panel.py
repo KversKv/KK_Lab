@@ -50,7 +50,7 @@ from core.ai.profiles import (
 from core.ai.response_parser import ParsedResponse
 from core.ai.schemas import CONFIG_DRAFT, SCRIPT_DRAFT
 from ui.ai.chat_view import ChatView
-from ui.ai.dialog_theme import apply_ai_dialog_theme
+from ui.ai.dialog_theme import AI_COMBOBOX_STYLE, apply_ai_dialog_theme
 from ui.ai.transcript_exporter import build_export_markdown
 from resource_path import get_resource_base
 from ui.utils.icon_utils import tinted_svg_icon, tinted_svg_pixmap
@@ -87,22 +87,21 @@ QFrame#aiAssistPanel, QFrame#aiAssistPanel * {
     font-family: "Segoe UI", "Microsoft YaHei UI", "Inter", system-ui, sans-serif;
 }
 QFrame#aiAssistPanel {
-    background-color: #222427;
+    background-color: #1a1b1d;
     border: none;
     border-radius: 0px;
 }
 QFrame#aiHeaderBar {
-    background-color: #020617;
+    background-color: #1a1b1d;
     border: none;
-    border-bottom: 1px solid #1e293b;
     border-radius: 0px;
 }
 QFrame#aiBottomBar {
-    background-color: #070709;
-    border-top: 1px solid #1e293b;
+    background-color: #1a1b1d;
+    border: none;
 }
 QFrame#aiComposeBox {
-    background-color: #070709;
+    background-color: #202124;
     border: 1px solid #1e293b;
     border-radius: 12px;
 }
@@ -110,13 +109,13 @@ QFrame#aiComposeBox[focused="true"] {
     border: 1px solid #3b82f6;
 }
 QFrame#aiInputArea {
-    background-color: #070709;
+    background-color: #202124;
     border: none;
     border-top-left-radius: 11px;
     border-top-right-radius: 11px;
 }
 QFrame#aiControlsArea {
-    background-color: #04060f;
+    background-color: #202124;
     border: none;
     border-top: 1px solid #1e293b;
     border-bottom-left-radius: 11px;
@@ -288,15 +287,15 @@ QLabel#aiRangeLabel {
 QComboBox#aiLevelCombo {
     min-height: 22px;
     padding: 1px 6px;
-    border: 1px solid #1e293b;
+    border: none;
     border-radius: 4px;
-    background-color: #04060f;
+    background-color: transparent;
     color: #cbd5e1;
     font-size: 10px;
     font-weight: 700;
 }
 QComboBox#aiLevelCombo QAbstractItemView {
-    background-color: #04060f;
+    background-color: #1a1b1d;
     color: #cbd5e1;
     selection-background-color: #1d3a6e;
 }
@@ -305,7 +304,7 @@ QSpinBox#aiLinesSpin {
     padding: 1px 4px;
     border: 1px solid #1e293b;
     border-radius: 4px;
-    background-color: #04060f;
+    background-color: #1a1b1d;
     color: #cbd5e1;
     font-size: 10px;
     font-weight: 700;
@@ -842,7 +841,7 @@ class AIAssistPanel(QFrame):
         self._last_assistant_text = ""
         self._session_started_at = datetime.now()
         self.setObjectName("aiAssistPanel")
-        self.setStyleSheet(_PANEL_STYLE)
+        self.setStyleSheet(_PANEL_STYLE + AI_COMBOBOX_STYLE)
         self.setMinimumWidth(240)
         self.setMaximumWidth(600)
         self.setGraphicsEffect(self._build_panel_shadow())
@@ -869,7 +868,7 @@ class AIAssistPanel(QFrame):
         bottom_bar = QFrame()
         bottom_bar.setObjectName("aiBottomBar")
         bottom_layout = QVBoxLayout(bottom_bar)
-        bottom_layout.setContentsMargins(16, 12, 16, 12)
+        bottom_layout.setContentsMargins(6, 5, 6, 5)
         bottom_layout.setSpacing(12)
 
         self._quick_row = self._build_quick_row()
@@ -936,10 +935,10 @@ class AIAssistPanel(QFrame):
     def _build_header(self) -> QFrame:
         bar = QFrame()
         bar.setObjectName("aiHeaderBar")
-        bar.setFixedHeight(56)
+        bar.setFixedHeight(42)
         layout = QHBoxLayout(bar)
-        layout.setContentsMargins(16, 0, 16, 0)
-        layout.setSpacing(6)
+        layout.setContentsMargins(8, 0, 8, 0)
+        layout.setSpacing(3)
 
         icon = QLabel()
         icon.setObjectName("aiPanelTitleIcon")

@@ -1471,7 +1471,7 @@ class LayoutViewMixin:
             {
                 "target": self.instrument_panel,
                 "title": "第 2 步：搜索并连接仪器",
-                "text": "点击左上角搜索按钮扫描局域网内的 N6705C / IT2705；在设备卡片上点击 Connect 完成连接，设备自动分配到插槽 A / B。\n\n搜索不到时，可通过右上角「⋯」→ Add Instrument Manually 手动添加（TCP/IP 或 USB）；连接后通过 IDN 自动识别真实型号。",
+                "text": "点击左上角搜索按钮扫描局域网内的 N6705C / IT2705；在设备卡片上点击 Connect 完成连接，设备自动分配到插槽 A / B。\n\n搜索不到时，可通过右上角「⋯」→ Add Instrument Manually 手动添加（TCP/IP 或 USB）；连接后通过 IDN 自动识别真实型号。\n\n需要启动时自动连接时，同时勾选 Save to Default 与 Auto Connect (connect on startup)。设备卡片右键 → Edit 可修改仪器信息。",
                 "on_enter": lambda: show_panel("instrument"),
             },
             {

@@ -158,6 +158,8 @@ class AISettingsDialog(QDialog):
 
         self._model_combo = QComboBox()
         self._model_combo.setEditable(True)
+        self._model_combo.lineEdit().setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        self._model_combo.lineEdit().setLayoutDirection(Qt.LeftToRight)
         self._model_combo.addItems(self._settings.available_models)
         self._model_combo.setCurrentText(self._settings.default_model)
         self._model_combo.setToolTip("固定模式下统一使用的模型；可手动输入网关支持的模型名")

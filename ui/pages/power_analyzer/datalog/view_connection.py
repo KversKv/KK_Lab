@@ -25,7 +25,10 @@ from PySide6.QtWidgets import (
 )
 from debug_config import DEBUG_MOCK
 from ui.pages.power_analyzer import datalog_style as dss
-from ui.pages.power_analyzer.power_analyzer_settings_dialog import load_datalog_app_settings
+from ui.pages.power_analyzer.power_analyzer_settings_dialog import (
+    _InstrumentEditDialog,
+    load_datalog_app_settings,
+)
 from resource_path import get_resource_base
 from core.instruments.address_presets import get_address_preset
 from ui.widgets.button import update_connect_button_state
@@ -606,17 +609,13 @@ class ConnectionViewMixin:
     def _on_device_card_context_menu(self, card, pos):
         serial = (card.property("serial") or "").strip()
         visa_resource = card.property("visa_resource") or ""
-        for slot in self.slot_frames.values():
-            if (slot.property("assigned_serial") or "").strip() == serial \
-                    or slot.property("assigned_resource") == visa_resource:
-                QMessageBox.information(self, "无法删除", "该仪器已连接，请先断开连接后再删除。")
-                return
-        if visa_resource in self._pending_connects.values():
-            QMessageBox.information(self, "无法删除", "该仪器正在连接中，请稍后再试。")
-            return
+        busy = self.is_instrument_busy(serial, visa_resource)
 
         menu = QMenu(self)
         menu.setStyleSheet(dss.INSTR_MENU_STYLE)
+        edit_action = menu.addAction(
+            _make_svg_icon("settings.svg", "#8eb0e3", 14), "Edit"
+        )
         auto_action = menu.addAction(
             _make_svg_icon("zap.svg", "#d4a514", 14), "Auto Connect"
         )
@@ -626,11 +625,86 @@ class ConnectionViewMixin:
         remove_action = menu.addAction(
             _make_svg_icon("x-close.svg", "#d14b72", 14), "Remove"
         )
+        remove_action.setEnabled(not busy)
+        if busy:
+            remove_action.setToolTip("Disconnect the instrument before removing it.")
         action = menu.exec(card.mapToGlobal(pos))
-        if action == auto_action:
+        if action == edit_action:
+            self._pending_edit_card = card
+            QTimer.singleShot(0, self, self._on_edit_device_card)
+        elif action == auto_action:
             self._set_device_auto_connect(card, auto_action.isChecked())
         elif action == remove_action:
             self._remove_device_card(card)
+
+    def _on_edit_device_card(self):
+        card = getattr(self, "_pending_edit_card", None)
+        self._pending_edit_card = None
+        if card is None or card not in self.device_cards:
+            return
+
+        serial = (card.property("serial") or "").strip()
+        visa_resource = card.property("visa_resource") or ""
+        model_label = card.property("model_label")
+        ip_label = card.property("ip_label")
+        original = {
+            "serial": serial,
+            "model": model_label.text() if model_label else "Power Supply",
+            "display_ip": ip_label.text() if ip_label else "",
+            "visa_resource": visa_resource,
+            "auto_connect": bool(card.property("auto_connect")),
+        }
+        busy = self.is_instrument_busy(serial, visa_resource)
+        dialog = _InstrumentEditDialog(self, device=original, lock_address=busy)
+        if dialog.exec() != QDialog.Accepted:
+            return
+        updated = dialog.result_device()
+        if not updated:
+            return
+
+        for other in self.device_cards:
+            if other is card:
+                continue
+            if other.property("serial") == updated["serial"] \
+                    or other.property("visa_resource") == updated["visa_resource"]:
+                QMessageBox.information(
+                    self, "Duplicate Instrument",
+                    "An instrument with the same serial number or VISA address already exists.",
+                )
+                return
+
+        if updated["visa_resource"] == visa_resource:
+            updated["model"] = original["model"]
+
+        devices = self._load_default_devices()
+        default_found = False
+        for index, device in enumerate(devices):
+            if device.get("visa_resource") == visa_resource:
+                saved = dict(device)
+                saved.update(updated)
+                devices[index] = saved
+                default_found = True
+                break
+        if default_found:
+            path = self._default_devices_path()
+            try:
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump({"devices": devices}, f, ensure_ascii=False, indent=2)
+            except Exception:
+                logger.warning("Update default device failed", exc_info=True)
+
+        card_index = self.device_cards.index(card)
+        layout_index = self.device_list_layout.indexOf(card)
+        new_card = self._create_device_card(
+            updated["serial"], updated["model"], updated["display_ip"],
+            updated["visa_resource"], auto_connect=updated["auto_connect"],
+        )
+        self.device_list_layout.removeWidget(card)
+        self.device_list_layout.insertWidget(layout_index, new_card)
+        self.device_cards[card_index] = new_card
+        card.deleteLater()
+        self._sync_device_card_states()
 
     def _set_device_auto_connect(self, card, enabled):
         enabled = bool(enabled)
@@ -885,6 +959,13 @@ class ConnectionViewMixin:
         save_default_check.setStyleSheet(dss.SAVE_DEFAULT_CB_STYLE)
         form_layout.addWidget(save_default_check)
 
+        auto_connect_check = QCheckBox("Auto Connect (connect on startup)")
+        auto_connect_check.setToolTip(
+            "Automatically connect to this instrument on startup."
+        )
+        auto_connect_check.setStyleSheet(dss.SAVE_DEFAULT_CB_STYLE)
+        form_layout.addWidget(auto_connect_check)
+
         def _on_conn_type_changed(index):
             lan = index in (0, 1)
             ip_label.setVisible(lan)
@@ -949,7 +1030,11 @@ class ConnectionViewMixin:
         if serial in existing_serials:
             return
 
-        card = self._create_device_card(serial, "Power Supply", display_ip, visa_resource)
+        auto_connect = auto_connect_check.isChecked()
+        card = self._create_device_card(
+            serial, "Power Supply", display_ip, visa_resource,
+            auto_connect=auto_connect,
+        )
         self.device_list_layout.insertWidget(
             self.device_list_layout.count() - 1, card
         )
@@ -957,7 +1042,10 @@ class ConnectionViewMixin:
         self._sync_device_card_states()
 
         if save_default_check.isChecked():
-            self._save_default_device(serial, "Power Supply", display_ip, visa_resource)
+            self._save_default_device(
+                serial, "Power Supply", display_ip, visa_resource,
+                auto_connect=auto_connect,
+            )
 
     def _add_default_debug_device(self):
         existing_serials = {c.property("serial") for c in self.device_cards}
@@ -998,7 +1086,8 @@ class ConnectionViewMixin:
             logger.debug("Load default_devices.json failed", exc_info=True)
             return []
 
-    def _save_default_device(self, serial, model, display_ip, visa_resource):
+    def _save_default_device(self, serial, model, display_ip, visa_resource,
+                             auto_connect=False):
         path = self._default_devices_path()
         devices = self._load_default_devices()
         if any(d.get("visa_resource") == visa_resource for d in devices):
@@ -1008,7 +1097,7 @@ class ConnectionViewMixin:
             "model": model,
             "display_ip": display_ip,
             "visa_resource": visa_resource,
-            "auto_connect": False,
+            "auto_connect": bool(auto_connect),
         })
         try:
             os.makedirs(os.path.dirname(path), exist_ok=True)
