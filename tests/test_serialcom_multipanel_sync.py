@@ -18,6 +18,7 @@
 
 import os
 import sys
+import time
 import traceback
 
 _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -57,9 +58,11 @@ def test_independent_window_buttons_and_autoscroll():
     assert sb is not None and sb.maximum() > 0, "滚动条无有效范围"
 
     # 用户上滚 -> 暂停自动滚动
+    panel._user_scroll_input_ts = time.monotonic()
     panel._on_user_scroll(0)
     assert panel.auto_scroll is False and not panel.scroll_lock_btn.isChecked(), "上滚未暂停 auto-scroll"
     # 回到底部 -> 恢复
+    panel._user_scroll_input_ts = time.monotonic()
     panel._on_user_scroll(sb.maximum())
     assert panel.auto_scroll is True and panel.scroll_lock_btn.isChecked(), "回底未恢复 auto-scroll"
     # 按钮关闭 -> 停止跟随
@@ -74,6 +77,7 @@ def test_independent_window_buttons_and_autoscroll():
     assert panel.auto_scroll is False and not panel.scroll_lock_btn.isChecked(), "关闭后被新数据复活"
     assert sb.value() == frozen_value, "关闭后画面未冻结"
     # 用户真实回底 -> 恢复
+    panel._user_scroll_input_ts = time.monotonic()
     sb.setValue(sb.maximum())
     app.processEvents()
     assert panel.auto_scroll is True and panel.scroll_lock_btn.isChecked(), "真实回底未恢复"
@@ -237,6 +241,7 @@ def test_top_controls_follow_focus():
     app.processEvents()
     assert panel["frame"].auto_scroll is False and not panel["scroll_btn"].isChecked(), "面板关闭后被新数据复活"
     assert psb.value() == frozen, "面板关闭后画面未冻结"
+    panel["frame"]._user_scroll_input_ts = time.monotonic()
     psb.setValue(psb.maximum())
     app.processEvents()
     assert panel["frame"].auto_scroll is True and panel["scroll_btn"].isChecked(), "面板真实回底未恢复"
