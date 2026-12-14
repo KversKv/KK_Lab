@@ -6,10 +6,8 @@
     "default_model": "hs-dsv4.1-flash",
     "model_mode": "fixed",
     "available_models": [
-      "hs-glm5.2",
-      "hs-dsv4-pro",
-      "hs-glm5.3-flash",
-      "hs-dsv4.1-flash"
+      "hs-dsv4.1-flash",
+      "hs-glm5.4"
     ],
     "stream": true,
     "timeout_seconds": 300,
@@ -23,10 +21,8 @@
     "panel_default_open": false,
     "panel_width": 360,
     "model_context_windows": {
-      "hs-glm5.2": 131072,
-      "hs-dsv4-pro": 131072,
-      "hs-glm5.3-flash": 131072,
-      "hs-dsv4.1-flash": 131072
+      "hs-dsv4.1-flash": 131072,
+      "hs-glm5.4": 131072
     },
     "default_context_window": 131072,
     "waveform_event_algo": "stalta",

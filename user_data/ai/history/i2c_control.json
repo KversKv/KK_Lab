@@ -1,0 +1,20 @@
+{
+  "messages": [
+    {
+      "role": "user",
+      "content": "这是什么界面"
+    },
+    {
+      "role": "assistant",
+      "content": "当前页面是 **i2c_control（USB-I2C 寄存器读写控制页）**。\n\n从本页可用的能力看，它的定位是：通过 USB-I2C 适配器直接访问 BES 芯片（或挂在其 I2C 总线上的器件）的寄存器，用于调试和验证。\n\n本页 AI 可调用的动作有：\n\n| 动作 | 说明 | 风险 |\n|---|---|---|\n| `i2c_read` | 读单个寄存器（支持 8/10/32 位宽，地址可填 `0x17` 这类十六进制） | 只读 |\n| `i2c_write` | 写寄存器，支持整寄存器写或按位段写（high_bit/low_bit） | 高风险，需确认 |\n| `bes_chip_check` | 自动探测 BES 芯片：Main-die / 内置 PMU / 独立 PMU 的型号、版本、I2C 位宽与设备地址 | 只读 |\n\n典型用法是：先跑 `bes_chip_check` 确认芯片型号和 I2C 设备地址/位宽，再用 `i2c_read` 逐个读寄存器核对状态；需要改配置时才用 `i2c_write`（会弹确认框）。\n\n需要我先做一次芯片探测，或者你直接给出要读的器件地址和寄存器？"
+    },
+    {
+      "role": "user",
+      "content": "你可以编辑和新增脚本吗"
+    },
+    {
+      "role": "assistant",
+      "content": "直接回答：**不能**。我目前没有文件读写/编辑类工具，无法新建或修改脚本文件（.py / .seq / .json 等）。\n\n我能做的是这几类“间接”操作：\n\n| 需求 | 我能做的 | 说明 |\n|---|---|---|\n| 写脚本内容 | 在对话里把脚本/命令逐段写出来，你复制到本地 | 我不落盘，只产出文本 |\n| 把调试经验沉淀下来 | `archive_kk_lab_memory` | 写成 KK Lab 记忆条目（memory / lesson / test_item / test_case / quick_action），是 markdown 条目，不是可执行脚本 |\n| 测试项复用 | `generate_quick_action_from_test_item` | 把已有 test_item 转成快捷指令草稿 |\n| 用例转评测草稿 | `export_test_case_to_eval_draft` | 写入 `tests/ai_eval/cases/<id>.json` |\n| 定时/延迟执行 | `schedule_action` | 只能调用**已注册的受控动作**（如读寄存器、查状态），不能跑任意脚本 |\n| 直接下发指令 | `send_serial_text` / `send_serial_hex` / `query_instrument` / `i2c_read` / `i2c_write` | 逐条执行，不是脚本 |\n\n另外，如果你说的“脚本”是指 **Orchestrator 页面的测试序列**，我目前只能用 `get_test_sequence_status` 读运行状态，没有编辑序列的工具。\n\n所以想推进的话，可以告诉我：\n1. 你要写的是什么脚本（Python 自动化？SCPI 指令序列？I2C 寄存器配置流程？）\n2. 目标芯片/仪器和要实现的动作\n\n我可以把脚本内容写出来给你，或者把这套流程归档成 test_item / quick_action 方便下次复用。"
+    }
+  ]
+}

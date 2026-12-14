@@ -2,19 +2,11 @@
   "messages": [
     {
       "role": "user",
-      "content": "帮我构建一个测试序列，用于控制温箱和N6705C，步骤如下：\n1. 在每个温度节点，先记录VBAT指定通道的电流，再测量其他通道的电压。\n2. 最后除开Vbat通道，其他通道外供加高20毫伏的电压，记录每路的电流"
+      "content": "你有哪些能力"
     },
     {
       "role": "assistant",
-      "content": "记忆库里没有现成配方（搜「VBAT」「外供」均为 0 条命中），相关通道分配和参数没有记录，为避免臆造通道号和电压，先和你确认几个必要参数。\n\n我拟的序列结构如下，请补全参数：\n\n```\nLoopList: 遍历温度点列表（每点）\n ├─ ChamberSetTemp: 设定温度并等待稳定\n ├─ N6705CMeasure: VBAT通道 电流 → 记录\n ├─ N6705CMeasure: 其他各通道 电压 → 记录\n └─ RecordDataPoint\n外供阶段（温度循环结束后）\n └─ 对每个非VBAT通道：\n     ├─ N6705CSetVoltage: 外供电压 = 基准 + 0.02V（输出开启）\n     └─ N6705CMeasure: 该通道电流 → 记录\n```\n\n需要你确认的参数：\n\n1. **温度点列表**：具体哪些点？例如 `-20, -10, 0, 25, 40, 60, 85`（°C）\n2. **VBAT 通道号**：N6705C 的 CH1~4 中哪一路是 VBAT？\n3. **其他通道号**：除 VBAT 外要测电压/外供的是哪几路？\n4. **温箱稳定判据**：每个温度点是否等温箱稳定再测？稳定容差（默认 1.0°C）和稳定时间（默认 60s）是否够用？\n5. **外供基准电压**：「加高 20 毫伏」是在什么基础上加？\n   - A：温度循环中该通道最后实测电压 + 20mV（自动跟随实测值）\n   - B：某个固定基准电压 + 20mV（请给出该基准值）\n6. **外供电流限值**：外供时各通道的电流限值（默认 1.0A，是否要收紧）？\n7. **收尾**：外供测完后是否需要关闭所有通道输出？\n\n补充说明后我立即生成草案并走确认落地。"
-    },
-    {
-      "role": "user",
-      "content": "1.温度点列表:具体哪些点?例如-30~100(°C) 10°C/Step\n2.VBAT通道号:N6705C的CH1\n3.其他通道号:除VBAT外要测电压/外供的是哪几路? CH2~CH3\n4.温箱稳定判据:每个温度点是否等温箱稳定再测?稳定容差(默认1.0°C)和稳定时\n间(默认60s)是否够用? 够用;\n5.外供基准电压:「加高20毫伏」是在什么基础上加? A\nA:温度循环中该通道最后实测电压+20mV(自动跟随实测值)\nB:某个固定基准电压+20mV(请给出该基准值)\n6.外供电流限值:外供时各通道的电流限值(默认1.0A,是否要收紧)? 收紧到100mA\n7.收尾:外供测完后是否需要关闭所有通道输出? 关闭"
-    },
-    {
-      "role": "assistant",
-      "content": "序列已成功载入画布，共 21 个节点，结构与设计一致：\n\n**画布序列摘要**\n1. **温度循环**（LoopList，14 点 -30→100°C，10°C/步）\n   - 每点：ChamberSetTemp（等稳定 60s/1.0°C）→ CH1 电流（vbat_current）→ CH2/CH3 电压 → RecordDataPoint\n2. **外供 +20mV 测流**（CH2/CH3 串行，限流 0.1A，设压后延时 1s 再测）\n   - 目标电压 = 循环中最后实测值 + 0.02V，测流记录后写入数据点\n3. **收尾**：CH1/CH2/CH3 全部关断\n\n两点提醒：\n\n- **温箱终点是 100°C**，序列结束后箱内保持高温。如需测完回常温（比如加一步 ChamberSetTemp 25°C），告诉我，我重新生成完整序列替换。\n- 运行前请确认温箱和 N6705C 的仪器会话已连接（我可以在运行前帮你 ping 一下连通性）。\n\n需要现在启动测试吗？确认后我直接发起。"
+      "content": "已读取真实状态，以下基于实际返回结果说明。\n\n## 当前环境实况（刚查询）\n| 项 | 状态 |\n|---|---|\n| Orchestrator 画布序列 | **空**（step_count = 0），尚未添加任何节点 |\n| 测试序列运行状态 | **未运行**（running = false，steps = 0） |\n| 仪器会话 | 1 个，已连接：`n6705c:A`（N6705C，SN MY56006098，TCPIP0::10.31.71.98::hislip0::INSTR，busy = false） |\n\n## 我在本页能做的事\n\n**A. 序列构建（核心）**\n- `generate_sequence_draft` — 按节点目录生成草案，本地 preflight 校验，error 会拦截并回显\n- `apply_test_config_draft` — 草案经确认卡片后载入画布\n- `get_current_test_config` / `list_test_steps` — 读当前序列与节点 uid\n- `get_test_result_summary` — 看最近一次运行结果\n\n**B. 运行控制**\n- `start_test_sequence` / `pause_test_sequence` / `stop_test_sequence`\n- `run_single_step`（按 uid 单步调试）、`set_test_variable`\n\n**C. 对已连接的 N6705C（session_id = `n6705c:A`）**\n- 只读：`ping_instrument`、`get_instrument_capabilities`、`get_instrument_errors`、`measure_voltage`、`measure_current`、`get_channel_output_state`、`get_channel_limits`、`query_instrument`\n- 受控写（弹确认）：`set_instrument_voltage`、`set_instrument_current`、`set_current_limit`、`set_instrument_output`、`set_output_off_mode`、`run_instrument_selftest`\n\n**D. 其他只读查询**\n串口会话/端口/日志、软件运行日志与 ERROR 日志、AI 审计日志、波形统计与 drill-down、异步/调度任务列表\n\n## 边界\n- 节点类型与参数键只能取自本页节点目录，不臆造\n- 不编造测量值/日志/状态；无数据就直说\n- 写类动作一律走受控通道 + 确认卡片，工具未返回成功前我不会说「已执行」\n\n当前画布是空的。要我搭个序列吗？比如「N6705C CH1 上电 3.8V → 延时 → 测电流 → 判合格 → 关输出」，告诉我通道号和判据即可。"
     }
   ]
 }
