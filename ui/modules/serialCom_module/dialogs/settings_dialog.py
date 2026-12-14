@@ -37,6 +37,11 @@ from ui.modules.serialCom_module.file_dialog_memory import last_dir, remember_di
 
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
+    ("2026-12-14", [
+        "Fixed a Windows crash that could occur when opening Settings from a mouse input callback.",
+    ], [
+        "修复鼠标点击打开 Settings 时可能导致的 Windows 闪退。",
+    ]),
     ("2026-12-12", [
         "Improved Filter tooltip readability in the standalone console.",
         "Added Ctrl+- / Ctrl++ log font zoom, with the main panel font size preserved across restarts.",

@@ -599,7 +599,10 @@ class ToolbarMixin:
         self._sc_sidebar_toggle_btn.clicked.connect(self._sc_on_sidebar_toggle)
         # toggled 绑定：持久化回放 setChecked 时同步生效
         self._sc_footer_toggle_btn.toggled.connect(self._sc_on_footer_toggle)
-        self._sc_settings_btn.clicked.connect(self._sc_open_settings_dialog)
+        # 原生输入回调内直接 exec 可能触发 Windows COM 0x8001010d；投递到下一轮事件循环。
+        self._sc_settings_btn.clicked.connect(
+            lambda: QTimer.singleShot(0, self, self._sc_open_settings_dialog)
+        )
         self._sc_chart_btn.clicked.connect(self._sc_open_chart_dialog)
 
         # 过滤/复制/导出/保存/清屏/滚动锁/右键高亮菜单均由 SerialLogPanel 内部连接。

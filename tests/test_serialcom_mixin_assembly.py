@@ -111,12 +111,32 @@ def test_inline_mode_builds_connection_widgets():
     app.processEvents()
 
 
+def test_settings_dialog_open_is_deferred():
+    app = _ensure_app()
+    w = _SmokeWidget()
+    w.init_serial_connection(mode=MODE_FULL, prefix="SettingsDefer")
+    root = QVBoxLayout(w)
+    w.complete_serialComWidget(root)
+    opened = []
+    w._sc_open_settings_dialog = lambda: opened.append(1)
+
+    w._sc_settings_btn.click()
+    assert opened == [], "Settings 不应在 clicked 输入回调内同步 exec"
+    app.processEvents()
+    assert opened == [1], "Settings 应在下一轮事件循环打开"
+
+    w.close_serial()
+    w.deleteLater()
+    app.processEvents()
+
+
 def _run_standalone():
     failed = False
     for name, fn in [
         ("test_compile_mixin_files", test_compile_mixin_files),
         ("test_assembly_builds_all_sections", test_assembly_builds_all_sections),
         ("test_inline_mode_builds_connection_widgets", test_inline_mode_builds_connection_widgets),
+        ("test_settings_dialog_open_is_deferred", test_settings_dialog_open_is_deferred),
     ]:
         try:
             fn()

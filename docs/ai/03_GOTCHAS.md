@@ -656,3 +656,11 @@ app.installEventFilter(_WinFilter())
 - 热插拔重扫 `singleShot(0)` → `singleShot(50)`（§26 规则：finished 回调链里再起 QThread 须正延迟）。
 
 **规则**：凡 `QThread.wait()` 可能超时的 IO 线程，超时后禁止丢引用/跨线程关资源句柄；资源关闭移交 worker 自身退出前执行，引用保活到 finished。`clicked` 等带默认参信号禁直连 `xxx.emit`（0 参发射致缺参 TypeError），用 lambda 显式传值。
+
+## 48. Windows 原生输入回调中同步打开模态对话框（0x8001010d）
+
+**现象**：打包版间歇性无声退出，`faulthandler` 记录 `Windows fatal exception: code 0x8001010d`；可仅停在主 `app.exec()`，也可停在 Settings 的 `QDialog.exec()`，无 Python 异常。
+
+**根因**：`0x8001010d = RPC_E_CANTCALLOUT_ININPUTSYNCCALL`。按钮 `clicked` 等原生输入回调里直接创建模态窗口并进入嵌套 `exec()`，Windows 仍在分发输入同步调用，Qt 的 OLE / UI Automation 出站 COM 调用可能被拒绝并导致原生 abort。
+
+**规则**：从鼠标 / 键盘输入槽打开模态对话框时，把整个“构造 + exec”入口经 `QTimer.singleShot(0, self, bound_method)` 投递到下一轮事件循环，禁止只延迟对话框内部某一阶段；必须带 `self` 上下文防页面销毁后回调。参考 `toolbar_mixin.py` Settings 绑定与 `test_serialcom_mixin_assembly.py` 的异步回归用例。
