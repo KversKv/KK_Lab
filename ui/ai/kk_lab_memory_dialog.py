@@ -20,7 +20,6 @@ from PySide6.QtWidgets import (
     QMenu,
     QPlainTextEdit,
     QPushButton,
-    QComboBox,
     QVBoxLayout,
     QMessageBox,
 )
@@ -28,7 +27,7 @@ from PySide6.QtWidgets import (
 from core.ai import kk_lab_memory
 from log_config import get_logger
 
-from ui.ai.dialog_theme import apply_ai_dialog_theme
+from ui.ai.dialog_theme import AIComboBox, apply_ai_dialog_theme
 
 logger = get_logger(__name__)
 
@@ -181,7 +180,7 @@ class KKLabMemoryManagerDialog(QDialog):
         layout.addWidget(info)
 
         filter_layout = QFormLayout()
-        self._kind_filter = QComboBox()
+        self._kind_filter = AIComboBox()
         self._kind_filter.addItem("全部 5 类", "")
         for kind in kk_lab_memory.KINDS:
             self._kind_filter.addItem(_KIND_LABELS.get(kind, kind), kind)

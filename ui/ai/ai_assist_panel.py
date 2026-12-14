@@ -16,13 +16,21 @@ from PySide6.QtCore import (
     QPoint,
     QPropertyAnimation,
     QRect,
+    QRectF,
     QSize,
     Qt,
     QThread,
     QTimer,
     Signal,
 )
-from PySide6.QtGui import QColor, QCursor, QFontMetrics, QKeyEvent
+from PySide6.QtGui import (
+    QColor,
+    QCursor,
+    QFontMetrics,
+    QKeyEvent,
+    QPainter,
+    QPainterPath,
+)
 from PySide6.QtWidgets import (
     QComboBox,
     QDialog,
@@ -50,7 +58,11 @@ from core.ai.profiles import (
 from core.ai.response_parser import ParsedResponse
 from core.ai.schemas import CONFIG_DRAFT, SCRIPT_DRAFT
 from ui.ai.chat_view import ChatView
-from ui.ai.dialog_theme import AI_COMBOBOX_STYLE, apply_ai_dialog_theme
+from ui.ai.dialog_theme import (
+    AI_COMBOBOX_STYLE,
+    AIComboBox,
+    apply_ai_dialog_theme,
+)
 from ui.ai.transcript_exporter import build_export_markdown
 from resource_path import get_resource_base
 from ui.utils.icon_utils import tinted_svg_icon, tinted_svg_pixmap
@@ -82,6 +94,16 @@ _SETTINGS_ICON = os.path.join(_AI_SVG_DIR, "settings.svg")
 _EXPORT_ICON = os.path.join(_AI_SVG_DIR, "export.svg")
 _CLOSE_ICON = os.path.join(_AI_SVG_DIR, "close.svg")
 
+
+class _RoundedComposeBox(QFrame):
+    def paintEvent(self, event) -> None:
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        path = QPainterPath()
+        path.addRoundedRect(QRectF(self.rect()), 8.0, 8.0)
+        painter.fillPath(path, QColor("#202124"))
+
+
 _PANEL_STYLE = """
 QFrame#aiAssistPanel, QFrame#aiAssistPanel * {
     font-family: "Segoe UI", "Microsoft YaHei UI", "Inter", system-ui, sans-serif;
@@ -100,26 +122,14 @@ QFrame#aiBottomBar {
     background-color: #1a1b1d;
     border: none;
 }
-QFrame#aiComposeBox {
-    background-color: #202124;
-    border: 1px solid #1e293b;
-    border-radius: 12px;
-}
-QFrame#aiComposeBox[focused="true"] {
-    border: 1px solid #3b82f6;
-}
 QFrame#aiInputArea {
-    background-color: #202124;
+    background-color: transparent;
     border: none;
-    border-top-left-radius: 11px;
-    border-top-right-radius: 11px;
 }
 QFrame#aiControlsArea {
-    background-color: #202124;
+    background-color: transparent;
     border: none;
     border-top: 1px solid #1e293b;
-    border-bottom-left-radius: 11px;
-    border-bottom-right-radius: 11px;
 }
 QLabel#aiPanelTitle {
     color: #e2e8f0;
@@ -295,9 +305,9 @@ QComboBox#aiLevelCombo {
     font-weight: 700;
 }
 QComboBox#aiLevelCombo QAbstractItemView {
-    background-color: #1a1b1d;
+    background-color: #202123;
     color: #cbd5e1;
-    selection-background-color: #1d3a6e;
+    selection-background-color: #292b2d;
 }
 QSpinBox#aiLinesSpin {
     min-height: 22px;
@@ -330,10 +340,10 @@ QComboBox#aiModelCombo::drop-down {
     width: 12px;
 }
 QComboBox#aiModelCombo QAbstractItemView {
-    background-color: #0f172a;
+    background-color: #202123;
     color: #cbd5e1;
     border: 1px solid #1e293b;
-    selection-background-color: #1d3a6e;
+    selection-background-color: #292b2d;
 }
 QPushButton#aiQuickBtn {
     min-height: 22px;
@@ -554,14 +564,12 @@ class _FlowWidget(QWidget):
 
 
 class _InputEdit(QPlainTextEdit):
-    """Enter 发送，Shift+Enter 换行；聚焦时显示蓝色焦点环，高度随内容弹性自适应。"""
+    """Enter 发送，Shift+Enter 换行；高度随内容弹性自适应。"""
 
     submitted = Signal()
 
     _MIN_HEIGHT = 80
     _MAX_HEIGHT = 160
-
-    focus_changed = Signal(bool)
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -578,14 +586,6 @@ class _InputEdit(QPlainTextEdit):
         target = max(self._MIN_HEIGHT, min(self._MAX_HEIGHT, doc_height + 18))
         if target != self.height():
             self.setFixedHeight(target)
-
-    def focusInEvent(self, event) -> None:
-        super().focusInEvent(event)
-        self.focus_changed.emit(True)
-
-    def focusOutEvent(self, event) -> None:
-        super().focusOutEvent(event)
-        self.focus_changed.emit(False)
 
     def inputMethodEvent(self, event) -> None:
         super().inputMethodEvent(event)
@@ -874,7 +874,7 @@ class AIAssistPanel(QFrame):
         self._quick_row = self._build_quick_row()
         bottom_layout.addWidget(self._quick_row)
 
-        compose_box = QFrame()
+        compose_box = _RoundedComposeBox()
         compose_box.setObjectName("aiComposeBox")
         compose_layout = QVBoxLayout(compose_box)
         compose_layout.setContentsMargins(0, 0, 0, 0)
@@ -890,8 +890,6 @@ class AIAssistPanel(QFrame):
         self._input.setObjectName("aiInput")
         self._input.setPlaceholderText("Ask a question, Enter to send / Shift+Enter for new line")
         self._input.submitted.connect(self._on_send_clicked)
-        self._compose_box = compose_box
-        self._input.focus_changed.connect(self._on_input_focus_changed)
         input_layout.addWidget(self._input)
         compose_layout.addWidget(input_area)
 
@@ -1001,13 +999,6 @@ class AIAssistPanel(QFrame):
         layout.addWidget(close_btn)
         return bar
 
-    def _on_input_focus_changed(self, focused: bool) -> None:
-        box = getattr(self, "_compose_box", None)
-        if box is None:
-            return
-        box.setProperty("focused", "true" if focused else "false")
-        box.style().unpolish(box)
-        box.style().polish(box)
 
     def _resize_model_popup(self) -> None:
         view = self._model_combo.view()
@@ -1182,7 +1173,7 @@ class AIAssistPanel(QFrame):
         level_label.setObjectName("aiRangeLabel")
         layout.addWidget(level_label)
 
-        self._level_combo = QComboBox()
+        self._level_combo = AIComboBox()
         self._level_combo.setObjectName("aiLevelCombo")
         self._level_combo.addItems(_LOG_LEVELS)
         self._level_combo.setCurrentText("INFO")
@@ -1242,7 +1233,7 @@ class AIAssistPanel(QFrame):
         for button in self._build_action_buttons():
             layout.addWidget(button)
 
-        self._model_combo = QComboBox()
+        self._model_combo = AIComboBox()
         self._model_combo.setObjectName("aiModelCombo")
         self._model_combo.setFixedWidth(66)
         self._model_combo.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)

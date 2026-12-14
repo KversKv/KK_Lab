@@ -12,7 +12,7 @@ import os
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import QDialog
+from PySide6.QtWidgets import QComboBox, QDialog, QStyledItemDelegate
 
 from resource_path import get_resource_base
 
@@ -46,6 +46,10 @@ QComboBox QLineEdit,
 QComboBox QLineEdit:focus {
     background-color: transparent;
     border: none;
+}
+QComboBox QAbstractItemView {
+    background-color: #202123;
+    selection-background-color: #292b2d;
 }
 """
 
@@ -85,6 +89,22 @@ QMenu {
 QMenu::item { padding: 5px 14px; border-radius: 4px; background: transparent; }
 QMenu::item:selected { background-color: #1e293b; color: #e2e8f0; }
 """
+
+
+class AIComboBox(QComboBox):
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.view().setLayoutDirection(Qt.LeftToRight)
+        self._item_delegate = QStyledItemDelegate(self.view())
+        self.view().setItemDelegate(self._item_delegate)
+
+    def showPopup(self) -> None:
+        super().showPopup()
+        popup = self.view().window()
+        popup.setStyleSheet(
+            "background-color: #202123; border: 1px solid #1e293b;"
+            "padding: 0px; margin: 0px;"
+        )
 
 
 def apply_ai_dialog_theme(

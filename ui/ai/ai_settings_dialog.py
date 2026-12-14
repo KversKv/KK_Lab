@@ -15,7 +15,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QCheckBox,
-    QComboBox,
     QDialog,
     QDoubleSpinBox,
     QFormLayout,
@@ -38,7 +37,7 @@ from PySide6.QtWidgets import (
 from core.ai.ai_service import AIService
 from log_config import get_logger
 
-from ui.ai.dialog_theme import apply_ai_dialog_theme
+from ui.ai.dialog_theme import AIComboBox, apply_ai_dialog_theme
 
 logger = get_logger(__name__)
 
@@ -146,7 +145,7 @@ class AISettingsDialog(QDialog):
         self._api_key_edit.setPlaceholderText("sk-...（留空则用环境变量 KK_LAB_AI_API_KEY）")
         form.addRow("API Key", self._api_key_edit)
 
-        self._mode_combo = QComboBox()
+        self._mode_combo = AIComboBox()
         self._mode_combo.addItem("自动（按页面）", "auto")
         self._mode_combo.addItem("固定模型", "fixed")
         mode_idx = self._mode_combo.findData(self._settings.model_mode)
@@ -156,7 +155,7 @@ class AISettingsDialog(QDialog):
         )
         form.addRow("模型模式", self._mode_combo)
 
-        self._model_combo = QComboBox()
+        self._model_combo = AIComboBox()
         self._model_combo.setEditable(True)
         self._model_combo.lineEdit().setAlignment(Qt.AlignRight | Qt.AlignVCenter)
         self._model_combo.lineEdit().setLayoutDirection(Qt.LeftToRight)
@@ -350,7 +349,7 @@ class AISettingsDialog(QDialog):
         form = QFormLayout()
         form.setSpacing(8)
 
-        self._wave_algo_combo = QComboBox()
+        self._wave_algo_combo = AIComboBox()
         self._wave_event_algos = available("event")
         for algo_name in self._wave_event_algos:
             self._wave_algo_combo.addItem(algo_name, algo_name)
