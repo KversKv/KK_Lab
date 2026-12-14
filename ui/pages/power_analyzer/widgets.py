@@ -4,9 +4,9 @@
 import os
 from resource_path import get_resource_base
 from ui.widgets.wheel_line_edit import WheelLineEdit
-from PySide6.QtWidgets import QWidget, QHBoxLayout
+from PySide6.QtWidgets import QWidget, QHBoxLayout, QFrame
 from PySide6.QtCore import Qt, Signal, QPropertyAnimation, Property, QRectF, QEasingCurve
-from PySide6.QtGui import QFont, QPainter, QColor, QPen
+from PySide6.QtGui import QFont, QPainter, QColor, QPen, QPainterPath
 
 
 CHANNEL_COLORS = {
@@ -123,7 +123,110 @@ UNIT_TEXT = "#6a84b0"
 VALUE_OFF_COLOR = "#4a5a7a"
 MODE_INACTIVE_TEXT = "#8a9abb"
 CONTAINER_RADIUS = "12px"
+CHANNEL_CARD_RADIUS = "8px"
 WIDGET_RADIUS = "8px"
+
+
+class RoundedFrame(QFrame):
+    """抗锯齿圆角容器；radii 顺序为左上、右上、右下、左下。"""
+
+    def __init__(self, background_color, border_color, radius=0, parent=None, draw_top_border=True):
+        super().__init__(parent)
+        self._radii = (0.0, 0.0, 0.0, 0.0)
+        self._border_width = 1.5
+        self._draw_top_border = draw_top_border
+        self.set_rounded_style(background_color, border_color, radius)
+
+    @staticmethod
+    def _radius_values(radius):
+        if isinstance(radius, (tuple, list)):
+            return tuple(float(str(value).removesuffix("px")) for value in radius)
+        value = float(str(radius).removesuffix("px"))
+        return (value, value, value, value)
+
+    def set_rounded_style(self, background_color, border_color, radius=None, draw_top_border=None):
+        self._background_color = QColor(background_color)
+        self._border_color = QColor(border_color)
+        if radius is not None:
+            self._radii = self._radius_values(radius)
+        if draw_top_border is not None:
+            self._draw_top_border = draw_top_border
+        self.update()
+
+    @staticmethod
+    def _rounded_path(rect, radii):
+        tl, tr, br, bl = radii
+        left, top = rect.left(), rect.top()
+        right, bottom = rect.right(), rect.bottom()
+        path = QPainterPath()
+        path.moveTo(left + tl, top)
+        path.lineTo(right - tr, top)
+        if tr:
+            path.arcTo(right - 2 * tr, top, 2 * tr, 2 * tr, 90, -90)
+        else:
+            path.lineTo(right, top)
+        path.lineTo(right, bottom - br)
+        if br:
+            path.arcTo(right - 2 * br, bottom - 2 * br, 2 * br, 2 * br, 0, -90)
+        else:
+            path.lineTo(right, bottom)
+        path.lineTo(left + bl, bottom)
+        if bl:
+            path.arcTo(left, bottom - 2 * bl, 2 * bl, 2 * bl, 270, -90)
+        else:
+            path.lineTo(left, bottom)
+        path.lineTo(left, top + tl)
+        if tl:
+            path.arcTo(left, top, 2 * tl, 2 * tl, 180, -90)
+        else:
+            path.lineTo(left, top)
+        path.closeSubpath()
+        return path
+
+    @staticmethod
+    def _border_path_without_top(rect, radii):
+        tl, tr, br, bl = radii
+        left, top = rect.left(), rect.top()
+        right, bottom = rect.right(), rect.bottom()
+        path = QPainterPath()
+        path.moveTo(left + tl, top)
+        if tl:
+            path.arcTo(left, top, 2 * tl, 2 * tl, 90, 90)
+        else:
+            path.lineTo(left, top)
+        path.lineTo(left, bottom - bl)
+        if bl:
+            path.arcTo(left, bottom - 2 * bl, 2 * bl, 2 * bl, 180, 90)
+        else:
+            path.lineTo(left, bottom)
+        path.lineTo(right - br, bottom)
+        if br:
+            path.arcTo(right - 2 * br, bottom - 2 * br, 2 * br, 2 * br, 270, 90)
+        else:
+            path.lineTo(right, bottom)
+        path.lineTo(right, top + tr)
+        if tr:
+            path.arcTo(right - 2 * tr, top, 2 * tr, 2 * tr, 0, 90)
+        else:
+            path.lineTo(right, top)
+        return path
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        inset = self._border_width / 2.0
+        rect = QRectF(self.rect()).adjusted(inset, inset, -inset, -inset)
+        fill_path = self._rounded_path(rect, self._radii)
+        painter.fillPath(fill_path, self._background_color)
+        stroke_path = (
+            fill_path if self._draw_top_border
+            else self._border_path_without_top(rect, self._radii)
+        )
+        pen = QPen(self._border_color, self._border_width)
+        pen.setJoinStyle(Qt.RoundJoin)
+        painter.setPen(pen)
+        painter.setBrush(Qt.NoBrush)
+        painter.drawPath(stroke_path)
 
 
 class SelectAllLineEdit(WheelLineEdit):

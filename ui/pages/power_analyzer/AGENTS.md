@@ -42,6 +42,7 @@
 - **增删查改功能时必须考虑适配所有仪器**：当前包括 N6705C 与 IT2705，禁止仅适配单一型号。
 - **通道配色按槽位仪器实例选择**：IT2705 主色事实源为 `widgets.py::IT2705_CHANNEL_ACCENTS`；Analyser / Consumption / Datalog 统一经实例感知接口取色，禁止全局型号开关或 IT2705 B 槽 `+4` 偏移。
 - **通道标签用 QPushButton 模拟 tab**：active / inactive / disabled 的 `padding / border / margin` **盒模型必须一致**（见 03§25）；视觉连接用同背景色 `border-bottom`，**禁 `border-bottom: none`**（否则切到末位 tab 内容偏移几像素）。参考 `_build_channel_tab_style`。
+- **Analyser 通道 Card 圆角边框**：通道外框、参数/电压/电流 Card、模式与设定输入框统一用 `widgets.RoundedFrame`（QPainter 抗锯齿 + 1.5px 描边 + 按线宽内缩；通道 Card 用 `CHANNEL_CARD_RADIUS=8px`），动态改色走 `set_rounded_style()`；禁回退 QSS `border-radius`（嵌套圆角会出现阶梯/断色），也不要退回 1px+12px（深色背景弧段会发虚断续）。single 内容框 `draw_top_border=False`，multi-card 为 True。
 - **Channel Tabs 布局**：最右侧 single/quad SVG 分段控制器；quad 为当前仪器按物理通道序号每 4 个一组的 2×2 面板（IT2705 CH1–4/CH5–8，A/B 不混排）。`dual` 图标与两列分组已预留但不显示按钮，启用仅需加入 `_CHANNEL_LAYOUT_BUTTON_MODES`。面板缓存于 `_setting_panels`，新增操作须经 `_activate_setting_action` 绑定目标通道，回读目标仅取 `_poll_channel_keys`。
 - **可编辑数值输入框统一用 `widgets.SelectAllLineEdit`**（实现已沉淀为 [ui/widgets/wheel_line_edit.py](../../widgets/wheel_line_edit.py) `WheelLineEdit` 的兼容别名）：双击全选（Qt 默认按"词"选择、小数点算分隔符，`3.8000` 双击只选中 `8000`）+ 滚轮调值（默认步进 0.01，`set_wheel_step(1)` 用于整数秒/微秒字段，置 `None` 禁用；仅聚焦时生效，未聚焦事件传父级不影响页面滚动）。只读显示字段（大字号 value）仍用普通 `QLineEdit`。
 - 单位显示：内存值统一 mA/mV/mW；`_format_value(value_mA)` 显示时 SI 选档。

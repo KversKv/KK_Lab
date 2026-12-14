@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout, QFrame,
+    QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
     QLabel, QLineEdit, QPushButton,
 )
 from PySide6.QtCore import Qt
@@ -10,22 +10,16 @@ from ui.theme import FONT_MONO
 from ui.pages.power_analyzer.widgets import (
     SlideToggle,
     SelectAllLineEdit,
+    RoundedFrame,
     INPUT_BG, INPUT_BORDER, WIDGET_RADIUS, PREFIX_TEXT, UNIT_TEXT,
-    CONTENT_BG, CONTAINER_RADIUS, PANEL_BG, PANEL_BORDER,
+    CONTENT_BG, CHANNEL_CARD_RADIUS, PANEL_BG, PANEL_BORDER,
     CARD_BG, CARD_BORDER, VALUE_OFF_COLOR,
 )
 
 
 class SettingViewMixin:
     def _create_unified_input(self, prefix_text, default_value, unit_text):
-        container = QFrame()
-        container.setStyleSheet(f"""
-            QFrame {{
-                background-color: {INPUT_BG};
-                border: 1px solid {INPUT_BORDER};
-                border-radius: {WIDGET_RADIUS};
-            }}
-        """)
+        container = RoundedFrame(INPUT_BG, INPUT_BORDER, WIDGET_RADIUS)
         container.setFixedHeight(36)
 
         h_layout = QHBoxLayout(container)
@@ -64,19 +58,13 @@ class SettingViewMixin:
         wrapper_layout.setContentsMargins(0, 0, 0, 0)
         wrapper_layout.setSpacing(0)
 
-        self.setting_frame = QFrame()
+        self.setting_frame = RoundedFrame(
+            CONTENT_BG,
+            "#14305e",
+            (0, 0, CHANNEL_CARD_RADIUS, CHANNEL_CARD_RADIUS),
+            draw_top_border=False,
+        )
         self.setting_frame.setObjectName("SettingContentFrame")
-        self.setting_frame.setStyleSheet(f"""
-            QFrame#SettingContentFrame {{
-                background-color: {CONTENT_BG};
-                border: 1px solid #14305e;
-                border-top: none;
-                border-bottom-left-radius: {CONTAINER_RADIUS};
-                border-bottom-right-radius: {CONTAINER_RADIUS};
-                border-top-left-radius: 0px;
-                border-top-right-radius: 0px;
-            }}
-        """)
 
         setting_layout = QVBoxLayout(self.setting_frame)
         setting_layout.setAlignment(Qt.AlignTop)
@@ -111,14 +99,7 @@ class SettingViewMixin:
 
         self.cv_btn.setChecked(True)
 
-        mode_container = QFrame()
-        mode_container.setStyleSheet(f"""
-            QFrame {{
-                background-color: #0c1628;
-                border: 1px solid #1b2842;
-                border-radius: {WIDGET_RADIUS};
-            }}
-        """)
+        mode_container = RoundedFrame("#0c1628", "#1b2842", WIDGET_RADIUS)
         mode_layout = QHBoxLayout(mode_container)
         mode_layout.setContentsMargins(2, 2, 2, 2)
         mode_layout.setSpacing(2)
@@ -137,17 +118,13 @@ class SettingViewMixin:
 
         setting_layout.addLayout(setting_header)
 
-        params_container = QFrame()
-        params_container.setStyleSheet(f"""
-            QFrame {{ background-color: {PANEL_BG}; border: 1px solid {PANEL_BORDER}; border-radius: {CONTAINER_RADIUS}; }}
-        """)
+        params_container = RoundedFrame(PANEL_BG, PANEL_BORDER, CHANNEL_CARD_RADIUS)
         params_grid = QGridLayout(params_container)
         params_grid.setContentsMargins(8, 8, 8, 8)
         params_grid.setHorizontalSpacing(6)
         params_grid.setVerticalSpacing(12)
 
-        voltage_frame = QFrame()
-        voltage_frame.setStyleSheet(f"QFrame {{ background-color: {CARD_BG}; border: 1px solid {CARD_BORDER}; border-radius: {CONTAINER_RADIUS}; }}")
+        voltage_frame = RoundedFrame(CARD_BG, CARD_BORDER, CHANNEL_CARD_RADIUS)
         voltage_layout = QVBoxLayout(voltage_frame)
         voltage_layout.setContentsMargins(14, 14, 14, 14)
         voltage_layout.setSpacing(8)
@@ -177,8 +154,7 @@ class SettingViewMixin:
         voltage_layout.addWidget(self.voltage_input_container)
         params_grid.addWidget(voltage_frame, 0, 0)
 
-        current_frame = QFrame()
-        current_frame.setStyleSheet(f"QFrame {{ background-color: {CARD_BG}; border: 1px solid {CARD_BORDER}; border-radius: {CONTAINER_RADIUS}; }}")
+        current_frame = RoundedFrame(CARD_BG, CARD_BORDER, CHANNEL_CARD_RADIUS)
         current_layout = QVBoxLayout(current_frame)
         current_layout.setContentsMargins(14, 14, 14, 14)
         current_layout.setSpacing(8)

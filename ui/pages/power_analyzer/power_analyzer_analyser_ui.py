@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QLineEdit,
     QFrame, QApplication, QMessageBox, QSpacerItem,
-    QScrollArea, QGridLayout, QGraphicsDropShadowEffect,
+    QScrollArea, QGridLayout,
 )
 from PySide6.QtCore import Qt, QTimer, Signal, QObject, QThread, QSize
 from PySide6.QtGui import QFont, QPainter, QColor, QPixmap, QIcon
@@ -39,7 +39,7 @@ from ui.pages.power_analyzer.widgets import (
     DISABLED_BTN_BG, DISABLED_BTN_BORDER,
     INACTIVE_TAB_BG, INACTIVE_TAB_HOVER_BG,
     VALUE_OFF_COLOR, MODE_INACTIVE_TEXT,
-    WIDGET_RADIUS, CONTAINER_RADIUS,
+    WIDGET_RADIUS, CONTAINER_RADIUS, CHANNEL_CARD_RADIUS,
 )
 from ui.pages.power_analyzer.analyser_view_setting import SettingViewMixin
 from ui.pages.power_analyzer.analyser_view_batch import BatchViewMixin
@@ -1143,29 +1143,25 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         for mode, btn in getattr(self, "channel_layout_buttons", {}).items():
             selected = mode == self._channel_layout_mode
             icon = QIcon()
-            normal_color = "#FACC15" if selected else "#64748B"
+            normal_color = "#D4A514" if selected else "#8493AA"
+            active_color = "#E2BC3F" if selected else "#AAB8CB"
             icon.addPixmap(
                 tinted_svg_icon(_CHANNEL_LAYOUT_ICONS[mode], normal_color, 16).pixmap(16, 16),
                 QIcon.Normal,
             )
             icon.addPixmap(
-                tinted_svg_icon(
-                    _CHANNEL_LAYOUT_ICONS[mode],
-                    "#FACC15" if selected else "#94A3B8",
-                    16,
-                ).pixmap(16, 16),
+                tinted_svg_icon(_CHANNEL_LAYOUT_ICONS[mode], active_color, 16).pixmap(16, 16),
                 QIcon.Active,
             )
             btn.setIcon(icon)
             btn.setChecked(selected)
-            background = "#1E293B" if selected else "transparent"
-            top_highlight = "rgba(250, 204, 21, 102)" if selected else "transparent"
-            hover_background = "#243248" if selected else "rgba(148, 163, 184, 18)"
+            background = "#1B263A" if selected else "transparent"
+            border_color = "#6B5A1D" if selected else "transparent"
+            hover_background = "#223047" if selected else "#141F31"
             btn.setStyleSheet(f"""
                 QPushButton#channelLayoutButton {{
                     background-color: {background};
-                    border: 1px solid transparent;
-                    border-top: 1px solid {top_highlight};
+                    border: 1px solid {border_color};
                     border-radius: 6px;
                     padding: 0px;
                     min-width: 26px; max-width: 26px;
@@ -1175,15 +1171,6 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
                     background-color: {hover_background};
                 }}
             """)
-            if selected:
-                shadow = QGraphicsDropShadowEffect(btn)
-                shadow.setBlurRadius(12)
-                shadow.setXOffset(0)
-                shadow.setYOffset(2)
-                shadow.setColor(QColor(0, 0, 0, 77))
-                btn.setGraphicsEffect(shadow)
-            else:
-                btn.setGraphicsEffect(None)
 
     def _create_channel_tabs(self):
         self._tab_bar = ChannelTabBar()
@@ -1471,21 +1458,15 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         elif hasattr(self, '_tab_bar'):
             self._tab_bar.set_active_tab_rect(None)
 
-    def _setting_frame_style(self, border_color, background=CONTENT_BG):
+    def _apply_setting_frame_style(self, border_color, background=CONTENT_BG):
         multi_card = self._channel_layout_mode != "single"
-        border_top = f"1px solid {border_color}" if multi_card else "none"
-        top_radius = CONTAINER_RADIUS if multi_card else "0px"
-        return f"""
-            QFrame#SettingContentFrame {{
-                background-color: {background};
-                border: 1px solid {border_color};
-                border-top: {border_top};
-                border-bottom-left-radius: {CONTAINER_RADIUS};
-                border-bottom-right-radius: {CONTAINER_RADIUS};
-                border-top-left-radius: {top_radius};
-                border-top-right-radius: {top_radius};
-            }}
-        """
+        top_radius = CHANNEL_CARD_RADIUS if multi_card else 0
+        self.setting_frame.set_rounded_style(
+            background,
+            border_color,
+            (top_radius, top_radius, CHANNEL_CARD_RADIUS, CHANNEL_CARD_RADIUS),
+            draw_top_border=multi_card,
+        )
 
     def _apply_bound_panel_theme(self, dev_label, channel_num):
         theme = self._channel_theme(dev_label, channel_num)
@@ -1494,9 +1475,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         else:
             title = f"Channel {channel_num}"
         self.channel_title_label.setText(title)
-        self.setting_frame.setStyleSheet(
-            self._setting_frame_style(theme["accent_border"])
-        )
+        self._apply_setting_frame_style(theme["accent_border"])
         self.output_toggle.setAccentColor(theme["accent"])
         btn_style = self._channel_action_button_style(
             theme["accent"], theme["accent_hover"]
@@ -1611,28 +1590,34 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             self.current_set_label.setText("Lim")
             self.voltage_set_input.setEnabled(True)
             self.limit_current_value.setEnabled(True)
-            self.voltage_input_container.setStyleSheet(
-                f"QFrame {{ background-color: {INPUT_BG}; border: 1px solid {INPUT_BORDER}; border-radius: {WIDGET_RADIUS}; }}")
-            self.current_input_container.setStyleSheet(
-                f"QFrame {{ background-color: {INPUT_BG}; border: 1px solid {INPUT_BORDER}; border-radius: {WIDGET_RADIUS}; }}")
+            self.voltage_input_container.set_rounded_style(
+                INPUT_BG, INPUT_BORDER, WIDGET_RADIUS
+            )
+            self.current_input_container.set_rounded_style(
+                INPUT_BG, INPUT_BORDER, WIDGET_RADIUS
+            )
         elif ui_mode == "CC":
             self.voltage_set_label.setText("Lim")
             self.current_set_label.setText("Set")
             self.voltage_set_input.setEnabled(True)
             self.limit_current_value.setEnabled(True)
-            self.voltage_input_container.setStyleSheet(
-                f"QFrame {{ background-color: {INPUT_BG}; border: 1px solid {INPUT_BORDER}; border-radius: {WIDGET_RADIUS}; }}")
-            self.current_input_container.setStyleSheet(
-                f"QFrame {{ background-color: {INPUT_BG}; border: 1px solid {INPUT_BORDER}; border-radius: {WIDGET_RADIUS}; }}")
+            self.voltage_input_container.set_rounded_style(
+                INPUT_BG, INPUT_BORDER, WIDGET_RADIUS
+            )
+            self.current_input_container.set_rounded_style(
+                INPUT_BG, INPUT_BORDER, WIDGET_RADIUS
+            )
         else:
             self.voltage_set_label.setText("---")
             self.current_set_label.setText("---")
             self.voltage_set_input.setEnabled(False)
             self.limit_current_value.setEnabled(False)
-            self.voltage_input_container.setStyleSheet(
-                f"QFrame {{ background-color: #070F28; border: 1px solid #131D3A; border-radius: {WIDGET_RADIUS}; }}")
-            self.current_input_container.setStyleSheet(
-                f"QFrame {{ background-color: #070F28; border: 1px solid #131D3A; border-radius: {WIDGET_RADIUS}; }}")
+            self.voltage_input_container.set_rounded_style(
+                "#070F28", "#131D3A", WIDGET_RADIUS
+            )
+            self.current_input_container.set_rounded_style(
+                "#070F28", "#131D3A", WIDGET_RADIUS
+            )
 
     def _on_mode_button_clicked(self, clicked_button, device_label=None, channel_num=None):
         self._activate_setting_action(device_label, channel_num)
@@ -1996,9 +1981,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
                 else:
                     border_color = DISABLED_BORDER
                     background = DISABLED_BG
-                self.setting_frame.setStyleSheet(
-                    self._setting_frame_style(border_color, background)
-                )
+                self._apply_setting_frame_style(border_color, background)
                 for btn in self.mode_buttons:
                     btn.setEnabled(supported)
                 self.output_toggle.setEnabled(supported)
