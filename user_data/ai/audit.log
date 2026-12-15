@@ -23,3 +23,8 @@
 {"ts": "2026-12-15 15:42:28", "action": "get_current_page", "status": "executed", "risk_level": "low", "arguments": {}, "message": "当前页面：module_test_single_ldo"}
 {"ts": "2026-12-15 15:42:32", "action": "get_current_test_config", "status": "executed", "risk_level": "low", "arguments": {}, "message": ""}
 {"ts": "2026-12-15 15:42:50", "action": "get_instrument_status", "status": "executed", "risk_level": "low", "arguments": {}, "message": "共 1 个仪器会话，其中 1 个已连接。已连接会话可直接用其 session_id 操作（测量/查询/设置），无需重新扫描或连接。"}
+{"ts": "2026-12-15 16:38:03", "action": "get_current_page", "status": "executed", "risk_level": "low", "arguments": {}, "message": "当前页面：module_test_single_dcdc"}
+{"ts": "2026-12-15 16:38:03", "action": "get_current_test_config", "status": "executed", "risk_level": "low", "arguments": {}, "message": ""}
+{"ts": "2026-12-15 16:38:10", "action": "get_instrument_status", "status": "executed", "risk_level": "low", "arguments": {}, "message": "共 1 个仪器会话，其中 1 个已连接。已连接会话可直接用其 session_id 操作（测量/查询/设置），无需重新扫描或连接。"}
+{"ts": "2026-12-15 16:40:23", "action": "get_current_test_config", "status": "executed", "risk_level": "low", "arguments": {}, "message": ""}
+{"ts": "2026-12-15 16:40:44", "action": "list_ui_actions", "status": "executed", "risk_level": "low", "arguments": {}, "message": "当前页可触发 2 个 UI 动作：module_test_single_dcdc.clear_results(清空结果), module_test_single_dcdc.select_all_items(全选测试项)"}
