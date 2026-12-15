@@ -976,7 +976,7 @@ class AIAssistPanel(QFrame):
         self.setObjectName("aiAssistPanel")
         self.setStyleSheet(_PANEL_STYLE + AI_COMBOBOX_STYLE)
         self.setMinimumWidth(240)
-        self.setMaximumWidth(600)
+        self.setMaximumWidth(1200)
         self.setGraphicsEffect(self._build_panel_shadow())
 
         root = QVBoxLayout(self)
