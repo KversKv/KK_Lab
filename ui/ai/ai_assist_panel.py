@@ -91,7 +91,7 @@ _ATTACH_ICON = os.path.join(get_resource_base(), "resources", "icons", "plus.svg
 _ATTACHMENT_FILE_ICON = os.path.join(
     get_resource_base(), "resources", "icons", "file-text.svg"
 )
-_ATTACHMENT_SUFFIXES = {".txt", ".md"}
+_ATTACHMENT_SUFFIXES = {".txt", ".md", ".pdf"}
 _MAX_ATTACHMENT_BYTES = 1024 * 1024
 _ACTIVITY_ICON = os.path.join(_AI_SVG_DIR, "activity.svg")
 _CODE_ICON = os.path.join(_AI_SVG_DIR, "code.svg")
@@ -1252,7 +1252,9 @@ class AIAssistPanel(QFrame):
         self._attach_btn = QPushButton()
         self._attach_btn.setObjectName("aiToolIconBtn")
         self._attach_btn.setCursor(QCursor(Qt.PointingHandCursor))
-        self._attach_btn.setToolTip("Add TXT or Markdown attachments to the next message")
+        self._attach_btn.setToolTip(
+            "Add TXT, Markdown, or text-based PDF attachments to the next message"
+        )
         if os.path.isfile(_ATTACH_ICON):
             self._attach_btn.setIcon(tinted_svg_icon(_ATTACH_ICON, "#94a3b8", 14))
             self._attach_btn.setIconSize(QSize(14, 14))
@@ -1927,12 +1929,24 @@ class AIAssistPanel(QFrame):
             text += f": {message}"
         self._chat.add_system_message(text)
 
+    @staticmethod
+    def _extract_pdf_text(path: str) -> str:
+        from pypdf import PdfReader
+
+        pages = []
+        for page_number, page in enumerate(PdfReader(path).pages, start=1):
+            text = (page.extract_text() or "").strip()
+            if text:
+                pages.append(f"[Page {page_number}]\n{text}")
+        return "\n\n".join(pages)
+
     def _on_attach_clicked(self) -> None:
         paths, _ = QFileDialog.getOpenFileNames(
             self,
             "Add Attachments",
             "",
-            "Text and Markdown (*.txt *.md);;Text (*.txt);;Markdown (*.md)",
+            "Text and Documents (*.txt *.md *.pdf);;Text (*.txt);;"
+            "Markdown (*.md);;PDF (*.pdf)",
         )
         added = 0
         for path in paths:
@@ -1940,7 +1954,7 @@ class AIAssistPanel(QFrame):
             if suffix not in _ATTACHMENT_SUFFIXES:
                 self._chat.add_system_message(
                     f"Unsupported attachment type: {os.path.basename(path)}. "
-                    "Only TXT and MD files are supported."
+                    "Only TXT, MD, and text-based PDF files are supported."
                 )
                 continue
             key = os.path.normcase(os.path.abspath(path))
@@ -1952,24 +1966,39 @@ class AIAssistPanel(QFrame):
                         f"Attachment skipped: {os.path.basename(path)} exceeds the 1 MiB limit."
                     )
                     continue
-                with open(path, "rb") as file:
-                    raw = file.read(_MAX_ATTACHMENT_BYTES + 1)
-                if len(raw) > _MAX_ATTACHMENT_BYTES:
-                    self._chat.add_system_message(
-                        f"Attachment skipped: {os.path.basename(path)} exceeds the 1 MiB limit."
-                    )
-                    continue
-                try:
-                    content = raw.decode("utf-8-sig")
-                except UnicodeDecodeError:
-                    content = raw.decode("gb18030")
+                if suffix == ".pdf":
+                    content = self._extract_pdf_text(path)
+                    if not content:
+                        self._chat.add_system_message(
+                            f"No extractable text found in PDF: {os.path.basename(path)}. "
+                            "Scanned PDFs are not supported."
+                        )
+                        continue
+                else:
+                    with open(path, "rb") as file:
+                        raw = file.read(_MAX_ATTACHMENT_BYTES + 1)
+                    if len(raw) > _MAX_ATTACHMENT_BYTES:
+                        self._chat.add_system_message(
+                            f"Attachment skipped: {os.path.basename(path)} exceeds the 1 MiB limit."
+                        )
+                        continue
+                    try:
+                        content = raw.decode("utf-8-sig")
+                    except UnicodeDecodeError:
+                        content = raw.decode("gb18030")
                 content = content.replace("\r\n", "\n").replace("\r", "\n")
-            except (OSError, UnicodeError):
+            except Exception:
                 logger.error("读取附件失败: %s", path, exc_info=True)
-                self._chat.add_system_message(
-                    f"Failed to read attachment: {os.path.basename(path)}. "
-                    "Check that it is a UTF-8 or GB18030 text file."
-                )
+                if suffix == ".pdf":
+                    self._chat.add_system_message(
+                        f"Failed to extract text from PDF: {os.path.basename(path)}. "
+                        "The file may be encrypted, corrupted, or unsupported."
+                    )
+                else:
+                    self._chat.add_system_message(
+                        f"Failed to read attachment: {os.path.basename(path)}. "
+                        "Check that it is a UTF-8 or GB18030 text file."
+                    )
                 continue
 
             name = os.path.basename(path)

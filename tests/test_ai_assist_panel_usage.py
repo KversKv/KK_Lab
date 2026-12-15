@@ -147,3 +147,63 @@ def test_panel_adds_removes_and_sends_text_attachments(
         panel.deleteLater()
         service.deleteLater()
         _app.processEvents()
+
+
+def test_panel_extracts_text_pdf_and_rejects_blank_pdf(
+    isolated_store, monkeypatch, tmp_path
+):
+    from reportlab.pdfgen.canvas import Canvas
+
+    pdf_path = tmp_path / "sample.pdf"
+    canvas = Canvas(str(pdf_path))
+    canvas.drawString(72, 720, "Hello PDF")
+    canvas.drawString(72, 700, "Second line")
+    canvas.showPage()
+    canvas.drawString(72, 720, "Page two")
+    canvas.save()
+
+    blank_pdf_path = tmp_path / "blank.pdf"
+    canvas = Canvas(str(blank_pdf_path))
+    canvas.showPage()
+    canvas.save()
+
+    service = AIService(_settings())
+    panel = AIAssistPanel(service)
+    try:
+        selected_paths = [str(pdf_path)]
+        monkeypatch.setattr(
+            "ui.ai.ai_assist_panel.QFileDialog.getOpenFileNames",
+            lambda *args: (selected_paths, "PDF (*.pdf)"),
+        )
+        panel._on_attach_clicked()
+
+        assert len(panel._attachments) == 1
+        content = panel._attachments[0]["content"]
+        assert "[Page 1]" in content
+        assert "Hello PDF" in content
+        assert "Second line" in content
+        assert "[Page 2]" in content
+        assert "Page two" in content
+
+        sent = []
+        monkeypatch.setattr(
+            service,
+            "send",
+            lambda user_text, **kwargs: sent.append((user_text, kwargs)),
+        )
+        panel._input.setPlainText("Summarize this PDF")
+        panel._on_send_clicked()
+        assert sent[0][0] == "Summarize this PDF"
+        assert "[Attachment: sample.pdf]" in sent[0][1]["extra_context"]
+        assert "Hello PDF" in sent[0][1]["extra_context"]
+        assert panel._attachments == []
+
+        selected_paths[:] = [str(blank_pdf_path)]
+        panel._on_attach_clicked()
+        assert panel._attachments == []
+    finally:
+        panel._task_tray_timer.stop()
+        panel.close()
+        panel.deleteLater()
+        service.deleteLater()
+        _app.processEvents()

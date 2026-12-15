@@ -28,6 +28,9 @@ Pillow>=10,<12
 # PDF 报告导出
 reportlab>=4.2,<5
 
+# 文本型 PDF 附件解析
+pypdf>=6,<8
+
 # Audio Precision APx500 .NET API
 pythonnet>=3.0,<4
 
