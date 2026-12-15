@@ -12,7 +12,7 @@ Tab 切换由侧边栏 VminHunter 悬停子菜单驱动（同 pmu_test / charger
 容器内 tabBar 隐藏。
 """
 
-from PySide6.QtWidgets import QWidget, QVBoxLayout, QTabWidget
+from PySide6.QtWidgets import QWidget, QVBoxLayout, QTabWidget, QStackedWidget, QFrame
 from PySide6.QtGui import QFont
 
 from ui.widgets.config_memory import ConfigMemory
@@ -62,11 +62,19 @@ class VminHunterContainerUI(QWidget):
 
         self.tab_widget = QTabWidget()
         self.tab_widget.setObjectName("vminHunterContentTabs")
+        self.tab_widget.setDocumentMode(True)
         self.tab_widget.setStyleSheet("""
             QTabWidget#vminHunterContentTabs::pane {
                 border: none;
             }
         """)
+        content_stack = self.tab_widget.findChild(QStackedWidget)
+        if content_stack is not None:
+            content_stack.setObjectName("vminHunterContentStack")
+            content_stack.setFrameShape(QFrame.NoFrame)
+            content_stack.setStyleSheet(
+                "QStackedWidget#vminHunterContentStack { border: none; }"
+            )
         self.tab_widget.tabBar().hide()
 
         # 占位 widget 先占住 tab 槽位；子页在首次选中时构建（_ensure_subpage），

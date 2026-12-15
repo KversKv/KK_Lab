@@ -123,8 +123,14 @@ class VminHunterUI(N6705CConnectionMixin, ChamberConnectionMixin,
         self.setObjectName("VminHunterRoot")
         cb_icons = self._get_checkmark_path("5d45ff")
         page_extra = f"""
-        QWidget#VminHunterRoot {{
+        VminHunterUI#VminHunterRoot {{
             background-color: {Colors.bg_secondary};
+            border: none;
+            border-radius: 0px;
+        }}
+
+        QSplitter#vhMainSplitter {{
+            border: none;
         }}
 
         QFrame#vhPanel {{
@@ -333,6 +339,7 @@ class VminHunterUI(N6705CConnectionMixin, ChamberConnectionMixin,
         splitter, self.execution_logs = ExecutionLogsFrame.wrap_with(
             body_widget, show_progress=True, stretch=(1, 0), sizes=[600, 140]
         )
+        splitter.setObjectName("vhMainSplitter")
         self.log_edit = self.execution_logs.log_edit
 
         main_layout.addWidget(splitter, 1)
