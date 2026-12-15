@@ -488,6 +488,18 @@ QFrame#aiTableFrame {
 """
 
 
+class _TableCellLabel(QLabel):
+    def minimumSizeHint(self) -> QSize:
+        # 不把最长单词的宽度提升为整列最小宽度，窄面板下由 QLabel 自动换行。
+        return QSize(0, super().minimumSizeHint().height())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        required_height = self.heightForWidth(event.size().width())
+        if required_height > 0:
+            self.setMinimumHeight(required_height)
+
+
 class _DataTable(QFrame):
     """结构化数据表（图二风格）：圆角细边框容器、表头底色、斑马纹行、逐值语义着色。
 
@@ -538,7 +550,7 @@ class _DataTable(QFrame):
         self, text: str, bg: str, *, is_header: bool, is_key: bool = False,
         bottom_border: bool = True,
     ) -> QLabel:
-        label = QLabel(text)
+        label = _TableCellLabel(text)
         label.setWordWrap(True)
         label.setTextInteractionFlags(Qt.TextSelectableByMouse)
         label.setAlignment(Qt.AlignVCenter | Qt.AlignLeft)
@@ -706,6 +718,7 @@ class _MarkdownBubble(QWidget):
         editor.setReadOnly(True)
         editor.setPlainText(code_text)
         editor.setLineWrapMode(QPlainTextEdit.NoWrap)
+        editor.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Fixed)
         editor.setStyleSheet(_CODE_FRAME_STYLE)
         line_count = code_text.count("\n") + 1
         editor.setFixedHeight(min(320, 18 * line_count + 12))

@@ -664,3 +664,11 @@ app.installEventFilter(_WinFilter())
 **根因**：`0x8001010d = RPC_E_CANTCALLOUT_ININPUTSYNCCALL`。按钮 `clicked` 等原生输入回调里直接创建模态窗口并进入嵌套 `exec()`，Windows 仍在分发输入同步调用，Qt 的 OLE / UI Automation 出站 COM 调用可能被拒绝并导致原生 abort。
 
 **规则**：从鼠标 / 键盘输入槽打开模态对话框时，把整个“构造 + exec”入口经 `QTimer.singleShot(0, self, bound_method)` 投递到下一轮事件循环，禁止只延迟对话框内部某一阶段；必须带 `self` 上下文防页面销毁后回调。参考 `toolbar_mixin.py` Settings 绑定与 `test_serialcom_mixin_assembly.py` 的异步回归用例。
+
+## 49. `QScrollArea` 内表格 / 代码块撑宽容器 → 关闭横向滚动条后直接裁右缘
+
+**现象**：AI 回复含 Markdown 表格时，聊天内容最小宽度超过面板视口；外层 `QScrollArea` 又关闭横向滚动条，导致同一气泡内正文与表格右侧一起被裁。
+
+**根因**：`QLabel.wordWrap=True` 仍可能把最长单词宽度计入 `minimumSizeHint`，经 `QGridLayout → 气泡 → QScrollArea.widget` 逐级向上传播；`QPlainTextEdit.NoWrap` 的默认最小宽度也会撑宽代码块。
+
+**规则**：可换行表格单元格应解除水平最小宽度束缚，并在缩窄后按 `heightForWidth()` 同步最小行高；不换行代码编辑器应允许水平收缩，只在自身视口内提供横向滚动。参考 [chat_view.py](../../ui/ai/chat_view.py) 的 `_TableCellLabel` 与代码块尺寸策略。此类修复须覆盖窄面板及反复 resize，不能只隐藏横向滚动条。
