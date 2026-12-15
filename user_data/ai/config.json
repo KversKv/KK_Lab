@@ -22,7 +22,7 @@
     "panel_width": 360,
     "model_context_windows": {
       "hs-dsv4.1-flash": 131072,
-      "hs-glm5.4": 131072
+      "hs-glm5.4": 1000000
     },
     "default_context_window": 131072,
     "waveform_event_algo": "stalta",
