@@ -223,6 +223,7 @@ class SerialLogPanel(QFrame):
         self.all_logs = []          # [(raw, html, line_no)]
         self.pending_html = []
         self._unfiltered_document = None
+        self._unfiltered_view_state = None
         self._display_font_family = None
         self._display_font_size = 14
         self.log_line_counter = 0
@@ -262,6 +263,10 @@ class SerialLogPanel(QFrame):
         self._build_toolbar(layout, title, show_title, show_save_button, compact_toolbar)
         self._build_filter_row(layout)
         self._build_log_edit(layout, edit_padding, compact_toolbar)
+        if self.filter_mode == "full":
+            for spin in (self.filter_before_spin, self.filter_after_spin):
+                spin.installEventFilter(self)
+                spin.lineEdit().installEventFilter(self)
         self._build_status_bar(layout, status_bar, port_text, baud_text)
 
         self._flush_timer = QTimer(self)
@@ -454,9 +459,11 @@ class SerialLogPanel(QFrame):
             self.filter_before_spin = QSpinBox()
             self.filter_before_spin.setRange(0, 999)
             self.filter_before_spin.setValue(0)
-            self.filter_before_spin.setFixedSize(56, 24)
+            self.filter_before_spin.setFixedHeight(24)
             self.filter_before_spin.setToolTip("Show N lines before matched lines")
             self.filter_before_spin.setStyleSheet(compact_spinbox_style(padding="0px 2px"))
+            self.filter_before_spin.ensurePolished()
+            self.filter_before_spin.setMinimumWidth(self.filter_before_spin.sizeHint().width())
             opts.addWidget(self.filter_before_spin)
             before_unit = QLabel("lines")
             before_unit.setStyleSheet(small_label_style(size=11))
@@ -470,9 +477,11 @@ class SerialLogPanel(QFrame):
             self.filter_after_spin = QSpinBox()
             self.filter_after_spin.setRange(0, 999)
             self.filter_after_spin.setValue(0)
-            self.filter_after_spin.setFixedSize(56, 24)
+            self.filter_after_spin.setFixedHeight(24)
             self.filter_after_spin.setToolTip("Show N lines after matched lines")
             self.filter_after_spin.setStyleSheet(compact_spinbox_style(padding="0px 2px"))
+            self.filter_after_spin.ensurePolished()
+            self.filter_after_spin.setMinimumWidth(self.filter_after_spin.sizeHint().width())
             opts.addWidget(self.filter_after_spin)
             after_unit = QLabel("lines")
             after_unit.setStyleSheet(small_label_style(size=11))
@@ -955,6 +964,7 @@ class SerialLogPanel(QFrame):
             self._reset_applied_filter()
             if should_restore:
                 self._restore_unfiltered_view()
+            self._unfiltered_view_state = None
         else:
             self.filter_input.setFocus()
 
@@ -1038,6 +1048,7 @@ class SerialLogPanel(QFrame):
             self.filter_last_count = len(self.all_logs)
             if was_filter_active or was_highlight_only or self._unfiltered_document is not None:
                 self._restore_unfiltered_view()
+                self._unfiltered_view_state = None
             self.filter_match_label.setText("")
             return
 
@@ -1046,6 +1057,9 @@ class SerialLogPanel(QFrame):
         invert = self.filter_applied_invert
         before = self.filter_applied_before
         after = self.filter_applied_after
+
+        if self._unfiltered_view_state is None:
+            self._unfiltered_view_state = self._capture_view_state()
 
         matched = self.matched_indices(pattern, use_regex, case_sensitive, invert)
         self.filter_match_label.setText(f"Matched: {len(matched)} lines")
@@ -1067,9 +1081,7 @@ class SerialLogPanel(QFrame):
             self._unfiltered_document.setParent(self)
             self._sync_document_block_cap(self._unfiltered_document)
             if before == 0 and after == 0 and self.pending_html:
-                placeholder = QTextDocument(self)
-                placeholder.setDefaultStyleSheet(log_document_style())
-                placeholder.setMaximumBlockCount(
+                placeholder = self._new_log_document(
                     self._unfiltered_document.maximumBlockCount()
                 )
                 self.log_edit.setDocument(placeholder)
@@ -1110,9 +1122,44 @@ class SerialLogPanel(QFrame):
             prev_shown = i
         return html_list
 
+    def _new_log_document(self, maximum_block_count):
+        source = self._unfiltered_document or self.log_edit.document()
+        document = QTextDocument(self)
+        document.setDefaultFont(source.defaultFont())
+        document.setDefaultStyleSheet(log_document_style())
+        document.setMaximumBlockCount(maximum_block_count)
+        return document
+
+    def _capture_view_state(self):
+        scrollbar = self.log_edit.verticalScrollBar()
+        cursor = self.log_edit.cursorForPosition(QPoint(0, 0))
+        return (
+            scrollbar.value() if scrollbar else 0,
+            cursor.block().blockNumber(),
+            self.log_edit.cursorRect(cursor).y(),
+        )
+
+    def _restore_view_state(self, state):
+        if self.auto_scroll:
+            self.scroll_to_bottom()
+            return
+        if state is None:
+            return
+        value, block_number, block_y = state
+        scrollbar = self.log_edit.verticalScrollBar()
+        if scrollbar:
+            scrollbar.setValue(min(value, scrollbar.maximum()))
+        block = self.log_edit.document().findBlockByNumber(block_number)
+        if block.isValid():
+            cursor = QTextCursor(block)
+            delta = self.log_edit.cursorRect(cursor).y() - block_y
+            if scrollbar and delta:
+                scrollbar.setValue(scrollbar.value() + delta)
+
     def _show_filtered_blocks(self, matched_set):
         current = self.log_edit.document()
         document = self._unfiltered_document.clone(self)
+        document.setDefaultFont(self._unfiltered_document.defaultFont())
         if len(self.all_logs) not in (0, document.blockCount()):
             document.deleteLater()
             return False
@@ -1161,9 +1208,7 @@ class SerialLogPanel(QFrame):
     def _show_filtered_html(self, html_list):
         if self._unfiltered_document is not None:
             current = self.log_edit.document()
-            document = QTextDocument(self)
-            document.setDefaultStyleSheet(log_document_style())
-            document.setMaximumBlockCount(current.maximumBlockCount())
+            document = self._new_log_document(current.maximumBlockCount())
             self._append_document_html(document, html_list)
             self.log_edit.setUpdatesEnabled(False)
             self.log_edit.setDocument(document)
@@ -1175,8 +1220,10 @@ class SerialLogPanel(QFrame):
             self._append_html_batch(html_list)
 
     def _restore_unfiltered_view(self):
+        view_state = self._unfiltered_view_state
         if self._unfiltered_document is None:
             self.rebuild_view()
+            self._restore_view_state(view_state)
             return
         self._flush_unfiltered_pending(batch_size=None)
         current = self.log_edit.document()
@@ -1187,8 +1234,7 @@ class SerialLogPanel(QFrame):
             self.log_edit.setDocument(document)
             self.log_edit.setUpdatesEnabled(True)
             current.deleteLater()
-        if self.auto_scroll:
-            self.scroll_to_bottom()
+        self._restore_view_state(view_state)
 
     def is_filter_active(self):
         if not self.filter_row.isVisible():
@@ -1205,6 +1251,7 @@ class SerialLogPanel(QFrame):
                 and self.filter_applied_highlight_only)
 
     def rebuild_view(self):
+        view_state = self._capture_view_state()
         if self.is_filter_active():
             if self._unfiltered_document is not None:
                 self.pending_html.clear()
@@ -1214,6 +1261,7 @@ class SerialLogPanel(QFrame):
                     [self.render_entry(html, line_no) for _raw, html, line_no in self.all_logs],
                 )
             self.apply_filter()
+            self._restore_view_state(view_state)
             return
         highlight_only = self.is_highlight_only_active()
         html_list = [
@@ -1224,8 +1272,7 @@ class SerialLogPanel(QFrame):
         self.log_edit.clear()
         self._append_document_html(self.log_edit.document(), html_list)
         self.log_edit.setUpdatesEnabled(True)
-        if self.auto_scroll:
-            self.scroll_to_bottom()
+        self._restore_view_state(view_state)
 
     # ------------------------------------------------------------------ Copy / Export / Clear
 
@@ -1311,6 +1358,7 @@ class SerialLogPanel(QFrame):
     def clear_logs(self):
         self.all_logs.clear()
         self.pending_html.clear()
+        self._unfiltered_view_state = None
         self.log_edit.clear()
         if self._unfiltered_document is not None:
             self._unfiltered_document.clear()
@@ -1452,6 +1500,13 @@ class SerialLogPanel(QFrame):
             self.scroll_to_bottom()
 
     def eventFilter(self, obj, event):
+        if self.filter_mode == "full" and event.type() == QEvent.KeyPress:
+            for spin in (self.filter_before_spin, self.filter_after_spin):
+                if obj is spin or obj is spin.lineEdit():
+                    if event.key() in (Qt.Key_Return, Qt.Key_Enter):
+                        spin.interpretText()
+                        self.apply_filter()
+                        return True
         # 搜索输入框/历史组合框：↑ 上一条历史 / ↓ 更新一条（弹窗展开时保持默认导航）
         if obj is self.filter_input or obj is self.filter_history_combo:
             if event.type() == QEvent.KeyPress and event.key() in (Qt.Key_Up, Qt.Key_Down):
@@ -1533,6 +1588,13 @@ class SerialLogPanel(QFrame):
     def set_display_font(self, font_family, font_size):
         self._display_font_family = font_family
         self._display_font_size = int(font_size)
+        font = self.log_edit.font()
+        if font_family:
+            font.setFamily(font_family)
+        font.setPixelSize(self._display_font_size)
+        self.log_edit.document().setDefaultFont(font)
+        if self._unfiltered_document is not None:
+            self._unfiltered_document.setDefaultFont(font)
         self.log_edit.setStyleSheet(
             log_edit_style(
                 font_family=font_family,
@@ -1541,6 +1603,7 @@ class SerialLogPanel(QFrame):
                 include_line_height=True,
             ) + SERIAL_SCROLLBAR_STYLE
         )
+        self.log_edit.setFont(font)
 
     def set_word_wrap(self, enabled):
         self.log_edit.setLineWrapMode(

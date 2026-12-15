@@ -111,6 +111,41 @@ def test_inline_mode_builds_connection_widgets():
     app.processEvents()
 
 
+def test_send_history_defaults_to_latest_and_survives_repeat_send():
+    import ui.modules.serialCom_module.mixins.connection_mixin as cm
+
+    cm.DEBUG_MOCK = True
+    app = _ensure_app()
+    w = _SmokeWidget()
+    w.init_serial_connection(mode=MODE_FULL, prefix="RepeatSend")
+    root = QVBoxLayout(w)
+    w.complete_serialComWidget(root)
+    w._sc_apply_persisted_state({
+        "version": "2.0",
+        "send_history": ["latest command", "older command"],
+    })
+
+    assert w._sc_send_input.text() == "latest command"
+    assert w._sc_history_combo.currentIndex() == 0
+
+    w._sc_active_log_panel_index = 0
+    w._sc_tx_display_hex = False
+    w._sc_line_by_line = False
+    w._sc_show_send = True
+    w._sc_send_to_focused_panel = lambda *args, **kwargs: True
+    w._sc_send_input.setText("repeat command")
+    w._sc_on_send()
+    w._sc_on_send()
+
+    assert w._sc_send_input.text() == "repeat command"
+    assert w._sc_history_combo.currentIndex() == 0
+    assert w._sc_send_history == ["repeat command", "latest command", "older command"]
+
+    w.close_serial()
+    w.deleteLater()
+    app.processEvents()
+
+
 def test_settings_dialog_open_is_deferred():
     app = _ensure_app()
     w = _SmokeWidget()
@@ -130,13 +165,43 @@ def test_settings_dialog_open_is_deferred():
     app.processEvents()
 
 
+def test_auto_detect_settings_scrolls_without_compressing_controls():
+    from PySide6.QtWidgets import QScrollArea
+
+    from ui.modules.serialCom_module.dialogs.settings_dialog import _SerialSettingsDialog
+
+    app = _ensure_app()
+    dlg = _SerialSettingsDialog()
+    dlg.setMinimumSize(0, 0)
+    dlg.resize(700, 420)
+    dlg.show()
+    dlg._tabs.setCurrentIndex(5)
+    app.processEvents()
+
+    scroll = dlg._tabs.widget(5)
+    assert isinstance(scroll, QScrollArea)
+    page = scroll.widget()
+    assert page.height() >= page.layout().minimumSize().height()
+    assert scroll.verticalScrollBar().maximum() > 0
+    assert dlg.auto_detect_lock_spin.height() >= 26
+    assert dlg.auto_detect_bad_windows_spin.height() >= 26
+    assert dlg.auto_detect_window_ms_spin.height() >= 26
+    assert dlg.auto_detect_confirm_spin.height() >= 26
+
+    dlg.close()
+    dlg.deleteLater()
+    app.processEvents()
+
+
 def _run_standalone():
     failed = False
     for name, fn in [
         ("test_compile_mixin_files", test_compile_mixin_files),
         ("test_assembly_builds_all_sections", test_assembly_builds_all_sections),
         ("test_inline_mode_builds_connection_widgets", test_inline_mode_builds_connection_widgets),
+        ("test_send_history_defaults_to_latest_and_survives_repeat_send", test_send_history_defaults_to_latest_and_survives_repeat_send),
         ("test_settings_dialog_open_is_deferred", test_settings_dialog_open_is_deferred),
+        ("test_auto_detect_settings_scrolls_without_compressing_controls", test_auto_detect_settings_scrolls_without_compressing_controls),
     ]:
         try:
             fn()

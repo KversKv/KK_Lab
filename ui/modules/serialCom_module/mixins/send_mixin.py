@@ -542,11 +542,10 @@ class SendMixin:
         self._sc_history_combo.blockSignals(True)
         self._sc_history_combo.clear()
         self._sc_history_combo.addItems(self._sc_send_history)
-        self._sc_history_combo.setCurrentIndex(-1)
+        self._sc_history_combo.setCurrentIndex(0)
         self._sc_history_combo.blockSignals(False)
 
         self._sc_hist_nav_reset()
-        self._sc_send_input.clear()
 
     def _sc_primary_send(self, data) -> bool:
         """主面板专属发送：只走 primary 会话/主连接，不随 manager 活跃会话漂移到额外面板。"""

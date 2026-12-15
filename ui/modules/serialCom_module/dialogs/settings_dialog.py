@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QGridLayout,
     QHBoxLayout,
     QLabel,
+    QLayout,
     QLineEdit,
     QPushButton,
     QScrollArea,
@@ -37,6 +38,21 @@ from ui.modules.serialCom_module.file_dialog_memory import last_dir, remember_di
 
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
+    ("2026-12-15", [
+        "Filter now preserves the configured log font and size.",
+        "Removing Filter now restores the previous log reading position.",
+        "Filter Before/After inputs no longer truncate multi-digit values, and their values are restored after restart.",
+        "Press Enter in Filter Before/After inputs to apply the filter immediately.",
+        "Auto-Detect settings now scroll at smaller window sizes or higher display scaling instead of compressing Thresholds and Timing.",
+        "The send box now keeps the last sent command and restores the latest command on startup for quick repeated sending.",
+    ], [
+        "Filter 启用后保持日志字体和字号不变。",
+        "取消 Filter 后恢复之前的日志阅读位置。",
+        "Filter 的 Before/After 多位数字不再被截断，数值在重启后保留。",
+        "在 Filter 的 Before/After 输入框按回车可立即应用过滤。",
+        "Auto-Detect 设置在窗口较小或显示缩放较高时改为滚动显示，避免 Thresholds 和 Timing 被纵向压缩。",
+        "发送区发送后保留刚发送的内容，启动时默认显示最新历史指令，便于重复发送。",
+    ]),
     ("2026-12-14", [
         "Fixed a Windows crash that could occur when opening Settings from a mouse input callback.",
     ], [
@@ -484,6 +500,7 @@ class _SerialSettingsDialog(_FramelessChromeDialog):
     def _build_tab_auto_detect(self):
         page = QWidget()
         layout = QVBoxLayout(page)
+        layout.setSizeConstraint(QLayout.SetMinimumSize)
         layout.setContentsMargins(14, 14, 14, 14)
         layout.setSpacing(12)
 
@@ -581,7 +598,13 @@ class _SerialSettingsDialog(_FramelessChromeDialog):
         layout.addLayout(time_grid)
 
         layout.addStretch()
-        return page
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setStyleSheet(transparent_scroll_area_style() + SERIAL_SCROLLBAR_STYLE)
+        scroll.setWidget(page)
+        return scroll
 
     # ---- tab: Update Log ----
 

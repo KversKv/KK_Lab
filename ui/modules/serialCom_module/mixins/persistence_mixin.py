@@ -56,6 +56,8 @@ class PersistenceMixin:
                 "show_line_num": False,
                 "display_font": "Consolas",
                 "display_font_size": 11,
+                "filter_before": 0,
+                "filter_after": 0,
                 "word_wrap": True,
                 "max_log_lines": self._SC_MAX_LOG_LINES_DEFAULT,
                 "auto_scroll_default": True,
@@ -377,6 +379,8 @@ class PersistenceMixin:
             "flow_control": flow_ctrl,
             "auto_detect_config": auto_detect_config,
         })
+        filter_before_spin = getattr(self, "_sc_filter_before_spin", None)
+        filter_after_spin = getattr(self, "_sc_filter_after_spin", None)
         persisted["ui"].update({
             "rx_display_hex": getattr(self, "_sc_rx_display_hex", False),
             "tx_display_hex": getattr(self, "_sc_tx_display_hex", False),
@@ -392,6 +396,8 @@ class PersistenceMixin:
             "show_line_num": getattr(self, "_sc_show_line_num", False),
             "display_font": getattr(self, "_sc_display_font", "Consolas"),
             "display_font_size": getattr(self, "_sc_display_font_size", 11),
+            "filter_before": filter_before_spin.value() if filter_before_spin is not None else 0,
+            "filter_after": filter_after_spin.value() if filter_after_spin is not None else 0,
             "word_wrap": getattr(self, "_sc_word_wrap", True),
             "max_log_lines": getattr(self, "_sc_max_log_lines", self._SC_MAX_LOG_LINES_DEFAULT),
             "auto_scroll_default": getattr(self, "_sc_auto_scroll_default", True),
@@ -546,6 +552,10 @@ class PersistenceMixin:
                 ):
                     if key in ui_cfg:
                         setattr(self, attr, ui_cfg[key])
+                if hasattr(self, "_sc_filter_before_spin"):
+                    self._sc_filter_before_spin.setValue(int(ui_cfg.get("filter_before", 0)))
+                if hasattr(self, "_sc_filter_after_spin"):
+                    self._sc_filter_after_spin.setValue(int(ui_cfg.get("filter_after", 0)))
                 if "primary_panel_title" in ui_cfg:
                     title = str(ui_cfg.get("primary_panel_title") or "Serial Log")
                     self._sc_primary_panel_title = title
@@ -573,7 +583,7 @@ class PersistenceMixin:
                     self._sc_history_combo.blockSignals(True)
                     self._sc_history_combo.clear()
                     self._sc_history_combo.addItems(self._sc_send_history)
-                    self._sc_history_combo.setCurrentIndex(-1)
+                    self._sc_history_combo.setCurrentIndex(0 if self._sc_send_history else -1)
                     self._sc_history_combo.blockSignals(False)
                 self._sc_hist_nav_reset()
 
@@ -626,7 +636,7 @@ class PersistenceMixin:
                     self._sc_history_combo.blockSignals(True)
                     self._sc_history_combo.clear()
                     self._sc_history_combo.addItems(self._sc_send_history)
-                    self._sc_history_combo.setCurrentIndex(-1)
+                    self._sc_history_combo.setCurrentIndex(0 if self._sc_send_history else -1)
                     self._sc_history_combo.blockSignals(False)
                 self._sc_hist_nav_reset()
 

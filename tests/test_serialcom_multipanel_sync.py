@@ -320,8 +320,12 @@ def test_multipanel_layout_persist_restore():
     app.processEvents()
     assert win1.is_connected(), "w1 独立浮窗 Mock 连接失败"
 
+    w1._sc_filter_before_spin.setValue(12)
+    w1._sc_filter_after_spin.setValue(34)
     state = w1._sc_collect_persisted_state()
     json.dumps(state)  # 必须可 JSON 序列化
+    assert state["ui"]["filter_before"] == 12
+    assert state["ui"]["filter_after"] == 34
     assert len(state.get("extra_panels", [])) == 1, "未采集到额外面板"
     assert state["extra_panels"][0]["port"] == "COM5", "面板端口采集错误"
     assert state["extra_panels"][0]["connected"] is True, "面板连接态采集错误"
@@ -349,6 +353,8 @@ def test_multipanel_layout_persist_restore():
     w2._sc_apply_persisted_state(state)
     app.processEvents()
 
+    assert w2._sc_filter_before_spin.value() == 12
+    assert w2._sc_filter_after_spin.value() == 34
     assert len(w2._sc_extra_log_panels) == 1, "额外面板未恢复"
     rp = w2._sc_extra_log_panels[0]
     assert rp["config"].get("port") == "COM5", "恢复面板端口错误"
@@ -457,6 +463,95 @@ def test_filter_incremental_updates_and_fast_restore():
     app.processEvents()
 
 
+def test_filter_context_return_applies():
+    from PySide6.QtCore import Qt
+    from PySide6.QtTest import QTest
+
+    from ui.modules.serialCom_module.serial_log_panel import SerialLogPanel
+
+    app = _ensure_app()
+    panel = SerialLogPanel()
+    panel.show()
+    for i in range(12):
+        suffix = "MATCH" if i % 2 == 0 else "skip"
+        panel.append_log(f"[RX] line {i} {suffix}")
+    while panel.pending_html:
+        panel.flush_pending()
+    panel.set_filter_visible(True)
+    panel.filter_input.setText("MATCH")
+
+    panel.filter_before_spin.setValue(1)
+    QTest.keyClick(panel.filter_before_spin, Qt.Key_Return)
+    app.processEvents()
+    assert panel.filter_applied_before == 1
+    assert panel.filter_applied_after == 0
+
+    panel.filter_after_spin.setValue(2)
+    QTest.keyClick(panel.filter_after_spin.lineEdit(), Qt.Key_Return)
+    app.processEvents()
+    assert panel.filter_applied_before == 1
+    assert panel.filter_applied_after == 2
+
+    panel.close()
+    panel.deleteLater()
+    app.processEvents()
+
+
+def test_filter_preserves_font_scroll_and_context_values():
+    from PySide6.QtCore import QPoint
+
+    from ui.modules.serialCom_module.serial_log_panel import SerialLogPanel
+
+    app = _ensure_app()
+    panel = SerialLogPanel()
+    panel.resize(720, 260)
+    panel.set_display_font("Consolas", 13)
+    panel.show()
+    for i in range(120):
+        suffix = "MATCH" if i % 2 == 0 else "skip"
+        panel.append_log(f"[RX] line {i} {suffix}")
+    while panel.pending_html:
+        panel.flush_pending()
+    app.processEvents()
+
+    panel._on_scroll_btn_clicked(False)
+    scrollbar = panel.log_edit.verticalScrollBar()
+    scrollbar.setValue(scrollbar.maximum() // 2)
+    app.processEvents()
+
+    def top_state():
+        cursor = panel.log_edit.cursorForPosition(QPoint(0, 0))
+        return cursor.block().text(), panel.log_edit.cursorRect(cursor).y()
+
+    expected_top = top_state()
+    expected_doc_font = panel.log_edit.document().defaultFont()
+    expected_edit_font = panel.log_edit.font()
+
+    for before, after in ((0, 0), (12, 34)):
+        panel.set_filter_visible(True)
+        app.processEvents()
+        panel.filter_before_spin.setValue(before)
+        panel.filter_after_spin.setValue(after)
+        assert panel.filter_before_spin.width() >= panel.filter_before_spin.sizeHint().width()
+        assert panel.filter_after_spin.width() >= panel.filter_after_spin.sizeHint().width()
+
+        panel.filter_input.setText("MATCH")
+        panel.apply_filter()
+        app.processEvents()
+        assert panel.log_edit.document().defaultFont() == expected_doc_font
+        assert panel.log_edit.font() == expected_edit_font
+
+        panel.set_filter_visible(False)
+        app.processEvents()
+        assert top_state() == expected_top
+        assert panel.filter_before_spin.value() == before
+        assert panel.filter_after_spin.value() == after
+
+    panel.close()
+    panel.deleteLater()
+    app.processEvents()
+
+
 def _run_standalone():
     failed = False
     for name, fn in [
@@ -464,6 +559,8 @@ def _run_standalone():
         ("test_top_controls_follow_focus", test_top_controls_follow_focus),
         ("test_multipanel_layout_persist_restore", test_multipanel_layout_persist_restore),
         ("test_filter_incremental_updates_and_fast_restore", test_filter_incremental_updates_and_fast_restore),
+        ("test_filter_context_return_applies", test_filter_context_return_applies),
+        ("test_filter_preserves_font_scroll_and_context_values", test_filter_preserves_font_scroll_and_context_values),
     ]:
         try:
             fn()
