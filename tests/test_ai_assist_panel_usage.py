@@ -78,3 +78,72 @@ def test_panel_restores_switches_and_clears_usage(isolated_store):
         panel.deleteLater()
         service.deleteLater()
         _app.processEvents()
+
+
+def test_panel_adds_removes_and_sends_text_attachments(
+    isolated_store, monkeypatch, tmp_path
+):
+    md_path = tmp_path / "notes.md"
+    md_path.write_text("# Notes\nalpha", encoding="utf-8")
+    txt_path = tmp_path / "log.txt"
+    txt_path.write_text("第一行\nbeta", encoding="gb18030")
+
+    service = AIService(_settings())
+    panel = AIAssistPanel(service)
+    try:
+        panel.show()
+        _app.processEvents()
+        assert not panel._attach_btn.icon().isNull()
+        assert panel._attach_btn.geometry().x() < panel._select_btn.geometry().x()
+        selected_paths = [str(md_path), str(txt_path)]
+        monkeypatch.setattr(
+            "ui.ai.ai_assist_panel.QFileDialog.getOpenFileNames",
+            lambda *args: (selected_paths, "Text and Markdown (*.txt *.md)"),
+        )
+
+        panel._on_attach_clicked()
+        assert [item["name"] for item in panel._attachments] == [
+            "notes.md",
+            "log.txt",
+        ]
+        assert panel._attachments_area.isVisibleTo(panel)
+
+        txt_key = os.path.normcase(os.path.abspath(str(txt_path)))
+        panel._remove_attachment(txt_key)
+        assert [item["name"] for item in panel._attachments] == ["notes.md"]
+
+        panel._on_attach_clicked()
+        assert len(panel._attachments) == 2
+        assert {item["name"] for item in panel._attachments} == {
+            "notes.md",
+            "log.txt",
+        }
+
+        sent = []
+        monkeypatch.setattr(
+            service,
+            "send",
+            lambda user_text, **kwargs: sent.append((user_text, kwargs)),
+        )
+        panel._on_send_clicked()
+
+        assert len(sent) == 1
+        user_text, kwargs = sent[0]
+        assert user_text == "Please analyze the attached file(s)."
+        context = kwargs["extra_context"]
+        assert "[Attachment: notes.md]\n# Notes\nalpha" in context
+        assert "[Attachment: log.txt]\n第一行\nbeta" in context
+        assert panel._attachments == []
+        assert panel._attachments_layout.count() == 0
+        assert not panel._attachments_area.isVisibleTo(panel)
+        assert "Attachments: notes.md, log.txt" in panel._chat._user_bubbles[-1].text()
+
+        panel._input.setPlainText("Follow up")
+        panel._on_send_clicked()
+        assert sent[1] == ("Follow up", {"extra_context": ""})
+    finally:
+        panel._task_tray_timer.stop()
+        panel.close()
+        panel.deleteLater()
+        service.deleteLater()
+        _app.processEvents()

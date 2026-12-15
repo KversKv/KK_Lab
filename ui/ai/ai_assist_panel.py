@@ -87,6 +87,12 @@ _STOP_ICON = os.path.join(get_resource_base(), "resources", "icons", "square.svg
 _PANEL_ICON = os.path.join(_AI_SVG_DIR, "ai_panel.svg")
 _SPARKLES_ICON = os.path.join(_AI_SVG_DIR, "sparkles.svg")
 _INSPECT_ICON = os.path.join(_AI_SVG_DIR, "inspect.svg")
+_ATTACH_ICON = os.path.join(get_resource_base(), "resources", "icons", "plus.svg")
+_ATTACHMENT_FILE_ICON = os.path.join(
+    get_resource_base(), "resources", "icons", "file-text.svg"
+)
+_ATTACHMENT_SUFFIXES = {".txt", ".md"}
+_MAX_ATTACHMENT_BYTES = 1024 * 1024
 _ACTIVITY_ICON = os.path.join(_AI_SVG_DIR, "activity.svg")
 _CODE_ICON = os.path.join(_AI_SVG_DIR, "code.svg")
 _CLEAR_ICON = os.path.join(_AI_SVG_DIR, "clear.svg")
@@ -199,6 +205,30 @@ QPlainTextEdit#aiInput {
 }
 QPlainTextEdit#aiInput:focus {
     border: none;
+}
+QFrame#aiAttachmentChip {
+    background-color: #0e1b33;
+    border: 1px solid #1d2f52;
+    border-radius: 6px;
+}
+QLabel#aiAttachmentFileIcon, QLabel#aiAttachmentName {
+    background: transparent;
+    border: none;
+    color: #93c5fd;
+    font-size: 11px;
+}
+QPushButton#aiAttachmentRemove {
+    min-width: 18px;
+    min-height: 18px;
+    max-width: 18px;
+    max-height: 18px;
+    padding: 0px;
+    border: none;
+    border-radius: 4px;
+    background-color: transparent;
+}
+QPushButton#aiAttachmentRemove:hover {
+    background-color: #1e293b;
 }
 QPushButton#aiSendBtn {
     min-width: 26px;
@@ -848,6 +878,7 @@ class AIAssistPanel(QFrame):
         self._pending_waveform_text = ""
         self._pending_waveform_via_button = False
         self._pending_picked_context = ""
+        self._attachments: list[dict] = []
         self._transcript: list[dict] = []
         self._last_user_text = ""
         self._last_assistant_text = ""
@@ -896,7 +927,15 @@ class AIAssistPanel(QFrame):
         input_area.setObjectName("aiInputArea")
         input_layout = QVBoxLayout(input_area)
         input_layout.setContentsMargins(12, 6, 12, 6)
-        input_layout.setSpacing(0)
+        input_layout.setSpacing(6)
+
+        self._attachments_area = QFrame()
+        self._attachments_area.setObjectName("aiAttachmentsArea")
+        self._attachments_layout = _FlowLayout(spacing=6)
+        self._attachments_layout.setContentsMargins(0, 0, 0, 0)
+        self._attachments_area.setLayout(self._attachments_layout)
+        input_layout.addWidget(self._attachments_area)
+        self._attachments_area.setVisible(False)
 
         self._input = _InputEdit()
         self._input.setObjectName("aiInput")
@@ -1207,7 +1246,20 @@ class AIAssistPanel(QFrame):
 
         return layout
 
-    def _build_action_buttons(self) -> tuple[QPushButton, QPushButton, QPushButton]:
+    def _build_action_buttons(
+        self,
+    ) -> tuple[QPushButton, QPushButton, QPushButton, QPushButton]:
+        self._attach_btn = QPushButton()
+        self._attach_btn.setObjectName("aiToolIconBtn")
+        self._attach_btn.setCursor(QCursor(Qt.PointingHandCursor))
+        self._attach_btn.setToolTip("Add TXT or Markdown attachments to the next message")
+        if os.path.isfile(_ATTACH_ICON):
+            self._attach_btn.setIcon(tinted_svg_icon(_ATTACH_ICON, "#94a3b8", 14))
+            self._attach_btn.setIconSize(QSize(14, 14))
+        self._attach_btn.clicked.connect(
+            lambda _=False: QTimer.singleShot(0, self, self._on_attach_clicked)
+        )
+
         self._select_btn = QPushButton()
         self._select_btn.setObjectName("aiToolIconBtn")
         self._select_btn.setCursor(QCursor(Qt.PointingHandCursor))
@@ -1236,7 +1288,7 @@ class AIAssistPanel(QFrame):
             self._draft_btn.setIcon(tinted_svg_icon(_CODE_ICON, "#818cf8", 14))
             self._draft_btn.setIconSize(QSize(14, 14))
         self._draft_btn.clicked.connect(self._on_draft_clicked)
-        return self._select_btn, self._analyze_btn, self._draft_btn
+        return self._attach_btn, self._select_btn, self._analyze_btn, self._draft_btn
 
     def _build_send_bar(self) -> QHBoxLayout:
         layout = QHBoxLayout()
@@ -1371,32 +1423,35 @@ class AIAssistPanel(QFrame):
                 "No waveform data available to analyze; the assistant will be told not "
                 "to fabricate any waveform readings."
             )
-            self._record("user", text=text)
+            picked, attachments, extra_context, names = self._take_pending_context()
+            self._record("user", text=text, attachments=names)
             self._last_user_text = text
-            self._chat.add_user_message(text)
-            picked = self._take_picked_context()
+            self._chat.add_user_message(self._message_with_attachments(text, names))
             self._record_injected_context(
-                picked=picked, waveform_guard=_NO_WAVEFORM_GUARD
+                picked=picked,
+                attachments=attachments,
+                waveform_guard=_NO_WAVEFORM_GUARD,
             )
             self._service.send(
                 text,
-                extra_context=picked,
+                extra_context=extra_context,
                 waveform_context=_NO_WAVEFORM_GUARD,
             )
             return
         scope = self._format_waveform_scope(digest)
         if scope:
             self._chat.add_system_message(scope)
-        picked = self._take_picked_context()
-        if via_button:
-            self._record("user", text=f"[Send Waveform] {text}")
-            self._chat.add_user_message(f"[Send Waveform] {text}")
-        else:
-            self._record("user", text=text)
-            self._chat.add_user_message(text)
-        self._record_injected_context(digest=digest, picked=picked, scope=scope)
+        picked, attachments, extra_context, names = self._take_pending_context()
+        message_text = f"[Send Waveform] {text}" if via_button else text
+        self._record("user", text=message_text, attachments=names)
+        self._chat.add_user_message(
+            self._message_with_attachments(message_text, names)
+        )
+        self._record_injected_context(
+            digest=digest, picked=picked, attachments=attachments, scope=scope
+        )
         self._last_user_text = text
-        self._service.send_with_waveform(text, digest, extra_context=picked)
+        self._service.send_with_waveform(text, digest, extra_context=extra_context)
 
     @staticmethod
     def _format_waveform_scope(digest) -> str:
@@ -1537,6 +1592,7 @@ class AIAssistPanel(QFrame):
         self._service.clear_history()
         self._transcript.clear()
         self._pending_picked_context = ""
+        self._clear_attachments()
         self._pending_waveform_text = ""
         self._pending_waveform_via_button = False
         self._session_started_at = datetime.now()
@@ -1871,6 +1927,147 @@ class AIAssistPanel(QFrame):
             text += f": {message}"
         self._chat.add_system_message(text)
 
+    def _on_attach_clicked(self) -> None:
+        paths, _ = QFileDialog.getOpenFileNames(
+            self,
+            "Add Attachments",
+            "",
+            "Text and Markdown (*.txt *.md);;Text (*.txt);;Markdown (*.md)",
+        )
+        added = 0
+        for path in paths:
+            suffix = os.path.splitext(path)[1].lower()
+            if suffix not in _ATTACHMENT_SUFFIXES:
+                self._chat.add_system_message(
+                    f"Unsupported attachment type: {os.path.basename(path)}. "
+                    "Only TXT and MD files are supported."
+                )
+                continue
+            key = os.path.normcase(os.path.abspath(path))
+            if any(item["key"] == key for item in self._attachments):
+                continue
+            try:
+                if os.path.getsize(path) > _MAX_ATTACHMENT_BYTES:
+                    self._chat.add_system_message(
+                        f"Attachment skipped: {os.path.basename(path)} exceeds the 1 MiB limit."
+                    )
+                    continue
+                with open(path, "rb") as file:
+                    raw = file.read(_MAX_ATTACHMENT_BYTES + 1)
+                if len(raw) > _MAX_ATTACHMENT_BYTES:
+                    self._chat.add_system_message(
+                        f"Attachment skipped: {os.path.basename(path)} exceeds the 1 MiB limit."
+                    )
+                    continue
+                try:
+                    content = raw.decode("utf-8-sig")
+                except UnicodeDecodeError:
+                    content = raw.decode("gb18030")
+                content = content.replace("\r\n", "\n").replace("\r", "\n")
+            except (OSError, UnicodeError):
+                logger.error("读取附件失败: %s", path, exc_info=True)
+                self._chat.add_system_message(
+                    f"Failed to read attachment: {os.path.basename(path)}. "
+                    "Check that it is a UTF-8 or GB18030 text file."
+                )
+                continue
+
+            name = os.path.basename(path)
+            chip = self._make_attachment_chip(key, name, path)
+            self._attachments.append(
+                {
+                    "key": key,
+                    "name": name,
+                    "content": content,
+                    "chip": chip,
+                }
+            )
+            self._attachments_layout.addWidget(chip)
+            added += 1
+
+        if added:
+            self._attachments_area.setVisible(True)
+            self._chat.add_system_message(
+                f"Attached {added} file(s); they will be sent with the next message."
+            )
+            self._input.setFocus()
+
+    def _make_attachment_chip(self, key: str, name: str, path: str) -> QFrame:
+        chip = QFrame()
+        chip.setObjectName("aiAttachmentChip")
+        chip.setToolTip(path)
+        layout = QHBoxLayout(chip)
+        layout.setContentsMargins(6, 2, 2, 2)
+        layout.setSpacing(4)
+
+        file_icon = QLabel()
+        file_icon.setObjectName("aiAttachmentFileIcon")
+        file_icon.setFixedSize(12, 12)
+        if os.path.isfile(_ATTACHMENT_FILE_ICON):
+            file_icon.setPixmap(
+                tinted_svg_pixmap(_ATTACHMENT_FILE_ICON, "#60a5fa", 12)
+            )
+        layout.addWidget(file_icon)
+
+        label = QLabel()
+        label.setObjectName("aiAttachmentName")
+        label.setText(QFontMetrics(label.font()).elidedText(name, Qt.ElideMiddle, 140))
+        label.setToolTip(path)
+        layout.addWidget(label)
+
+        remove_btn = QPushButton()
+        remove_btn.setObjectName("aiAttachmentRemove")
+        remove_btn.setCursor(QCursor(Qt.PointingHandCursor))
+        remove_btn.setToolTip("Remove attachment")
+        if os.path.isfile(_CLOSE_ICON):
+            remove_btn.setIcon(tinted_svg_icon(_CLOSE_ICON, "#94a3b8", 10))
+            remove_btn.setIconSize(QSize(10, 10))
+        remove_btn.clicked.connect(
+            lambda _=False, attachment_key=key: self._remove_attachment(attachment_key)
+        )
+        layout.addWidget(remove_btn)
+        return chip
+
+    def _remove_attachment(self, key: str) -> None:
+        for index, item in enumerate(self._attachments):
+            if item["key"] != key:
+                continue
+            chip = item["chip"]
+            self._attachments_layout.removeWidget(chip)
+            chip.deleteLater()
+            del self._attachments[index]
+            break
+        self._attachments_area.setVisible(bool(self._attachments))
+        self._input.setFocus()
+
+    def _clear_attachments(self) -> None:
+        self._attachments.clear()
+        while self._attachments_layout.count():
+            item = self._attachments_layout.takeAt(0)
+            widget = item.widget()
+            if widget is not None:
+                widget.deleteLater()
+        self._attachments_area.setVisible(False)
+
+    def _take_pending_context(self) -> tuple[str, str, str, list[str]]:
+        picked = self._take_picked_context()
+        attachment_context = "\n\n".join(
+            f"[Attachment: {item['name']}]\n{item['content']}"
+            for item in self._attachments
+        )
+        names = [item["name"] for item in self._attachments]
+        self._clear_attachments()
+        combined = "\n\n".join(
+            part for part in (picked, attachment_context) if part
+        )
+        return picked, attachment_context, combined, names
+
+    @staticmethod
+    def _message_with_attachments(text: str, names: list[str]) -> str:
+        if not names:
+            return text
+        return f"{text}\n\nAttachments: {', '.join(names)}"
+
     def attach_picked_context(self, label: str, content: str) -> None:
         """元素拾取器注入：把页面拾取到的内容挂为下一次发送的附带上下文。
 
@@ -1915,6 +2112,7 @@ class AIAssistPanel(QFrame):
         *,
         digest=None,
         picked: str = "",
+        attachments: str = "",
         scope: str = "",
         waveform_guard: str = "",
     ) -> None:
@@ -1938,6 +2136,8 @@ class AIAssistPanel(QFrame):
             blocks.append({"source": "无波形守卫", "text": waveform_guard})
         if picked:
             blocks.append({"source": "页面拾取内容", "text": picked})
+        if attachments:
+            blocks.append({"source": "附件内容", "text": attachments})
         if not blocks:
             return
         self._record("context", scope=scope or "", blocks=blocks)
@@ -1989,18 +2189,20 @@ class AIAssistPanel(QFrame):
             self._service.cancel()
             return
         text = self._input.toPlainText().strip()
-        if not text:
+        if not text and not self._attachments:
             return
+        if not text:
+            text = "Please analyze the attached file(s)."
         self._input.clear()
         if self._waveform_provider_cb is not None:
             self._start_digest_send(text, via_button=False)
             return
-        self._record("user", text=text)
+        picked, attachments, extra_context, names = self._take_pending_context()
+        self._record("user", text=text, attachments=names)
         self._last_user_text = text
-        self._chat.add_user_message(text)
-        picked = self._take_picked_context()
-        self._record_injected_context(picked=picked)
-        self._service.send(text, extra_context=picked)
+        self._chat.add_user_message(self._message_with_attachments(text, names))
+        self._record_injected_context(picked=picked, attachments=attachments)
+        self._service.send(text, extra_context=extra_context)
 
     def _on_analyze_clicked(self) -> None:
         level = self._level_combo.currentText()
@@ -2274,6 +2476,7 @@ class AIAssistPanel(QFrame):
         self._analyze_btn.setEnabled(not busy)
         self._draft_btn.setEnabled(not busy)
         self._select_btn.setEnabled(not busy)
+        self._attach_btn.setEnabled(not busy)
         if busy:
             self._waveform_btn.setEnabled(False)
             if getattr(self, "_stop_icon", None) is not None:
