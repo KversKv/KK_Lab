@@ -10,7 +10,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from PySide6.QtWidgets import QApplication  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 
 from core.ai import conversation_store as store  # noqa: E402
 from core.ai.ai_service import AIService  # noqa: E402
@@ -178,6 +178,19 @@ def test_panel_extracts_text_pdf_and_rejects_blank_pdf(
         panel._on_attach_clicked()
 
         assert len(panel._attachments) == 1
+        chip = panel._attachments[0]["chip"]
+        panel.show()
+        _app.processEvents()
+        name_label = chip.findChild(QLabel, "aiAttachmentName")
+        assert name_label.text() == "sample.pdf"
+        assert chip.findChild(QLabel, "aiAttachmentMeta").text() == (
+            f"PDF · {panel._format_attachment_size(pdf_path.stat().st_size)}"
+        )
+        assert chip.findChild(QLabel, "aiAttachmentIconWrap").property("kind") == "pdf"
+        assert chip.width() == 200
+        assert chip.height() == 48
+        assert not chip.grab().isNull()
+
         content = panel._attachments[0]["content"]
         assert "[Page 1]" in content
         assert "Hello PDF" in content

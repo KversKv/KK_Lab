@@ -132,6 +132,11 @@ QFrame#aiInputArea {
     background-color: transparent;
     border: none;
 }
+QFrame#aiAttachmentsArea {
+    background-color: transparent;
+    border: none;
+    padding: 0px;
+}
 QFrame#aiControlsArea {
     background-color: transparent;
     border: none;
@@ -207,28 +212,55 @@ QPlainTextEdit#aiInput:focus {
     border: none;
 }
 QFrame#aiAttachmentChip {
-    background-color: #0e1b33;
-    border: 1px solid #1d2f52;
+    min-width: 198px;
+    min-height: 46px;
+    max-width: 198px;
+    max-height: 46px;
+    padding: 0px;
+    background-color: #202124;
+    border: 1px solid #3a3b3e;
+    border-radius: 8px;
+}
+QFrame#aiAttachmentChip:hover {
+    background-color: #28292c;
+    border-color: #4b5563;
+}
+QLabel#aiAttachmentIconWrap {
+    background-color: #172a4f;
+    border: none;
     border-radius: 6px;
 }
-QLabel#aiAttachmentFileIcon, QLabel#aiAttachmentName {
+QLabel#aiAttachmentIconWrap[kind="pdf"] {
+    background-color: #3f1d1d;
+}
+QLabel#aiAttachmentIconWrap[kind="md"] {
+    background-color: #292144;
+}
+QLabel#aiAttachmentName {
     background: transparent;
     border: none;
-    color: #93c5fd;
-    font-size: 11px;
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 500;
+}
+QLabel#aiAttachmentMeta {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    font-size: 10px;
 }
 QPushButton#aiAttachmentRemove {
-    min-width: 18px;
-    min-height: 18px;
-    max-width: 18px;
-    max-height: 18px;
+    min-width: 16px;
+    min-height: 16px;
+    max-width: 16px;
+    max-height: 16px;
     padding: 0px;
     border: none;
     border-radius: 4px;
     background-color: transparent;
 }
 QPushButton#aiAttachmentRemove:hover {
-    background-color: #1e293b;
+    background-color: #3a3b3e;
 }
 QPushButton#aiSendBtn {
     min-width: 26px;
@@ -640,6 +672,25 @@ class _InputEdit(QPlainTextEdit):
             self.submitted.emit()
             return
         super().keyPressEvent(event)
+
+
+class _AttachmentNameLabel(QLabel):
+    def __init__(self, text: str, parent=None):
+        super().__init__(text, parent)
+        self._full_text = text
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.width() > 0:
+            self.setText(
+                self.fontMetrics().elidedText(
+                    self._full_text, Qt.ElideMiddle, self.width()
+                )
+            )
 
 
 class _PressScaleButton(QPushButton):
@@ -1961,7 +2012,8 @@ class AIAssistPanel(QFrame):
             if any(item["key"] == key for item in self._attachments):
                 continue
             try:
-                if os.path.getsize(path) > _MAX_ATTACHMENT_BYTES:
+                size = os.path.getsize(path)
+                if size > _MAX_ATTACHMENT_BYTES:
                     self._chat.add_system_message(
                         f"Attachment skipped: {os.path.basename(path)} exceeds the 1 MiB limit."
                     )
@@ -2002,7 +2054,7 @@ class AIAssistPanel(QFrame):
                 continue
 
             name = os.path.basename(path)
-            chip = self._make_attachment_chip(key, name, path)
+            chip = self._make_attachment_chip(key, name, path, suffix, size)
             self._attachments.append(
                 {
                     "key": key,
@@ -2021,41 +2073,61 @@ class AIAssistPanel(QFrame):
             )
             self._input.setFocus()
 
-    def _make_attachment_chip(self, key: str, name: str, path: str) -> QFrame:
+    def _make_attachment_chip(
+        self, key: str, name: str, path: str, suffix: str, size: int
+    ) -> QFrame:
+        kind = suffix.removeprefix(".").lower()
         chip = QFrame()
         chip.setObjectName("aiAttachmentChip")
         chip.setToolTip(path)
         layout = QHBoxLayout(chip)
-        layout.setContentsMargins(6, 2, 2, 2)
-        layout.setSpacing(4)
+        layout.setContentsMargins(8, 6, 6, 6)
+        layout.setSpacing(8)
 
-        file_icon = QLabel()
-        file_icon.setObjectName("aiAttachmentFileIcon")
-        file_icon.setFixedSize(12, 12)
+        icon_wrap = QLabel()
+        icon_wrap.setObjectName("aiAttachmentIconWrap")
+        icon_wrap.setProperty("kind", kind)
+        icon_wrap.setFixedSize(30, 30)
+        icon_wrap.setAlignment(Qt.AlignCenter)
+        icon_color = {"pdf": "#f87171", "md": "#c4b5fd"}.get(kind, "#60a5fa")
         if os.path.isfile(_ATTACHMENT_FILE_ICON):
-            file_icon.setPixmap(
-                tinted_svg_pixmap(_ATTACHMENT_FILE_ICON, "#60a5fa", 12)
+            icon_wrap.setPixmap(
+                tinted_svg_pixmap(_ATTACHMENT_FILE_ICON, icon_color, 16)
             )
-        layout.addWidget(file_icon)
+        layout.addWidget(icon_wrap, 0, Qt.AlignVCenter)
 
-        label = QLabel()
+        text_layout = QVBoxLayout()
+        text_layout.setContentsMargins(0, 0, 0, 0)
+        text_layout.setSpacing(1)
+        label = _AttachmentNameLabel(name)
         label.setObjectName("aiAttachmentName")
-        label.setText(QFontMetrics(label.font()).elidedText(name, Qt.ElideMiddle, 140))
         label.setToolTip(path)
-        layout.addWidget(label)
+        text_layout.addWidget(label)
+        meta = QLabel(f"{kind.upper()} · {self._format_attachment_size(size)}")
+        meta.setObjectName("aiAttachmentMeta")
+        text_layout.addWidget(meta)
+        layout.addLayout(text_layout, 1)
 
         remove_btn = QPushButton()
         remove_btn.setObjectName("aiAttachmentRemove")
         remove_btn.setCursor(QCursor(Qt.PointingHandCursor))
         remove_btn.setToolTip("Remove attachment")
         if os.path.isfile(_CLOSE_ICON):
-            remove_btn.setIcon(tinted_svg_icon(_CLOSE_ICON, "#94a3b8", 10))
+            remove_btn.setIcon(tinted_svg_icon(_CLOSE_ICON, "#64748b", 10))
             remove_btn.setIconSize(QSize(10, 10))
         remove_btn.clicked.connect(
             lambda _=False, attachment_key=key: self._remove_attachment(attachment_key)
         )
-        layout.addWidget(remove_btn)
+        layout.addWidget(remove_btn, 0, Qt.AlignTop)
         return chip
+
+    @staticmethod
+    def _format_attachment_size(size: int) -> str:
+        if size >= 1024 * 1024:
+            return f"{size / (1024 * 1024):.1f} MB"
+        if size >= 1024:
+            return f"{size / 1024:.1f} KB"
+        return f"{size} B"
 
     def _remove_attachment(self, key: str) -> None:
         for index, item in enumerate(self._attachments):
