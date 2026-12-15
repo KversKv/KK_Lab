@@ -138,6 +138,8 @@ class CommandBar(QFrame):
             except (AttributeError, RuntimeError):
                 pass
         self._subpage = subpage
+        self._title_label.setText(
+            getattr(subpage, "DISPLAY_NAME", subpage.MODULE_TYPE.upper()))
         subpage.connectionStateChanged.connect(self._refresh_pills)
         self._refresh_pills()
         self.set_config_name(subpage.config_display_name())

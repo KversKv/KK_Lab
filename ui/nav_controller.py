@@ -127,7 +127,9 @@ class NavController:
         self.current_pmu_tool_key = "1811"
         self.current_vmin_hunter_key = "hunt"
 
-        self.module_test_tab_map = {"ldo": 0, "dcdc": 1}
+        self.module_test_tab_map = {
+            "ldo": 0, "dcdc": 1, "single_ldo": 2, "single_dcdc": 3,
+        }
 
         self.vmin_hunter_tab_map = {"hunt": 0, "single_test": 1}
 
@@ -422,8 +424,10 @@ class NavController:
         self.consumption_submenu.installEventFilter(self._host)
 
         self.module_test_submenu = SidebarSubMenu([
-            ("ldo", "LDO"),
-            ("dcdc", "DCDC"),
+            ("ldo", "BES LDO"),
+            ("dcdc", "BES DCDC"),
+            ("single_ldo", "Single LDO"),
+            ("single_dcdc", "Single DCDC"),
         ], parent=self._host)
         self.module_test_submenu.item_clicked.connect(self._on_module_test_submenu_clicked)
         self.module_test_btn.installEventFilter(self._host)

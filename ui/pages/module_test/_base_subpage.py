@@ -1,4 +1,4 @@
-"""Module Test 子页面基类（LDO / DCDC 共用）——装配 + 对外契约 + run flow。
+"""Module Test 子页面基类（四个模块共用）——装配 + 对外契约 + run flow。
 
 布局（P3）：InfoBanner ×2 → LeftRail(连接/DUT Card) + QSplitter(TestPlanPanel
 | DetailDock 结果/日志) → RunControlBar。子类仅靠 5 个类属性差异化
@@ -50,7 +50,7 @@ _logger = get_logger(__name__)
 
 class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
                             OscilloscopeConnectionMixin, ModuleTestAIContract):
-    """LDO/DCDC 子页面共用基类（装配 + 契约 + run flow）。"""
+    """Module Test 子页面共用基类（装配 + 契约 + run flow）。"""
 
     MODULE_TYPE: str = ""
     PAGE_KEY: str = ""
@@ -609,7 +609,9 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
             self._save_config_to(path, chip_version=chip_version)
 
     def _on_open_config(self) -> None:
-        dlg = ConfigManagerDialog(self._store.configs_root(), self.MODULE_TYPE, parent=self)
+        dlg = ConfigManagerDialog(
+            self._store.configs_root(), self.MODULE_TYPE, parent=self,
+            display_name=getattr(self, "DISPLAY_NAME", self.MODULE_TYPE.upper()))
         if dlg.exec() != ConfigManagerDialog.Accepted:
             return
         self._apply_selected_config(dlg)
@@ -647,7 +649,9 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
             QTimer.singleShot(0, self._config_banner.show)
 
     def _show_config_manager_modeless(self) -> None:
-        dlg = ConfigManagerDialog(self._store.configs_root(), self.MODULE_TYPE, parent=self)
+        dlg = ConfigManagerDialog(
+            self._store.configs_root(), self.MODULE_TYPE, parent=self,
+            display_name=getattr(self, "DISPLAY_NAME", self.MODULE_TYPE.upper()))
         dlg.setAttribute(Qt.WA_DeleteOnClose)
         dlg.setModal(False)
         dlg.accepted.connect(lambda: self._apply_selected_config(dlg))

@@ -188,7 +188,7 @@ class ModuleConfigStore:
                  for k, v in self._judge.items() if isinstance(v, dict)}
                 if self._judge is not None else {}),
         }
-        if self._module_type == "ldo":
+        if self._module_type in ("ldo", "single_ldo"):
             config["vin_v"] = dut.vin_bias_spin.value()
         return config
 
@@ -234,7 +234,7 @@ class ModuleConfigStore:
             _idx = int(cfg["scope_vout_channel"]) - 1
             if 0 <= _idx < dut.scope_vout_ch_combo.count():
                 dut.scope_vout_ch_combo.setCurrentIndex(_idx)
-        if self._module_type == "ldo" and "vin_v" in cfg:
+        if self._module_type in ("ldo", "single_ldo") and "vin_v" in cfg:
             dut.vin_bias_spin.setValue(float(cfg["vin_v"]))
         if "vout_nominal_mv" in cfg:
             dut.vout_nominal_spin.setValue(int(cfg["vout_nominal_mv"]))
@@ -271,9 +271,11 @@ class ModuleConfigStore:
                 {k: dict(v) for k, v in overrides.items()
                  if k in self._registry and isinstance(v, dict)})
             # LDO 固定偏置已收敛到 DUT 配置，清除旧配置中的项级 VIN 覆盖
-            if self._module_type == "ldo":
-                for key in ("ldo_ripple", "ldo_load_reg", "ldo_current_limit",
-                            "ldo_quiescent", "ldo_output_noise"):
+            if self._module_type in ("ldo", "single_ldo"):
+                prefix = "single_ldo" if self._module_type == "single_ldo" else "ldo"
+                for key in (f"{prefix}_ripple", f"{prefix}_load_reg",
+                            f"{prefix}_current_limit", f"{prefix}_quiescent",
+                            f"{prefix}_output_noise"):
                     values = self._overrides.get(key)
                     if values is None:
                         continue

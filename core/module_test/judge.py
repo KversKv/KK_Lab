@@ -96,7 +96,7 @@ _PSRR_METRICS = (_m("psrr_db", "PSRR", "dB", col=1),)  # rows=[Freq, PSRR]
 _CURRENT_LIMIT_METRICS = (_m("current_limit_ma", "Current Limit", "mA"),)
 
 #: 各测试项可判定指标（键 = ITEMS_REGISTRY 的 item_key）。
-#: measured 结构以 core/module_test/{ldo,dcdc}/items 与 _common.py 实际产出为准；
+#: measured 结构以 core/module_test/{ldo,dcdc,single_ldo,single_dcdc}/items 与 _common.py 实际产出为准；
 #: 无数值指标的项（protection / topology / output_noise）不列出。
 JUDGE_METRICS: dict[str, tuple[MetricSpec, ...]] = {
     # ---- LDO / DCDC 共用项 ----
@@ -138,6 +138,33 @@ JUDGE_METRICS: dict[str, tuple[MetricSpec, ...]] = {
     ),
     "dcdc_startup": (_m("soft_start_ms", "Soft Start", "ms"),),
 }
+
+# Single 页面使用独立 item key；初始指标定义与对应 BES 项一致。
+JUDGE_METRICS.update({
+    "single_ldo_vout_scan": _VOUT_SCAN_METRICS,
+    "single_ldo_load_reg": JUDGE_METRICS["ldo_load_reg"],
+    "single_ldo_line_reg": _LINE_REG_METRICS,
+    "single_ldo_quiescent": _QUIESCENT_METRICS,
+    "single_ldo_ripple": _RIPPLE_METRICS,
+    "single_ldo_psrr": _PSRR_METRICS,
+    "single_ldo_load_transient": _TRANSIENT_METRICS,
+    "single_ldo_line_transient": _TRANSIENT_METRICS,
+    "single_ldo_current_limit": _CURRENT_LIMIT_METRICS,
+    "single_ldo_dropout": JUDGE_METRICS["ldo_dropout"],
+    "single_dcdc_vout_scan": _VOUT_SCAN_METRICS,
+    "single_dcdc_efficiency": JUDGE_METRICS["dcdc_efficiency"],
+    "single_dcdc_load_reg": _LOAD_REG_METRICS,
+    "single_dcdc_line_reg": _LINE_REG_METRICS,
+    "single_dcdc_quiescent": _QUIESCENT_METRICS,
+    "single_dcdc_ripple": _RIPPLE_METRICS,
+    "single_dcdc_psrr": _PSRR_METRICS,
+    "single_dcdc_switching_freq": JUDGE_METRICS["dcdc_switching_freq"],
+    "single_dcdc_load_transient": _TRANSIENT_METRICS,
+    "single_dcdc_line_transient": _TRANSIENT_METRICS,
+    "single_dcdc_inductor_current": JUDGE_METRICS["dcdc_inductor_current"],
+    "single_dcdc_current_limit": _CURRENT_LIMIT_METRICS,
+    "single_dcdc_startup": JUDGE_METRICS["dcdc_startup"],
+})
 
 
 # ---------------------------------------------------------------------- 提取

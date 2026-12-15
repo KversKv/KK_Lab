@@ -37,11 +37,12 @@ _ICONS_DIR = os.path.join(get_resource_base(), "resources", "icons")
 class ConfigManagerDialog(QDialog):
     """配置管理器：按芯片与版本管理（打开 / 新增 / 重命名 / 移动归属 / 删除）配置。"""
 
-    def __init__(self, root: str, module_type: str, parent=None):
+    def __init__(self, root: str, module_type: str, parent=None,
+                 display_name: str = ""):
         super().__init__(parent)
         self._root = root
         self._module_type = module_type
-        self.setWindowTitle(f"{module_type.upper()} Config Manager")
+        self.setWindowTitle(f"{display_name or module_type.upper()} Config Manager")
         self.setMinimumSize(520, 480)
         apply_qss(self, "dialog")
         self._selected_path: str | None = None
@@ -324,13 +325,14 @@ class ConfigManagerDialog(QDialog):
             "vout_channel": "CH 2",
             "iload_channel": "CH 3",
             "force_channel": "CH 2",
-            "vout_nominal_mv": 1800 if self._module_type == "ldo" else 1200,
+            "vout_nominal_mv": (
+                1800 if self._module_type in ("ldo", "single_ldo") else 1200),
             "device_addr": "0x00",
             "width_flag": int(I2CWidthFlag.BIT_10),
             "scope_vout_channel": 1,
             "item_overrides": {},
         }
-        if self._module_type == "ldo":
+        if self._module_type in ("ldo", "single_ldo"):
             config["vin_v"] = 3.8
         return config
 

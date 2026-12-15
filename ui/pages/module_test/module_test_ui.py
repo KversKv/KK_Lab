@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Module Test 顶层容器（CommandBar + QStackedWidget 切换 LDO/DCDC）。
+"""Module Test 顶层容器（CommandBar + QStackedWidget 切换四个模块）。
 
 P3 重构：隐藏 tabBar 的 QTabWidget → ``QStackedWidget`` + 顶部 ``CommandBar``
 （Segmented 显式呈现当前模块）。``set_current_test()`` 外部驱动能力保留
@@ -37,6 +37,8 @@ from ui.pages.module_test._sections import module_theme
 from ui.pages.module_test._sections.command_bar import CommandBar
 from ui.pages.module_test.dcdc_test_ui import DCDCTestUI
 from ui.pages.module_test.ldo_test_ui import LDOTestUI
+from ui.pages.module_test.single_dcdc_test_ui import SingleDCDCTestUI
+from ui.pages.module_test.single_ldo_test_ui import SingleLDOTestUI
 
 logger = get_logger(__name__)
 
@@ -44,10 +46,15 @@ logger = get_logger(__name__)
 class ModuleTestUI(QWidget):
     """Module Test 顶层容器。"""
 
-    TEST_TAB_MAP = {"ldo": 0, "dcdc": 1}
+    TEST_TAB_MAP = {"ldo": 0, "dcdc": 1, "single_ldo": 2, "single_dcdc": 3}
 
     # 与 TEST_TAB_MAP 对齐的子页属性名（声明顺序 = stack 顺序）
-    _SUBPAGE_ATTRS = {"ldo": "ldo_test_ui", "dcdc": "dcdc_test_ui"}
+    _SUBPAGE_ATTRS = {
+        "ldo": "ldo_test_ui",
+        "dcdc": "dcdc_test_ui",
+        "single_ldo": "single_ldo_test_ui",
+        "single_dcdc": "single_dcdc_test_ui",
+    }
 
     def __init__(self, n6705c_top=None, mso64b_top=None, chamber_ui=None,
                  instrument_manager=None, ui_action_registry=None):
@@ -78,7 +85,10 @@ class ModuleTestUI(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
 
-        self.command_bar = CommandBar((("ldo", "LDO"), ("dcdc", "DCDC")))
+        self.command_bar = CommandBar((
+            ("ldo", "BES LDO"), ("dcdc", "BES DCDC"),
+            ("single_ldo", "Single LDO"), ("single_dcdc", "Single DCDC"),
+        ))
         self.command_bar.moduleChanged.connect(self.set_current_test)
         self.command_bar.openConfigRequested.connect(
             lambda: self._call_current("_on_open_config"))
@@ -102,8 +112,13 @@ class ModuleTestUI(QWidget):
 
     def _build_subpage(self, key: str):
         """按 key 构建子页实例（构造参数与原即时构建保持一致）"""
-        cls = LDOTestUI if key == "ldo" else DCDCTestUI
-        return cls(
+        classes = {
+            "ldo": LDOTestUI,
+            "dcdc": DCDCTestUI,
+            "single_ldo": SingleLDOTestUI,
+            "single_dcdc": SingleDCDCTestUI,
+        }
+        return classes[key](
             n6705c_top=self._n6705c_top,
             mso64b_top=self._mso64b_top,
             chamber_ui=self._chamber_ui,

@@ -238,7 +238,7 @@ core/
 │   ├── __init__.py          # 导出 ordered_steps / match_wait_keyword / decide_loop_next
 │   └── script_engine.py     # 步骤排序 / 等待关键字匹配 / 循环与下一步判定
 │
-└── module_test/             # Module Test（LDO/DCDC）编排内核（QThread runner + items + 报告）
+└── module_test/             # Module Test（BES/Single LDO/DCDC）编排内核（QThread runner + items + 报告）
     ├── __init__.py
     ├── result_model.py      # ItemResult / ModuleTestResult 统一数据结构
     ├── judge.py             # 判定标准引擎（JUDGE_METRICS 指标注册表 + evaluate_item 纯函数，无 Qt）
@@ -249,8 +249,10 @@ core/
     ├── pdf_export.py        # 报告 PDF 导出（系统 Edge/Chrome 无头打印，纯 subprocess 无 Qt）
     ├── xlsx_export.py       # XLSX 导出（数据表 + 波形/截图嵌入单元格；纯函数 + XlsxExportWorker）
     ├── saved_results.py     # 单项结果保存（saved/ 落盘含资产拷贝）+ 勾选聚合导出 final/ 汇总报告（纯函数 + SavedResultsExportWorker）
-    ├── ldo/                 # LDO 子包（ldo_runner + items：vout_scan/load_reg/line_reg/iq/ripple/psrr/transient）
-    └── dcdc/                # DCDC 子包（dcdc_runner + items：vout_scan/efficiency/load_reg/line_reg/iq/ripple/psrr/transient/inductor_current）
+    ├── ldo/                 # BES LDO 子包（ldo_runner + items：vout_scan/load_reg/line_reg/iq/ripple/psrr/transient）
+    ├── dcdc/                # BES DCDC 子包（dcdc_runner + items：vout_scan/efficiency/load_reg/line_reg/iq/ripple/psrr/transient/inductor_current）
+    ├── single_ldo/          # Single LDO 独立子包（single_ldo_runner + 独立 items 注册表）
+    └── single_dcdc/         # Single DCDC 独立子包（single_dcdc_runner + 独立 items 注册表）
 
 ================================================================================
   instruments/ - 仪器驱动层
@@ -520,11 +522,13 @@ ui/
 │   │   ├── iterm_test.py             # Iterm 终止电流测试界面
 │   │   └── regulation_voltage_ui.py  # 调节电压测试界面
 │   │
-│   ├── module_test/             # Module Test（LDO/DCDC 完整可测测试项）页面
+│   ├── module_test/             # Module Test（BES/Single LDO/DCDC 完整可测测试项）页面
 │   │   ├── AGENTS.md                 # 页级局部 AI 协作指引
-│   │   ├── module_test_ui.py         # 顶层容器（隐藏 tab，切换 LDO/DCDC）
-│   │   ├── ldo_test_ui.py            # LDO 子页面
-│   │   ├── dcdc_test_ui.py           # DCDC 子页面
+│   │   ├── module_test_ui.py         # 顶层容器（QStackedWidget 懒加载四个子页面）
+│   │   ├── ldo_test_ui.py            # BES LDO 子页面
+│   │   ├── dcdc_test_ui.py           # BES DCDC 子页面
+│   │   ├── single_ldo_test_ui.py     # Single LDO 独立子页面
+│   │   ├── single_dcdc_test_ui.py    # Single DCDC 独立子页面
 │   │   └── _base_subpage.py          # 子页面基类（UI + AI 契约 + UIActionSpec）
 │   │
 │   ├── chamber/                 # 温箱相关页面
@@ -685,8 +689,10 @@ helps/
 ├── charger_status_register.html     # 充电状态寄存器测试操作说明
 ├── charger_iterm.html               # Iterm 终止电流测试操作说明
 ├── charger_regulation_voltage.html  # 调节电压测试操作说明
-├── module_test_ldo.html             # Module Test LDO 子页面操作说明
-├── module_test_dcdc.html            # Module Test DCDC 子页面操作说明
+├── module_test_ldo.html             # Module Test BES LDO 子页面操作说明
+├── module_test_dcdc.html            # Module Test BES DCDC 子页面操作说明
+├── module_test_single_ldo.html      # Module Test Single LDO 子页面操作说明
+├── module_test_single_dcdc.html     # Module Test Single DCDC 子页面操作说明
 └── gpio.html                        # DUT GPIO 控制页面操作说明
 
 ================================================================================

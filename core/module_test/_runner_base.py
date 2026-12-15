@@ -1,6 +1,6 @@
 """Module Test 通用 Runner（QThread）。
 
-LDO/DCDC 各自的 runner 继承本类，仅绑定 module_type + items 注册表，
+四个模块各自的 runner 继承本类，仅绑定 module_type + items 注册表，
 避免重复 QThread 编排逻辑。规划 §6。
 
 分层：本类依赖 QtCore（QThread/Signal），禁依赖 Qt Widget；
@@ -531,7 +531,7 @@ class ModuleTestRunner(QThread):
             "vout_drop_linear_mv": s["vout_drop_linear_mv"],
             "load_reg_linear_pct": s["load_reg_linear_pct"],
         }
-        if self._module_type == "ldo":
+        if self._module_type in ("ldo", "single_ldo"):
             # LDO 额外指标：全量程负载调整率（mV/A），与 load_line_reg 对齐
             i_start, i_end = rows[0][0], rows[-1][0]
             span_a = abs(i_end - i_start) / 1000.0

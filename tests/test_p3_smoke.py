@@ -21,6 +21,8 @@ from PySide6.QtWidgets import QApplication
 from ui.pages.module_test.module_test_ui import ModuleTestUI
 from ui.pages.module_test.ldo_test_ui import LDOTestUI
 from ui.pages.module_test.dcdc_test_ui import DCDCTestUI
+from ui.pages.module_test.single_ldo_test_ui import SingleLDOTestUI
+from ui.pages.module_test.single_dcdc_test_ui import SingleDCDCTestUI
 from ui.pages.module_test.dialogs.config_manager_dialog import ConfigManagerDialog
 from ui.widgets.run_control_bar import RunState
 
@@ -29,8 +31,10 @@ _app = QApplication.instance() or QApplication(sys.argv)
 
 @pytest.fixture(autouse=True)
 def _isolate_user_data(tmp_path):
-    with patch("ui.widgets.config_memory.get_user_data_dir",
-               side_effect=lambda *parts: os.path.join(str(tmp_path), *parts)):
+    user_data_dir = lambda *parts: os.path.join(str(tmp_path), *parts)
+    with (patch("ui.widgets.config_memory.get_user_data_dir", side_effect=user_data_dir),
+          patch("ui.pages.module_test._sections.config_store.get_user_data_dir",
+                side_effect=user_data_dir)):
         yield
 
 
@@ -40,13 +44,23 @@ def _make() -> ModuleTestUI:
 
 def test_top_level_contract_and_switching():
     ui = _make()
+    expected = {"ldo": 0, "dcdc": 1, "single_ldo": 2, "single_dcdc": 3}
+    titles = {"ldo": "BES LDO", "dcdc": "BES DCDC",
+              "single_ldo": "Single LDO", "single_dcdc": "Single DCDC"}
+    assert ui.TEST_TAB_MAP == expected
     assert ui.get_current_test() == "ldo"
-    ui.set_current_test("dcdc")
-    assert ui.get_current_test() == "dcdc"
-    assert ui.command_bar.current_module() == "dcdc"
-    ui.set_current_test("ldo")
-    assert ui.get_current_test() == "ldo"
-    assert ui.TEST_TAB_MAP == {"ldo": 0, "dcdc": 1}
+    assert ui.dcdc_test_ui is None
+    assert ui.single_ldo_test_ui is None
+    assert ui.single_dcdc_test_ui is None
+    for key, title in titles.items():
+        ui.set_current_test(key)
+        subpage = getattr(ui, ui._SUBPAGE_ATTRS[key])
+        assert ui.get_current_test() == key
+        assert ui.command_bar.current_module() == key
+        assert ui.command_bar._title_label.text() == title
+        assert ui.stack.currentWidget() is subpage
+        ui.set_current_test(key)
+        assert getattr(ui, ui._SUBPAGE_ATTRS[key]) is subpage
 
 
 def test_subpage_public_api_present():
@@ -60,14 +74,38 @@ def test_subpage_public_api_present():
 
 
 def test_class_attr_differentiation():
-    assert LDOTestUI.MODULE_TYPE == "ldo" and DCDCTestUI.MODULE_TYPE == "dcdc"
-    assert LDOTestUI.PAGE_KEY == "module_test_ldo"
+    page_classes = (LDOTestUI, DCDCTestUI, SingleLDOTestUI, SingleDCDCTestUI)
+    assert [cls.MODULE_TYPE for cls in page_classes] == [
+        "ldo", "dcdc", "single_ldo", "single_dcdc"]
+    assert [cls.DISPLAY_NAME for cls in page_classes] == [
+        "BES LDO", "BES DCDC", "Single LDO", "Single DCDC"]
+    assert [cls.PAGE_KEY for cls in page_classes] == [
+        "module_test_ldo", "module_test_dcdc",
+        "module_test_single_ldo", "module_test_single_dcdc"]
     assert LDOTestUI.STANDALONE_ITEMS == (
         "ldo_psrr", "ldo_protection", "ldo_dropout", "ldo_current_limit")
-    assert LDOTestUI.RUNNER_CLS is not None and DCDCTestUI.RUNNER_CLS is not None
-    assert LDOTestUI.ITEMS_REGISTRY and DCDCTestUI.ITEMS_REGISTRY
+    assert SingleLDOTestUI.STANDALONE_ITEMS == (
+        "single_ldo_psrr", "single_ldo_protection", "single_ldo_dropout",
+        "single_ldo_current_limit")
+    all_keys = []
+    for cls in page_classes:
+        assert cls.RUNNER_CLS is not None
+        assert cls.ITEMS_REGISTRY
+        assert all(key.startswith(cls.MODULE_TYPE + "_") for key in cls.ITEMS_REGISTRY)
+        all_keys.extend(cls.ITEMS_REGISTRY)
+    assert len(all_keys) == len(set(all_keys))
+    assert SingleLDOTestUI.ITEMS_REGISTRY is not LDOTestUI.ITEMS_REGISTRY
+    assert SingleDCDCTestUI.ITEMS_REGISTRY is not DCDCTestUI.ITEMS_REGISTRY
+    assert SingleLDOTestUI.RUNNER_CLS is not LDOTestUI.RUNNER_CLS
+    assert SingleDCDCTestUI.RUNNER_CLS is not DCDCTestUI.RUNNER_CLS
+    for bes_cls, single_cls in ((LDOTestUI, SingleLDOTestUI),
+                                (DCDCTestUI, SingleDCDCTestUI)):
+        for bes_key, single_key in zip(bes_cls.ITEMS_REGISTRY, single_cls.ITEMS_REGISTRY):
+            assert single_cls.ITEMS_REGISTRY[single_key][1] is not bes_cls.ITEMS_REGISTRY[bes_key][1]
     keys = list(LDOTestUI.ITEMS_REGISTRY)
     assert keys.index("ldo_ripple") == keys.index("ldo_load_reg") - 1
+    single_keys = list(SingleLDOTestUI.ITEMS_REGISTRY)
+    assert single_keys.index("single_ldo_ripple") == single_keys.index("single_ldo_load_reg") - 1
 
 
 def test_get_test_config_keys_and_defaults():
@@ -98,6 +136,14 @@ def test_get_test_config_keys_and_defaults():
     ui.set_current_test("dcdc")  # 懒加载：dcdc 子页首次选中才构建
     assert ui.dcdc_test_ui.get_test_config()["vout_nominal_mv"] == 1200
     assert "vin_v" not in ui.dcdc_test_ui.get_test_config()
+    ui.set_current_test("single_ldo")
+    single_ldo_cfg = ui.single_ldo_test_ui.get_test_config()
+    assert single_ldo_cfg["vout_nominal_mv"] == 1800
+    assert single_ldo_cfg["vin_v"] == 3.8
+    ui.set_current_test("single_dcdc")
+    single_dcdc_cfg = ui.single_dcdc_test_ui.get_test_config()
+    assert single_dcdc_cfg["vout_nominal_mv"] == 1200
+    assert "vin_v" not in single_dcdc_cfg
 
 
 def test_ldo_shared_vin_and_legacy_override_cleanup():
@@ -122,6 +168,113 @@ def test_ldo_shared_vin_and_legacy_override_cleanup():
     assert "ldo_ripple" not in cfg["item_overrides"]
     assert cfg["item_overrides"]["ldo_load_reg"] == {"settle_time_s": 0.02}
     assert cfg["item_overrides"]["ldo_vout_scan"] == {"vin_v": 4.8}
+
+
+def test_single_ldo_shared_vin_and_legacy_override_cleanup():
+    shared_keys = ("single_ldo_ripple", "single_ldo_load_reg",
+                   "single_ldo_current_limit", "single_ldo_quiescent",
+                   "single_ldo_output_noise")
+    for key in shared_keys:
+        assert all(p.key != "vin_v" for p in SingleLDOTestUI.ITEMS_REGISTRY[key][4])
+    assert any(p.key == "vin_v"
+               for p in SingleLDOTestUI.ITEMS_REGISTRY["single_ldo_vout_scan"][4])
+
+    sub = SingleLDOTestUI()
+    sub._store.restore({
+        "vin_v": 4.1,
+        "item_overrides": {
+            "single_ldo_ripple": {"vin_v": 5.0},
+            "single_ldo_load_reg": {"vin_v": 4.9, "settle_time_s": 0.02},
+            "single_ldo_vout_scan": {"vin_v": 4.8},
+        },
+    })
+    cfg = sub.get_test_config()
+    assert cfg["vin_v"] == 4.1
+    assert "single_ldo_ripple" not in cfg["item_overrides"]
+    assert cfg["item_overrides"]["single_ldo_load_reg"] == {"settle_time_s": 0.02}
+    assert cfg["item_overrides"]["single_ldo_vout_scan"] == {"vin_v": 4.8}
+
+
+def test_four_pages_have_isolated_configs_and_result_dirs(tmp_path):
+    ui = _make()
+    page_classes = {
+        "ldo": LDOTestUI, "dcdc": DCDCTestUI,
+        "single_ldo": SingleLDOTestUI, "single_dcdc": SingleDCDCTestUI,
+    }
+    named_paths = {}
+    for module_type, page_class in page_classes.items():
+        ui.set_current_test(module_type)
+        sub = getattr(ui, ui._SUBPAGE_ATTRS[module_type])
+        item_key = next(iter(page_class.ITEMS_REGISTRY))
+        sub._store.restore({
+            "chip_name": "BES1307", "chip_version": "A版",
+            "module_name": module_type,
+            "item_overrides": {item_key: {"settle_time_s": 0.02}},
+            "judge_criteria": {item_key: {"enabled": True, "rules": [
+                {"metric": "max_vpp_mv", "op": "<", "v1": 10.0, "v2": None},
+            ]}},
+        })
+        sub._config_memory.save_now()
+        memory_path = os.path.join(
+            str(tmp_path), "page_configs", "module_test", f"{module_type}.json")
+        assert os.path.isfile(memory_path)
+        with open(memory_path, encoding="utf-8") as f:
+            memory_cfg = json.load(f)["config"]
+        assert memory_cfg["module_name"] == module_type
+        assert set(memory_cfg["item_overrides"]) == {item_key}
+        assert set(memory_cfg["judge_criteria"]) == {item_key}
+
+        named_path = os.path.join(
+            sub._store.configs_root(), "BES1307", "A版", "Shared.json")
+        assert sub._store.write_file(named_path, sub.get_test_config())
+        named_paths[module_type] = named_path
+        assert os.path.isfile(named_path)
+
+        restored = page_class()
+        assert restored.get_test_config()["module_name"] == module_type
+        restored_named = restored._store.read_file(named_path)
+        assert restored_named["module_name"] == module_type
+        assert set(restored_named["item_overrides"]) == {item_key}
+        assert set(restored_named["judge_criteria"]) == {item_key}
+
+        runner = page_class.RUNNER_CLS(
+            config={"chip_name": "BES1307", "module_name": "Shared"}, n6705c=None)
+        path_parts = os.path.normpath(runner._out_dir).split(os.sep)
+        assert path_parts[:3] == ["Results", "module_test", module_type]
+        assert runner._items_registry is page_class.ITEMS_REGISTRY
+
+    assert len({os.path.normcase(path) for path in named_paths.values()}) == 4
+
+
+def test_all_four_registries_run_mock_items_and_build_reports(tmp_path):
+    from core.module_test._common import ItemContext
+    from core.module_test.report import build_report_data
+    from core.module_test.result_model import ModuleTestResult
+    from instruments.mock.mock_instruments import MockN6705C
+
+    for page_class in (LDOTestUI, DCDCTestUI, SingleLDOTestUI, SingleDCDCTestUI):
+        out_dir = tmp_path / page_class.MODULE_TYPE
+        out_dir.mkdir()
+        n6705c = MockN6705C()
+        results = []
+        for item_key, (name, run_fn, _needs_scope, _checked, _params) in page_class.ITEMS_REGISTRY.items():
+            ctx = ItemContext(
+                n6705c=n6705c, scope=None, chamber=None,
+                config={"vout_nominal_mv": 1800 if "ldo" in page_class.MODULE_TYPE else 1200},
+                out_dir=str(out_dir), is_mock=True, stop_flag_fn=lambda: False,
+                log_fn=lambda _line: None, progress_fn=lambda _percent, _label: None,
+            )
+            result = run_fn(ctx)
+            assert result.item_key == item_key
+            assert result.name == name
+            if result.raw_csv_path:
+                assert os.path.isfile(result.raw_csv_path)
+                assert os.path.commonpath([str(out_dir), result.raw_csv_path]) == str(out_dir)
+            results.append(result)
+
+        report = build_report_data(ModuleTestResult(
+            module_type=page_class.MODULE_TYPE, items=results))
+        assert [item["item_key"] for item in report["items"]] == list(page_class.ITEMS_REGISTRY)
 
 
 def test_loading_config_hides_prompt_banner():

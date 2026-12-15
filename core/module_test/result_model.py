@@ -55,7 +55,7 @@ class ItemResult:
 class ModuleTestResult:
     """一次 Module Test 执行的汇总结果。"""
 
-    module_type: str  # "ldo" | "dcdc"
+    module_type: str  # "ldo" | "dcdc" | "single_ldo" | "single_dcdc"
     chip_name: str = ""
     module_name: str = ""  # DUT 配置的模块描述（如 LDO1 / DCDC_CORE），供导出用
     test_condition: str = ""  # DUT 配置的测试条件，供报告元信息展示

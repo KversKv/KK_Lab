@@ -9,15 +9,15 @@
 
 ## 本模块职责与边界
 
-- **职责**：Module Test（LDO / DCDC）隐藏 Tab 容器。
+- **职责**：Module Test（BES LDO / BES DCDC / Single LDO / Single DCDC）四页容器。
 - **上游**：`ui/main_window.py` / nav_controller；**下游**：`core/module_test/` runner + items。
 - **铁律**：UI 仅交互；`core/module_test/` 无 QtWidgets。
 
 ## 接口契约（对外不可破坏）
 
 - `ModuleTestUI` 构造透传：`n6705c_top / mso64b_top / chamber_ui / instrument_manager / ui_action_registry`。
-- `TEST_TAB_MAP`：`ldo=0 / dcdc=1`；暴露 `set_current_test / get_current_test / _sync_from_top` 供枢纽调用。
-- 共享基类 [_base_subpage.py](./_base_subpage.py)：两子页（LDO/DCDC）复用的被测配置区 / AI 契约。
+- `TEST_TAB_MAP`：`ldo=0 / dcdc=1 / single_ldo=2 / single_dcdc=3`；暴露 `set_current_test / get_current_test / _sync_from_top` 供枢纽调用。
+- 共享基类 [_base_subpage.py](./_base_subpage.py)：四个子页复用的被测配置区 / AI 契约。
 - **布局/运行态**：顶层 `CommandBar + QStackedWidget`；子页 = `QScrollArea#leftRailScroll`(LeftRail 连接/DUT Card) + QSplitter(TestPlanPanel | DetailDock) + RunControlBar；运行态经 `RunState` + `_apply_run_state()` 单一入口。[widgets.py](./widgets.py) 仅为旧入口 re-export shim（勿新增引用，P5 删除）；`prompt_config_manager_once()` 默认非模态 InfoBanner（`force_dialog=True` 才弹窗）。
 - **样式**：色值/样式一律走 `ui/theme/`（tokens + `qss/*.qss`），经 `apply_qss(w, name)` 注入（ui/ 唯一 setStyleSheet 白名单点，支持多文件合并），禁内联 `setStyleSheet` 与裸 `#RRGGBB`。
 - **本页主题（2026-09 起与全局 dark 同盘，勿再扩独立色板）**：`module_dark_tokens()` = `dark_tokens()` 换名 + 行高 34（历史独立 GitHub-dark 色板已废弃）；`qss/module_dark.qss` 仅页面骨架/几何规则，LOG 区直接沿用共享 log_frame.qss（禁再增量覆盖）。装配入口 [_sections/module_theme.py](./_sections/module_theme.py)：顶层容器 `apply_shell_theme`（controls+module_dark 合并注入，修 CommandBar 断层，容器须 `objectName="ModuleTestShell"`）；子页 `apply_qss_theme` + `_build_ui` 末尾 `apply_subpage_extras(self)`（子页 `objectName="ModuleTestSubPage"`，对 run_bar/result_table/cards/form 实例级视觉追加）；Pill 绘制在 [ui/widgets/badge_delegate.py](../../../ui/widgets/badge_delegate.py)。日志面板用 `LogPanel`（限批 flush/20000 行上限），等级过滤为多选 chips（`_LevelChipsFilter`，空集=全显；`_PillSwitcher` 已 deprecated 勿用）。
@@ -27,7 +27,8 @@
 > 共享 `_common.py` 助手的测试项 LDO/DCDC 两侧天然同步；以下各条不再重复标注同步状态。
 
 - **子页懒加载（2026-11，03 §45）**：`QStackedWidget` 占位页 + `_ensure_subpage` 首次选中才构建（初始默认建 LDO）；替换期间 `blockSignals` 防 `currentChanged` 误绑占位页；未构建子页属性为 `None`，外部直引前先 `set_current_test`。
-- **LDO / DCDC 同名测试项双向同步（硬规则）**：更改任一侧测试项时，必须评估另一侧同名项（共用 `_common.py` 助手的尤其）的流程/参数/判定是否需同步；不同步须说明理由。两侧改动须在同次变更内完成（或明确豁免），并同步更新本文件。
+- **BES LDO / BES DCDC 同名测试项双向同步（硬规则）**：更改任一侧测试项时，必须评估另一侧同名项（共用 `_common.py` 助手的尤其）的流程/参数/判定是否需同步；不同步须说明理由。两侧改动须在同次变更内完成（或明确豁免），并同步更新本文件。
+- **Single 独立演进**：Single LDO / Single DCDC 各自持有独立 UI 类、Runner、items 注册表与 `single_*` item key，配置和结果按 `single_ldo` / `single_dcdc` 隔离；后续修改 Single 或 BES 具体测试项互不强制同步，仅共享通用框架。
 - **单项测试分组**：LDO `ldo_dropout`/`ldo_current_limit` 在 `ldo_test_ui.STANDALONE_ITEMS`（「单项测试」组；「全选」只作用「自动测试序列」组，runner 按 `selected_items` 执行不变）；DCDC 侧豁免（用户指令限定 LDO，且无 dropout 项）。
 - **Vbat / Vin 双通道分离**：DUT Config 有「Vbat 通道」（`vbat_ch_combo`，cfg 键 `vbat_channel`，默认 CH 1）与「Vin 通道」（`vin_ch_combo`，cfg 键 `vin_channel`，默认 CH 2）两个独立通道。Vbat=DUT 主供电，原「Vin 通道」的全部既有逻辑（runner 开局限流、各项 Vin 偏置上电、Line Transient 电压脉冲、quiescent/efficiency 电流测量等）均走 Vbat；新 Vin 通道仅两处使用——Dropout 扫描、Output Voltage Scan 输入偏置。core 读 Vbat 唯一出口 = `_common.vbat_channel(cfg, default)`（新键 `vbat_channel`，旧配置无此键回落 `vin_channel`）；读新 Vin 直接 `cfg.get("vin_channel", default)`。配置兼容：restore 时 Vbat 回落旧 `vin_channel`；新 Vin 仅在新格式（含 `vbat_channel` 键）时回填，旧配置保持控件默认（旧 `vin_channel` 是 Vbat 语义，不能误填）。
 - **Dropout 双方式 + 多负载**：Vin 固定走 DUT Config 独立 Vin 通道，收尾 `teardown_vin`；`dropout_method=step/direct`，`dropout_iload_ma` 为逗号负载列表（兼容旧单数值），逐负载汇总同一 CSV/报告，judge 对全部有效 Dropout 判定。`step` 保留 V0 容差阈值及可选 1mV 精扫；`direct` 必须提醒并在 Vin 通道设 `4 Wire` Sense，Vout 低于 `V0×(1-vout_tol)` 阈值时以实测 Vin/Vout/Iload 直接计算（容差内波动不得触发）；DCDC 无 dropout 项豁免同步。

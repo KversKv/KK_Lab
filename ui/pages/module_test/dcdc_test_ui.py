@@ -11,6 +11,7 @@ from ui.pages.module_test._base_subpage import ModuleTestSubPageBase
 class DCDCTestUI(ModuleTestSubPageBase):
     """DCDC 模块测试页（page_key=module_test_dcdc）。"""
 
+    DISPLAY_NAME = "BES DCDC"
     MODULE_TYPE = "dcdc"
     PAGE_KEY = "module_test_dcdc"
     ITEMS_REGISTRY = DCDC_ITEMS

@@ -1400,7 +1400,12 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             }
             return key_map.get(self.nav.current_charger_test_key, "charger_config_traverse")
         elif self.current_instrument_ui == "module_test":
-            key_map = {"ldo": "module_test_ldo", "dcdc": "module_test_dcdc"}
+            key_map = {
+                "ldo": "module_test_ldo",
+                "dcdc": "module_test_dcdc",
+                "single_ldo": "module_test_single_ldo",
+                "single_dcdc": "module_test_single_dcdc",
+            }
             return key_map.get(self.nav.current_module_test_key, "module_test_ldo")
         elif self.current_instrument_ui == "vmin_hunter":
             key_map = {"hunt": "vmin_hunter", "single_test": "vmin_single_test"}

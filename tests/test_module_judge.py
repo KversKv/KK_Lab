@@ -12,6 +12,8 @@ from __future__ import annotations
 import pytest
 
 from core.module_test.judge import JUDGE_METRICS, MetricSpec, evaluate_item, extract_values
+from core.module_test.single_dcdc.items import SINGLE_DCDC_ITEMS
+from core.module_test.single_ldo.items import SINGLE_LDO_ITEMS
 
 
 def _crit(metric: str, op: str, v1: float, v2: float | None = None) -> dict:
@@ -97,6 +99,32 @@ def test_metrics_registry_covers_real_keys():
     assert "max_vpp_mv" in ldo_ripple
     dcdc_eff = {m.key for m in JUDGE_METRICS["dcdc_efficiency"]}
     assert {"max_eff", "avg_eff"} <= dcdc_eff
+
+
+def test_single_metrics_cover_independent_item_keys():
+    for base, prefix, registry in (("ldo", "single_ldo", SINGLE_LDO_ITEMS),
+                                   ("dcdc", "single_dcdc", SINGLE_DCDC_ITEMS)):
+        expected = {key.replace(base + "_", prefix + "_", 1)
+                    for key in JUDGE_METRICS if key.startswith(base + "_")}
+        actual = {key for key in JUDGE_METRICS if key.startswith(prefix + "_")}
+        assert actual == expected
+        assert actual <= set(registry)
+
+
+def test_single_ldo_load_reg_supports_mv_per_a():
+    passed, _note = evaluate_item(
+        "single_ldo_load_reg", _crit("load_reg_mv_per_a", "<", 20.0),
+        {"load_reg_mv_per_a": 12.5})
+    assert passed is True
+    assert evaluate_item(
+        "single_ldo_load_reg", _crit("load_reg_mv_per_a", "<", 20.0),
+        {"load_reg_mv_per_a": 25.0})[0] is False
+
+
+def test_single_dcdc_efficiency_uses_new_key():
+    crit = _crit("max_eff", ">", 85.0)
+    assert evaluate_item("single_dcdc_efficiency", crit, {"max_eff": 90.0})[0] is True
+    assert evaluate_item("single_dcdc_efficiency", crit, {"max_eff": 80.0})[0] is False
 
 
 if __name__ == "__main__":

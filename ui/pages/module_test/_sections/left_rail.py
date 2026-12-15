@@ -71,7 +71,7 @@ class DutConfigPanel(QWidget):
         root.addWidget(self._group_header("电气参数"))
         elec_grid = self._new_grid()
 
-        if module_type == "ldo":
+        if module_type in ("ldo", "single_ldo"):
             self.vin_bias_spin = QDoubleSpinBox()
             self.vin_bias_spin.setRange(0.0, 60.0)
             self.vin_bias_spin.setDecimals(3)
@@ -81,7 +81,8 @@ class DutConfigPanel(QWidget):
 
         self.vout_nominal_spin = QSpinBox()
         self.vout_nominal_spin.setRange(0, 6000)
-        self.vout_nominal_spin.setValue(1800 if module_type == "ldo" else 1200)
+        self.vout_nominal_spin.setValue(
+            1800 if module_type in ("ldo", "single_ldo") else 1200)
         elec_grid.add_row("Vout 标称 (mV)", self.vout_nominal_spin)
 
         # 设计的最大带载电流：测试开始前 Vbat 通道限流设为 (Max Iload + 0.1) A
