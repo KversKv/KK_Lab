@@ -28,8 +28,6 @@
     "volt_method": "scope",
     "vout_nominal_mv": 2300,
     "max_iload_ma": 30,
-    "device_addr": "0x17",
-    "width_flag": 1,
     "scope_vout_channel": 1,
     "item_overrides": {
       "ldo_quiescent": {
@@ -133,8 +131,6 @@
         "average_cnt": 1
       }
     },
-    "module_config_enabled": false,
-    "module_config_yaml": "",
     "judge_enabled": false,
     "judge_criteria": {
       "ldo_vout_scan": {
@@ -263,6 +259,10 @@
         ]
       }
     },
-    "vin_v": 3.8
+    "device_addr": "0x17",
+    "width_flag": 1,
+    "module_config_enabled": false,
+    "module_config_yaml": "",
+    "vin_v": 3.799
   }
 }

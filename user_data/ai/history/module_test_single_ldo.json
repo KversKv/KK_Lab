@@ -1,0 +1,25 @@
+{
+  "usage": {
+    "last_turn": {
+      "prompt_tokens": 11981,
+      "completion_tokens": 453,
+      "total_tokens": 12434,
+      "elapsed_ms": 9452
+    },
+    "session": {
+      "requests": 4,
+      "prompt_tokens_total": 46870,
+      "completion_tokens_total": 725
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "content": "这是什么界面"
+    },
+    {
+      "role": "assistant",
+      "content": "当前是 **Single LDO 模块测试** 页面（page_key：`module_test_single_ldo`），用于对单路 LDO 做自动化测试与结果分析。\n\n**本页能做的测试项**\n- 输出电压扫描（Vout vs Vin / 负载）\n- 负载调整率、线性调整率\n- 静态电流（Iq）\n- 纹波、PSRR、负载瞬态响应（需示波器，未连接时自动跳过）\n\n**当前配置快照**\n| 项 | 值 |\n|---|---|\n| 芯片名 / 版本 / 模块名 | 空（未填） |\n| Vout 标称 | 1800 mV |\n| 最大负载电流 | 400 mA |\n| Vin | 3.8 V |\n| 扫描维度 | load_current（负载电流扫描） |\n| 通道分配 | Vbat=CH1，Vin=CH2，Vout=CH2，Iload=CH3，Force=CH2 |\n| 电压测量方式 | n6705c |\n| 温度测试 | 关闭（soak 300 s，容差 2 °C，等待 1800 s） |\n| 判定 | 已启用，但 judge_criteria 为空 |\n\n**仪器状态**\n- 已连接 1 台：N6705C（session `n6705c:A`，TCPIP0::10.31.71.98::hislip0::INSTR），空闲未占用。\n- 未连接示波器 → 纹波 / PSRR / 负载瞬态这几项会自动跳过。\n\n**AI 在本页可代你操作**\n- 修改配置：chip_name、operator、vout_nominal_mv、iload_start/end/step_ma、vin_start/end_v（走草案 + 确认落地）\n- 启动 / 停止本页测试\n- 读取测试结果摘要\n\n需要我先帮你把芯片名、操作员或扫描范围补上，还是直接启动测试？"
+    }
+  ]
+}
