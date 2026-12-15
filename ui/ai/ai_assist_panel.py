@@ -310,7 +310,8 @@ QComboBox#aiLevelCombo QAbstractItemView {
     selection-background-color: #292b2d;
 }
 QSpinBox#aiLinesSpin {
-    min-height: 22px;
+    min-height: 15px;
+    max-height: 15px;
     padding: 1px 4px;
     border: 1px solid #1e293b;
     border-radius: 4px;
@@ -883,7 +884,7 @@ class AIAssistPanel(QFrame):
         input_area = QFrame()
         input_area.setObjectName("aiInputArea")
         input_layout = QVBoxLayout(input_area)
-        input_layout.setContentsMargins(12, 12, 12, 12)
+        input_layout.setContentsMargins(12, 6, 12, 6)
         input_layout.setSpacing(0)
 
         self._input = _InputEdit()
@@ -896,8 +897,8 @@ class AIAssistPanel(QFrame):
         controls_area = QFrame()
         controls_area.setObjectName("aiControlsArea")
         controls_layout = QVBoxLayout(controls_area)
-        controls_layout.setContentsMargins(12, 10, 12, 12)
-        controls_layout.setSpacing(10)
+        controls_layout.setContentsMargins(12, 5, 6, 6)
+        controls_layout.setSpacing(5)
         controls_layout.addLayout(self._build_range_bar())
         controls_layout.addLayout(self._build_send_bar())
         compose_layout.addWidget(controls_area)
