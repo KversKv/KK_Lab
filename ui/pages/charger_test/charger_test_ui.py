@@ -73,6 +73,8 @@ class ChargerTestUI(QWidget):
 
     def _create_layout(self):
         main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
 
         self.tab_widget = QTabWidget()
         self.tab_widget.tabBar().hide()

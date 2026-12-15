@@ -433,7 +433,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
     def _setup_style(self):
         palette = QPalette()
-        palette.setColor(QPalette.Window, QColor(34, 36, 39))
+        palette.setColor(QPalette.Window, QColor(2, 6, 24))
         palette.setColor(QPalette.WindowText, QColor(200, 200, 200))
         palette.setColor(QPalette.Base, QColor(32, 35, 40))
         palette.setColor(QPalette.AlternateBase, QColor(40, 43, 48))
@@ -458,13 +458,12 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
                 border: none;
             }
             QWidget#rootWidget {
-                background-color: #222427;
                 color: #eaf1ff;
                 font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
                 font-size: 14px;
             }
             QWidget#rightContent {
-                background-color: #222427;
+                background-color: #020618;
                 border: none;
             }
             QGroupBox {

@@ -167,6 +167,8 @@ class PMUTestUI(QWidget):
     def _create_layout(self):
         """创建布局"""
         main_layout = QVBoxLayout(self)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
 
         # 仍然使用 QTabWidget 作为页面切换容器，但隐藏顶部 tab
         self.tab_widget = QTabWidget()

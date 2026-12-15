@@ -247,7 +247,7 @@ class OscilloscopeBaseUI(QWidget):
         self.setObjectName("rootWidget")
         self.setStyleSheet("""
             QWidget#rootWidget {
-                background-color: #020B2D;
+                background-color: #020618;
                 color: #D6DEF7;
                 font-family: "Segoe UI";
                 font-size: 10pt;
@@ -691,12 +691,12 @@ class OscilloscopeBaseUI(QWidget):
         scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         scroll.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)
         scroll.setMinimumHeight(0)
-        self._set_plain_background(scroll, "#020B2D")
-        self._set_plain_background(scroll.viewport(), "#020B2D")
+        self._set_plain_background(scroll, "#020618")
+        self._set_plain_background(scroll.viewport(), "#020618")
 
         container = QWidget()
         container.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Preferred)
-        self._set_plain_background(container, "#020B2D")
+        self._set_plain_background(container, "#020618")
         layout = QVBoxLayout(container)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(16)
