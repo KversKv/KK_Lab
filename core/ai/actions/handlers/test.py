@@ -432,6 +432,11 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
             }
 
         if kind == "config_draft":
+            target = getattr(payload, "target_page", "")
+            if target in ("module_test_single_ldo", "module_test_single_dcdc") and (
+                not deps.page_key_getter or deps.page_key_getter() != target
+            ):
+                return {"ok": False, "_message": f"请切回草案目标页面 {target}。"}
             callback = deps.config_apply_callback
             if callback is None:
                 return {
@@ -535,6 +540,8 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
                 page_key = deps.page_key_getter() or ""
             except Exception:  # noqa: BLE001
                 page_key = ""
+        if page_key in ("module_test_single_ldo", "module_test_single_dcdc"):
+            payload = dict(changes)
         title = str(args.get("title", "")).strip() or "配置草案"
         notes = "由 AI 基于当前配置生成：" + ", ".join(
             f"{k}={changes[k]}" for k in changes

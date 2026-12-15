@@ -188,6 +188,60 @@ def test_single_pages_ignore_legacy_iic_config(page_cls, prefix):
         assert dut._row_vin.isHidden()
 
 
+@pytest.mark.parametrize("page_cls", [SingleLDOTestUI, SingleDCDCTestUI])
+def test_single_ai_spec_draft_roundtrip(page_cls):
+    from core.ai.actions.handlers.deps import ActionDeps
+    from core.ai.actions.handlers.test import build_handlers
+    from core.ai.draft_registry import DraftRegistry
+    from core.ai.profiles import get_profile
+    from core.module_test.judge import evaluate_item
+
+    page = page_cls()
+    prefix = page.MODULE_TYPE
+    load, line = f"{prefix}_load_reg", f"{prefix}_line_reg"
+    active = page.PAGE_KEY
+    actions = build_handlers(ActionDeps(
+        test_config_getter=page.ai_get_config, page_key_getter=lambda: active,
+        draft_registry=DraftRegistry(), config_apply_callback=lambda d: page.ai_apply_config(d.payload)))
+    read = actions["get_current_test_config"]
+    catalog = read({})["item_catalog"]
+    assert set(catalog) == set(page.ITEMS_REGISTRY)
+    assert "item_catalog" in get_profile(active)["system_prompt"]
+    sweep = {"iload_start_ma": 30, "iload_end_ma": 300, "iload_step_ma": 30}
+    changes = {"chip_name": "Demo", "vout_nominal_mv": 1800, "max_iload_ma": 300,
+               "selected_items": [load, line], "judge_enabled": True,
+               "item_overrides": {load: sweep, line: {"vin_start_v": 3, "vin_end_v": 4.2, "vin_step_v": 0.6}},
+               "judge_criteria": {line: {"rules": [{"metric": "line_reg_pct", "op": "<=", "v1": 0.5}]}}}
+    if prefix == "single_ldo":
+        changes["vin_v"] = 3.6
+    else:
+        sweep["vin_v"] = 3.6
+    before = page.get_test_config()
+    draft = actions["generate_config_draft"]({"changes": changes})
+    assert draft["ok"] and page.get_test_config() == before
+    apply = actions["apply_test_config_draft"]
+    active = "module_test_ldo"
+    assert not apply({"draft_id": draft["draft_id"]})["ok"]
+    active = page.PAGE_KEY
+    result = apply({"draft_id": draft["draft_id"]})
+    assert result["ok"], result
+    assert page.ai_apply_config({"item_overrides": {line: {"vin_start_v": 3.1}}})[0]
+    cfg = read({})
+    assert cfg["selected_items"] == [load, line]
+    assert cfg["item_overrides"][load] == sweep
+    assert cfg["max_iload_ma"] == 300 and cfg["vout_nominal_mv"] == 1800
+    assert cfg.get("vin_v", sweep.get("vin_v")) == 3.6
+    assert evaluate_item(line, cfg["judge_criteria"][line], {"line_reg_pct": 0.6})[0] is False
+    for bad in ({"selected_items": ["ldo_load_reg"]}, {"vout_nominal_mv": 6001},
+                {"item_overrides": {load: {"iload_step_ma": 0}}},
+                {"item_overrides": {load: {"iload_end_ma": 301}}},
+                {"item_overrides": {line: {"iload_ma": 10}}},
+                {"item_overrides": {f"{prefix}_load_transient": {"transient_groups": [{}]}}},
+                {"judge_criteria": {line: {"rules": [{"metric": "fake", "op": "<", "v1": 1}]}}}):
+        assert not page.ai_apply_config({"chip_name": "Invalid", **bad})[0]
+        assert read({}) == cfg
+
+
 def test_ldo_shared_vin_and_legacy_override_cleanup():
     shared_keys = ("ldo_ripple", "ldo_load_reg", "ldo_current_limit",
                    "ldo_quiescent", "ldo_output_noise")

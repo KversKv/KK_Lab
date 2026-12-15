@@ -29,6 +29,7 @@
 - **草案仅草案**：生成 → 预览 → 本地校验 → 确认 → apply；`script` 草案 error 禁 apply、warning 二次确认。
 - **序列草案两步流（agent 模式，orchestrator）**：模型调 `generate_sequence_draft(sequence=…)` 生成 `script_draft` 句柄（生成即本地反序列化 + preflight 校验，error 阻止登记并回显供模型修正），再调 `apply_test_config_draft(draft_id)` 经确认闭环载入画布；可用节点类型目录由 `SequenceContextProvider` 自 `NODE_REGISTRY` 生成注入（过滤旧版 `IfElse/IfThenElse` 与 `unsupported_reason` 非空节点，调整节点可见性时同步 `sequence_provider.py` 的过滤规则）。
 - **流式仅 chat 模式**：`agent / analysis / draft` 仍走非流式。
+- Single LDO / DCDC 配置草案仅登记 `changes`，按目标子页校验应用；禁止将只读目录和完整旧快照回灌。
 - **模型选择优先级**：`set_model_override` > Profile > 默认。
 - **工具轮次上限按 profile 可配**：`max_tool_rounds`（缺省 `_MAX_TOOL_ROUNDS=5`），send/resume 进 agent 时读入 `_agent_max_rounds`；datalog=12（Stage Resample 标定闭环需多轮，5 轮曾中途截断）。
 - **Datalog Stage Resample 三阶段闭环**（profiles.py datalog 规则 5）：无 Marker 先问用户 5 段描述 → t0/t1 小窗标定 params → 去窗全波形一次提取 → apply 落地；`resample_waveform_stages` 点数保护按评估网格 n/jump>60000 计，jump 足够大放行全波形。
