@@ -45,7 +45,7 @@
     "auto_scroll_default": true,
     "primary_panel_title": "Serial Log",
     "center_split_sizes": [
-      420,
+      398,
       0
     ],
     "show_raw_hex": true,
@@ -229,10 +229,24 @@
     ]
   },
   "window": {
-    "x": 135,
-    "y": 236,
-    "width": 1218,
+    "x": 2,
+    "y": 2,
+    "width": 1570,
     "height": 500,
     "maximized": false
-  }
+  },
+  "extra_panels": [
+    {
+      "title": "P2",
+      "port": "COM5",
+      "baudrate": 115200,
+      "databit": 8,
+      "stopbit": "1",
+      "parity": "None",
+      "flow": "None",
+      "auto_detect": false,
+      "independent_window": false,
+      "connected": false
+    }
+  ]
 }
