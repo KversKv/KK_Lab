@@ -1,0 +1,812 @@
+{
+  "version": 2,
+  "sequence": [
+    {
+      "node_type": "SetVariable",
+      "uid": "95815bc6-1b01-4bed-a5d8-09c27916f82c",
+      "params": {
+        "var_name": "vin_nom",
+        "value": "3.8",
+        "export_var": true
+      }
+    },
+    {
+      "node_type": "SetVariable",
+      "uid": "078963c3-6de9-41f6-bc70-7edd4ee8836d",
+      "params": {
+        "var_name": "vin_min",
+        "value": "3.0",
+        "export_var": true
+      }
+    },
+    {
+      "node_type": "SetVariable",
+      "uid": "7a208909-a414-477d-949f-504c6b89a2ff",
+      "params": {
+        "var_name": "vin_max",
+        "value": "4.2",
+        "export_var": true
+      }
+    },
+    {
+      "node_type": "SetVariable",
+      "uid": "3615db18-9709-45d0-b038-6f1f328cd3c5",
+      "params": {
+        "var_name": "vout_nom",
+        "value": "1.1",
+        "export_var": true
+      }
+    },
+    {
+      "node_type": "SetVariable",
+      "uid": "f9923fd9-b236-469e-8086-0b7313ca9930",
+      "params": {
+        "var_name": "vout_tol_pct",
+        "value": "3",
+        "export_var": true
+      }
+    },
+    {
+      "node_type": "SetVariable",
+      "uid": "9fdb0bf4-9243-4137-a412-cd3f50718c4f",
+      "params": {
+        "var_name": "iout_max",
+        "value": "1.0",
+        "export_var": true
+      }
+    },
+    {
+      "node_type": "SetVariable",
+      "uid": "5a13f0cf-3926-4608-87b1-623d0840c5df",
+      "params": {
+        "var_name": "iout_light",
+        "value": "0.01",
+        "export_var": true
+      }
+    },
+    {
+      "node_type": "SetVariable",
+      "uid": "93720e3b-2f45-4bd3-95f2-ea5a56d47123",
+      "params": {
+        "var_name": "iq_limit_uA",
+        "value": "100",
+        "export_var": true
+      }
+    },
+    {
+      "node_type": "SetVariable",
+      "uid": "5fa542ea-573f-40b8-b445-501f67aff72d",
+      "params": {
+        "var_name": "ripple_limit_mV",
+        "value": "20",
+        "export_var": true
+      }
+    },
+    {
+      "node_type": "SetVariable",
+      "uid": "6c749818-f297-4be5-a61c-f354e99ae08e",
+      "params": {
+        "var_name": "load_list",
+        "value": "0.01, 0.1, 0.3, 0.5, 0.8, 1.0",
+        "export_var": true
+      }
+    },
+    {
+      "node_type": "SetVariable",
+      "uid": "850f4951-bba3-4500-aee6-0cbcddf95c6a",
+      "params": {
+        "var_name": "vin_list",
+        "value": "3.0, 3.4, 3.8, 4.2",
+        "export_var": true
+      }
+    },
+    {
+      "node_type": "PrintLog",
+      "uid": "7ad97975-67ec-49c4-abc9-8137afaddd77",
+      "params": {
+        "message": "=== BUCK 常温性能测试开始 VIN=${vin_nom}V VOUT=${vout_nom}V ===",
+        "level": "INFO"
+      }
+    },
+    {
+      "node_type": "Group",
+      "uid": "84d4590a-01d6-4df8-8431-a4c3d2e5fe2c",
+      "params": {
+        "label": "0 上电与使能"
+      },
+      "children": [
+        {
+          "node_type": "N6705CSetVoltage",
+          "uid": "23f015ad-02b2-4227-a465-05be570232ee",
+          "params": {
+            "channel": 1,
+            "voltage": "${vin_nom}",
+            "current_limit": 1.5,
+            "output_on": true
+          }
+        },
+        {
+          "node_type": "Delay",
+          "uid": "49c4bd57-ea54-4536-a4db-6e023a80d3ff",
+          "params": {
+            "seconds": 0.5
+          }
+        },
+        {
+          "node_type": "N6705CMeasure",
+          "uid": "70c5d60a-e0ad-4ec8-8b56-1949ab13a085",
+          "params": {
+            "channel": 1,
+            "measure_type": "voltage",
+            "result_var": "vin_meas",
+            "export_var": true
+          }
+        },
+        {
+          "node_type": "I2CWrite",
+          "uid": "b40d8958-c7cc-408f-b84d-4542121a8bb0",
+          "params": {
+            "device_addr": "0x17",
+            "reg_addr": "0x0000",
+            "write_data": "0x0001",
+            "width": 10
+          }
+        },
+        {
+          "node_type": "Delay",
+          "uid": "cf89e539-caa3-4531-8f38-37e02255d830",
+          "params": {
+            "seconds": 0.2
+          }
+        },
+        {
+          "node_type": "N6705CSetCurrent",
+          "uid": "628b017c-830c-4ae9-b1d6-040bea40d595",
+          "params": {
+            "channel": 2,
+            "current": "${iout_light}",
+            "voltage_limit": 5.0
+          }
+        },
+        {
+          "node_type": "Delay",
+          "uid": "86f08767-5c59-446a-94d5-411aba8ac60b",
+          "params": {
+            "seconds": 0.3
+          }
+        },
+        {
+          "node_type": "Group",
+          "uid": "454f8beb-9b60-4a8f-9acb-7e25107d1fd0",
+          "params": {
+            "label": "1 输出精度"
+          },
+          "children": [
+            {
+              "node_type": "N6705CMeasure",
+              "uid": "fc11a73c-cb20-46e7-8be3-0138eb96b6bc",
+              "params": {
+                "channel": 2,
+                "measure_type": "voltage",
+                "result_var": "vout_nl",
+                "export_var": true
+              }
+            },
+            {
+              "node_type": "MathExpression",
+              "uid": "38e54620-dbf4-4676-a9ef-5333a5da43e9",
+              "params": {
+                "expression": "(${vout_nl} - ${vout_nom}) / ${vout_nom} * 100",
+                "result_var": "vout_acc_pct"
+              }
+            },
+            {
+              "node_type": "PassFailTest",
+              "uid": "3dcb450a-e266-425b-af66-9e6c8cfc5053",
+              "params": {
+                "condition": "${vout_acc_pct} >= -${vout_tol_pct} and ${vout_acc_pct} <= ${vout_tol_pct}",
+                "test_name": "输出精度",
+                "on_fail": "continue"
+              }
+            },
+            {
+              "node_type": "RecordDataPoint",
+              "uid": "179a5c37-df3d-4fcd-a9ed-d23c00f1df0b",
+              "params": {
+                "fields": "auto",
+                "skip_no_export": false
+              }
+            },
+            {
+              "node_type": "Group",
+              "uid": "438e4f67-fbec-45ff-b593-e8180f99a3be",
+              "params": {
+                "label": "2 负载调整率与效率"
+              },
+              "children": [
+                {
+                  "node_type": "LoopList",
+                  "uid": "0f90286d-885f-412c-86f9-270624bc38ae",
+                  "params": {
+                    "var_name": "i_load",
+                    "values": "${load_list}",
+                    "export_var": true
+                  },
+                  "children": [
+                    {
+                      "node_type": "N6705CSetCurrent",
+                      "uid": "08fee792-17d7-44e9-86b1-aaf6ca86b6ca",
+                      "params": {
+                        "channel": 2,
+                        "current": "${i_load}",
+                        "voltage_limit": 5.0
+                      }
+                    },
+                    {
+                      "node_type": "Delay",
+                      "uid": "25bb862f-fdaf-4042-9a07-067526cec572",
+                      "params": {
+                        "seconds": 0.2
+                      }
+                    },
+                    {
+                      "node_type": "N6705CMeasure",
+                      "uid": "65ebe737-302b-4438-a97f-bcb6ac77fbe1",
+                      "params": {
+                        "channel": 2,
+                        "measure_type": "voltage",
+                        "result_var": "vout",
+                        "export_var": true
+                      }
+                    },
+                    {
+                      "node_type": "N6705CMeasure",
+                      "uid": "2fbecf31-af0b-428d-9413-5570dc4ebace",
+                      "params": {
+                        "channel": 1,
+                        "measure_type": "current",
+                        "result_var": "iin",
+                        "export_var": true
+                      }
+                    },
+                    {
+                      "node_type": "N6705CMeasure",
+                      "uid": "a598d430-62b7-4fc0-846f-747a993b5963",
+                      "params": {
+                        "channel": 2,
+                        "measure_type": "current",
+                        "result_var": "iout",
+                        "export_var": true
+                      }
+                    },
+                    {
+                      "node_type": "MathExpression",
+                      "uid": "f82c7285-471e-41e2-970b-6308088b0faa",
+                      "params": {
+                        "expression": "(${vout} * ${iout}) / (${vin_meas} * ${iin}) * 100",
+                        "result_var": "eff"
+                      }
+                    },
+                    {
+                      "node_type": "AppendToList",
+                      "uid": "610f504c-ec67-423b-92dd-bd8fc62175d6",
+                      "params": {
+                        "var_name": "vout_list",
+                        "value": "${vout}"
+                      }
+                    },
+                    {
+                      "node_type": "PassFailTest",
+                      "uid": "5edea3c4-fcc8-4c1d-98ad-10aaf74f7d77",
+                      "params": {
+                        "condition": "${vout} >= ${vout_nom} * 0.97 and ${vout} <= ${vout_nom} * 1.03",
+                        "test_name": "负载调整率 VOUT",
+                        "on_fail": "continue"
+                      }
+                    },
+                    {
+                      "node_type": "RecordDataPoint",
+                      "uid": "506253f3-595d-41bf-9b76-7e666ad1872a",
+                      "params": {
+                        "fields": "auto",
+                        "skip_no_export": false
+                      }
+                    }
+                  ]
+                },
+                {
+                  "node_type": "Aggregate",
+                  "uid": "a5d2dd9d-0ddf-4580-8e89-a3ff669e8268",
+                  "params": {
+                    "source_list": "vout_list",
+                    "prefix": "load_reg",
+                    "calc_avg": true,
+                    "calc_min": true,
+                    "calc_max": true,
+                    "calc_sum": false,
+                    "calc_count": false,
+                    "precision": -1,
+                    "export_var": true
+                  }
+                },
+                {
+                  "node_type": "MathExpression",
+                  "uid": "46300f33-e934-4958-a72f-26cc44779901",
+                  "params": {
+                    "expression": "(${load_reg_max} - ${load_reg_min}) / ${vout_nom} * 100",
+                    "result_var": "load_reg_pct"
+                  }
+                },
+                {
+                  "node_type": "RecordDataPoint",
+                  "uid": "1facd1a1-f977-42a2-a8e0-aa7d41fcdece",
+                  "params": {
+                    "fields": "auto",
+                    "skip_no_export": false
+                  }
+                },
+                {
+                  "node_type": "Group",
+                  "uid": "cee7f135-0b22-483c-a82c-bd0448918330",
+                  "params": {
+                    "label": "3 线性调整率"
+                  },
+                  "children": [
+                    {
+                      "node_type": "N6705CSetCurrent",
+                      "uid": "68f0db1f-bf61-4a7c-b80f-923c6e4ab50c",
+                      "params": {
+                        "channel": 2,
+                        "current": "${iout_max}",
+                        "voltage_limit": 5.0
+                      }
+                    },
+                    {
+                      "node_type": "Delay",
+                      "uid": "fb794ae0-0c19-4f3b-9b07-158d5c706d75",
+                      "params": {
+                        "seconds": 0.2
+                      }
+                    },
+                    {
+                      "node_type": "LoopList",
+                      "uid": "6b69982a-45f5-4539-bd32-3bdb4bdae131",
+                      "params": {
+                        "var_name": "vin_sweep",
+                        "values": "${vin_list}",
+                        "export_var": true
+                      },
+                      "children": [
+                        {
+                          "node_type": "N6705CSetVoltage",
+                          "uid": "49e99ebc-12a1-4023-b85c-e853882c2110",
+                          "params": {
+                            "channel": 1,
+                            "voltage": "${vin_sweep}",
+                            "current_limit": 1.5,
+                            "output_on": true
+                          }
+                        },
+                        {
+                          "node_type": "Delay",
+                          "uid": "b1e25861-7429-4784-beb8-f7b7392e17f3",
+                          "params": {
+                            "seconds": 0.3
+                          }
+                        },
+                        {
+                          "node_type": "N6705CMeasure",
+                          "uid": "d304568f-5a89-429d-bdd1-a67fc85eaf44",
+                          "params": {
+                            "channel": 2,
+                            "measure_type": "voltage",
+                            "result_var": "vout_line",
+                            "export_var": true
+                          }
+                        },
+                        {
+                          "node_type": "AppendToList",
+                          "uid": "9198987e-e29b-46ac-94a5-4f2baadefc0c",
+                          "params": {
+                            "var_name": "vout_line_list",
+                            "value": "${vout_line}"
+                          }
+                        },
+                        {
+                          "node_type": "RecordDataPoint",
+                          "uid": "f0f1f7b0-600c-429c-a740-4d4fe319d3c6",
+                          "params": {
+                            "fields": "auto",
+                            "skip_no_export": false
+                          }
+                        }
+                      ]
+                    },
+                    {
+                      "node_type": "Aggregate",
+                      "uid": "45830511-291f-4f50-a22b-716a0e451a74",
+                      "params": {
+                        "source_list": "vout_line_list",
+                        "prefix": "line_reg",
+                        "calc_avg": true,
+                        "calc_min": true,
+                        "calc_max": true,
+                        "calc_sum": false,
+                        "calc_count": false,
+                        "precision": -1,
+                        "export_var": true
+                      }
+                    },
+                    {
+                      "node_type": "MathExpression",
+                      "uid": "bb7811d1-671a-44d8-bf57-500058e789d9",
+                      "params": {
+                        "expression": "(${line_reg_max} - ${line_reg_min}) / ${vout_nom} * 100",
+                        "result_var": "line_reg_pct"
+                      }
+                    },
+                    {
+                      "node_type": "RecordDataPoint",
+                      "uid": "9d918a60-c71a-4e30-9c73-4157814f0204",
+                      "params": {
+                        "fields": "auto",
+                        "skip_no_export": false
+                      }
+                    },
+                    {
+                      "node_type": "N6705CSetVoltage",
+                      "uid": "079b4c6b-157c-4c2e-a699-2b20f461d910",
+                      "params": {
+                        "channel": 1,
+                        "voltage": "${vin_nom}",
+                        "current_limit": 1.5,
+                        "output_on": true
+                      }
+                    },
+                    {
+                      "node_type": "Delay",
+                      "uid": "8fbf9868-396a-4f25-ae73-aa120459e885",
+                      "params": {
+                        "seconds": 0.3
+                      }
+                    },
+                    {
+                      "node_type": "Group",
+                      "uid": "9b7ed439-a79f-435e-9042-9700e568965c",
+                      "params": {
+                        "label": "4 输出纹波"
+                      },
+                      "children": [
+                        {
+                          "node_type": "N6705CSetCurrent",
+                          "uid": "83931f49-3eec-4318-a621-fccfc45771c1",
+                          "params": {
+                            "channel": 2,
+                            "current": "${iout_max}",
+                            "voltage_limit": 5.0
+                          }
+                        },
+                        {
+                          "node_type": "Delay",
+                          "uid": "bf6ae3cf-bc10-45d6-b8ad-c4bd4e9bb367",
+                          "params": {
+                            "seconds": 0.5
+                          }
+                        },
+                        {
+                          "node_type": "ScopeSetChannel",
+                          "uid": "0522d94f-750e-485d-a00f-cf809175cd22",
+                          "params": {
+                            "channel": 1,
+                            "display": true,
+                            "coupling": "AC"
+                          }
+                        },
+                        {
+                          "node_type": "ScopeSetScale",
+                          "uid": "ffeb026c-88bd-4ae2-a892-c1d221c6d79d",
+                          "params": {
+                            "channel": 1,
+                            "volts_per_div": 0.01,
+                            "offset": 0.0
+                          }
+                        },
+                        {
+                          "node_type": "ScopeSetTimebase",
+                          "uid": "c2d04d4d-d3ea-4c50-83fc-70c920c2af24",
+                          "params": {
+                            "seconds_per_div": 2e-06
+                          }
+                        },
+                        {
+                          "node_type": "ScopeSetTrigger",
+                          "uid": "cf56e7b9-20ce-49ad-8880-b8991a64f722",
+                          "params": {
+                            "channel": 1,
+                            "level": 0.0,
+                            "slope": "POS"
+                          }
+                        },
+                        {
+                          "node_type": "ScopeRunStop",
+                          "uid": "69af57ff-6587-4ae1-9e2b-cbc236183b10",
+                          "params": {
+                            "action": "run"
+                          }
+                        },
+                        {
+                          "node_type": "Delay",
+                          "uid": "c343abbb-9f69-4455-8bb6-22567a07b2dd",
+                          "params": {
+                            "seconds": 1.0
+                          }
+                        },
+                        {
+                          "node_type": "ScopeMeasure",
+                          "uid": "130c2743-383a-4342-9c95-33593418e147",
+                          "params": {
+                            "channel": 1,
+                            "measure_type": "pk2pk",
+                            "result_var": "ripple_v",
+                            "export_var": true
+                          }
+                        },
+                        {
+                          "node_type": "MathExpression",
+                          "uid": "2c18cdb4-cec9-4a65-a9fc-f8a524ba2564",
+                          "params": {
+                            "expression": "${ripple_v} * 1000",
+                            "result_var": "ripple_mv"
+                          }
+                        },
+                        {
+                          "node_type": "PassFailTest",
+                          "uid": "6d2d4098-f058-49f7-8fdf-5ab5614769a7",
+                          "params": {
+                            "condition": "${ripple_mv} <= ${ripple_limit_mV}",
+                            "test_name": "输出纹波",
+                            "on_fail": "continue"
+                          }
+                        },
+                        {
+                          "node_type": "RecordDataPoint",
+                          "uid": "a17df271-a4a5-4775-bb46-a1536b7bf43f",
+                          "params": {
+                            "fields": "auto",
+                            "skip_no_export": false
+                          }
+                        },
+                        {
+                          "node_type": "Group",
+                          "uid": "a28c91fd-0341-46a2-ba36-1c56410df403",
+                          "params": {
+                            "label": "5 负载瞬态"
+                          },
+                          "children": [
+                            {
+                              "node_type": "N6705CSetCurrent",
+                              "uid": "ab77c84c-9f66-4546-abd1-2e3d825b2993",
+                              "params": {
+                                "channel": 2,
+                                "current": "${iout_light}",
+                                "voltage_limit": 5.0
+                              }
+                            },
+                            {
+                              "node_type": "Delay",
+                              "uid": "032d64df-7512-4a85-a83e-8d07e7b69e11",
+                              "params": {
+                                "seconds": 0.5
+                              }
+                            },
+                            {
+                              "node_type": "ScopeSetChannel",
+                              "uid": "dd6864ef-8a07-4ab6-838e-6b8c8e1bbc7e",
+                              "params": {
+                                "channel": 1,
+                                "display": true,
+                                "coupling": "DC"
+                              }
+                            },
+                            {
+                              "node_type": "ScopeSetScale",
+                              "uid": "4c6ab268-8de0-457c-ba39-07858ee49086",
+                              "params": {
+                                "channel": 1,
+                                "volts_per_div": 0.05,
+                                "offset": 0.0
+                              }
+                            },
+                            {
+                              "node_type": "ScopeSetTimebase",
+                              "uid": "36d61622-43a2-4e46-b95c-3d5ba089d9c9",
+                              "params": {
+                                "seconds_per_div": 0.0001
+                              }
+                            },
+                            {
+                              "node_type": "ScopeSetTrigger",
+                              "uid": "412fe087-c296-4e21-963e-5342e2d53e66",
+                              "params": {
+                                "channel": 1,
+                                "level": "${vout_nom}",
+                                "slope": "NEG"
+                              }
+                            },
+                            {
+                              "node_type": "ScopeRunStop",
+                              "uid": "0ce89f33-1c97-4df5-95b2-2dd62c900dec",
+                              "params": {
+                                "action": "run"
+                              }
+                            },
+                            {
+                              "node_type": "N6705CSetCurrent",
+                              "uid": "41a48535-2450-45f1-872f-50a8fa05ed2e",
+                              "params": {
+                                "channel": 2,
+                                "current": "${iout_max}",
+                                "voltage_limit": 5.0
+                              }
+                            },
+                            {
+                              "node_type": "Delay",
+                              "uid": "d8bb94f4-f6bf-4f70-bd7b-6251b7b9bc41",
+                              "params": {
+                                "seconds": 0.5
+                              }
+                            },
+                            {
+                              "node_type": "ScopeMeasure",
+                              "uid": "394e9bcb-490e-44d1-a35d-b8bfa84d3cd2",
+                              "params": {
+                                "channel": 1,
+                                "measure_type": "pk2pk",
+                                "result_var": "transient_dev",
+                                "export_var": true
+                              }
+                            },
+                            {
+                              "node_type": "MathExpression",
+                              "uid": "7e2ec5c9-1cbf-4831-8ce1-78315a662146",
+                              "params": {
+                                "expression": "${transient_dev} * 1000",
+                                "result_var": "transient_mv"
+                              }
+                            },
+                            {
+                              "node_type": "RecordDataPoint",
+                              "uid": "754767e8-f172-4d7e-aa63-cf694b4796c4",
+                              "params": {
+                                "fields": "auto",
+                                "skip_no_export": false
+                              }
+                            },
+                            {
+                              "node_type": "Group",
+                              "uid": "a28403c4-665f-4caa-b660-c0c3a800524a",
+                              "params": {
+                                "label": "6 静态电流"
+                              },
+                              "children": [
+                                {
+                                  "node_type": "N6705CSetCurrent",
+                                  "uid": "c7b24b47-8e2f-4de4-9462-fd378cd7586f",
+                                  "params": {
+                                    "channel": 2,
+                                    "current": 0.0,
+                                    "voltage_limit": 5.0
+                                  }
+                                },
+                                {
+                                  "node_type": "Delay",
+                                  "uid": "5a433a11-6ac2-45eb-a8d0-d0876ec31650",
+                                  "params": {
+                                    "seconds": 1.0
+                                  }
+                                },
+                                {
+                                  "node_type": "N6705CMeasure",
+                                  "uid": "73bbb982-313b-4b20-81c0-566b4fb1e9ee",
+                                  "params": {
+                                    "channel": 1,
+                                    "measure_type": "current",
+                                    "result_var": "iq",
+                                    "export_var": true
+                                  }
+                                },
+                                {
+                                  "node_type": "MathExpression",
+                                  "uid": "795974cf-2304-4d5a-bfb4-a9c08a8cf2cc",
+                                  "params": {
+                                    "expression": "${iq} * 1000000",
+                                    "result_var": "iq_ua"
+                                  }
+                                },
+                                {
+                                  "node_type": "PassFailTest",
+                                  "uid": "148ed870-5b7d-4f6e-ae68-4486f29274b9",
+                                  "params": {
+                                    "condition": "${iq_ua} <= ${iq_limit_uA}",
+                                    "test_name": "静态电流",
+                                    "on_fail": "continue"
+                                  }
+                                },
+                                {
+                                  "node_type": "RecordDataPoint",
+                                  "uid": "58634276-bf06-401d-8d69-0e8989d9c4e5",
+                                  "params": {
+                                    "fields": "auto",
+                                    "skip_no_export": false
+                                  }
+                                },
+                                {
+                                  "node_type": "Group",
+                                  "uid": "2c783acd-2f4a-43b0-8b1c-bb835b9ec1e5",
+                                  "params": {
+                                    "label": "7 收尾"
+                                  },
+                                  "children": [
+                                    {
+                                      "node_type": "N6705CChannelOff",
+                                      "uid": "168a7547-26c8-4b74-b1ca-d3999dd98891",
+                                      "params": {
+                                        "channel": 2
+                                      }
+                                    },
+                                    {
+                                      "node_type": "N6705CChannelOff",
+                                      "uid": "657a2e5e-359a-422a-90fe-8958cf1838aa",
+                                      "params": {
+                                        "channel": 1
+                                      }
+                                    },
+                                    {
+                                      "node_type": "ExportResult",
+                                      "uid": "be8d86ac-c4bc-43a7-8b6c-47f6d0456fd6",
+                                      "params": {
+                                        "format": "csv",
+                                        "filename": "buck_perf",
+                                        "output_dir": ""
+                                      }
+                                    },
+                                    {
+                                      "node_type": "PrintLog",
+                                      "uid": "d013aa98-cb84-4d3d-837a-d1ab150f26ed",
+                                      "params": {
+                                        "message": "=== BUCK 常温性能测试完成 ===",
+                                        "level": "INFO"
+                                      }
+                                    }
+                                  ]
+                                }
+                              ]
+                            }
+                          ]
+                        }
+                      ]
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "instruments": {
+    "n6705c": {
+      "visa": "TCPIP0::10.31.71.98::hislip0::INSTR"
+    }
+  },
+  "metadata": {
+    "required_capabilities": [
+      "i2c.register",
+      "power_analyzer.measure",
+      "power_analyzer.set_voltage",
+      "scope.basic",
+      "scope.measurement"
+    ]
+  }
+}
