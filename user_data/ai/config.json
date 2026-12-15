@@ -3,7 +3,7 @@
     "enabled": true,
     "base_url": "http://172.16.10.94:3000/v1",
     "api_key": "sk-hkfOA1_CnRo3GOthYZpUag",
-    "default_model": "hs-dsv4.1-flash",
+    "default_model": "hs-glm5.4",
     "model_mode": "fixed",
     "available_models": [
       "hs-dsv4.1-flash",
