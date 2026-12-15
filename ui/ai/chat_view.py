@@ -41,6 +41,7 @@ _BOT_ICON = os.path.join(
     get_resource_base(), "resources", "icons_svg", "ai", "ai_panel.svg"
 )
 _CHECK_ICON = os.path.join(_ICONS_DIR, "check.svg")
+_ATTACHMENT_FILE_ICON = os.path.join(_ICONS_DIR, "file-text.svg")
 
 _BUBBLE_STYLE_USER = """
 QLabel#aiBubbleUser {
@@ -52,6 +53,31 @@ QLabel#aiBubbleUser {
     padding: 12px 16px;
     font-size: 13px;
     font-weight: 400;
+}
+"""
+
+_USER_ATTACHMENT_STYLE = """
+QFrame#aiUserAttachment {
+    background-color: #202124;
+    border: 1px solid #3a3b3e;
+    border-radius: 12px;
+}
+QLabel#aiUserAttachmentIcon {
+    background: transparent;
+    border: none;
+}
+QLabel#aiUserAttachmentName {
+    background: transparent;
+    border: none;
+    color: #e2e8f0;
+    font-size: 12px;
+    font-weight: 500;
+}
+QLabel#aiUserAttachmentMeta {
+    background: transparent;
+    border: none;
+    color: #94a3b8;
+    font-size: 10px;
 }
 """
 
@@ -765,6 +791,25 @@ class _MarkdownBubble(QWidget):
                 self._fit_height(widget)
 
 
+class _UserAttachmentNameLabel(QLabel):
+    def __init__(self, text: str, parent=None):
+        super().__init__(text, parent)
+        self._full_text = text
+        self.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+
+    def minimumSizeHint(self) -> QSize:
+        return QSize(0, super().minimumSizeHint().height())
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if self.width() > 0:
+            self.setText(
+                self.fontMetrics().elidedText(
+                    self._full_text, Qt.ElideMiddle, self.width()
+                )
+            )
+
+
 class _FooterIconFilter(QObject):
     """footer 按钮 hover 图标切换过滤器：进入高亮、离开还原。"""
 
@@ -821,6 +866,7 @@ class ChatView(QScrollArea):
         self._stream_flush_timer.setInterval(80)
         self._stream_flush_timer.timeout.connect(self._flush_stream_text)
         self._user_bubbles: list[QLabel] = []
+        self._user_attachment_cards: list[QFrame] = []
         self._msg_seq = 0
         # task_id -> (card_frame, text_label, badge_label) 供原地更新（S7-3）
         self._task_cards: dict[str, tuple] = {}
@@ -840,6 +886,7 @@ class ChatView(QScrollArea):
         self._stream_bubble = None
         self._stream_text = ""
         self._user_bubbles = []
+        self._user_attachment_cards = []
         self._task_cards = {}
 
     def _make_ai_footer(self, msg_id: str) -> QWidget:
@@ -921,11 +968,17 @@ class ChatView(QScrollArea):
     def _fit_user_bubble(self, label: QLabel) -> None:
         label.setMaximumWidth(int(self._available_width() * 0.88))
 
+    def _fit_user_attachment_card(self, card: QFrame) -> None:
+        card.setFixedWidth(min(220, int(self._available_width() * 0.88)))
+
     def resizeEvent(self, event) -> None:
         super().resizeEvent(event)
         for label in self._user_bubbles:
             if label is not None:
                 self._fit_user_bubble(label)
+        for card in self._user_attachment_cards:
+            if card is not None:
+                self._fit_user_attachment_card(card)
 
     def _insert_row(self, widget: QWidget, align=None) -> QWidget:
         row = QWidget()
@@ -1008,7 +1061,44 @@ class ChatView(QScrollArea):
         row.setParent(None)
         row.deleteLater()
 
-    def add_user_message(self, text: str) -> None:
+    def _make_user_attachment_card(self, name: str) -> QFrame:
+        kind = os.path.splitext(name)[1].removeprefix(".").lower()
+        card = QFrame()
+        card.setObjectName("aiUserAttachment")
+        card.setToolTip(name)
+        card.setStyleSheet(_USER_ATTACHMENT_STYLE)
+        layout = QHBoxLayout(card)
+        layout.setContentsMargins(10, 8, 10, 8)
+        layout.setSpacing(8)
+
+        icon = QLabel()
+        icon.setObjectName("aiUserAttachmentIcon")
+        icon.setFixedSize(30, 30)
+        icon.setAlignment(Qt.AlignCenter)
+        icon_color = {"pdf": "#f87171", "md": "#c4b5fd"}.get(kind, "#cbd5e1")
+        if os.path.isfile(_ATTACHMENT_FILE_ICON):
+            icon.setPixmap(tinted_svg_pixmap(_ATTACHMENT_FILE_ICON, icon_color, 20))
+        layout.addWidget(icon, 0, Qt.AlignVCenter)
+
+        text_layout = QVBoxLayout()
+        text_layout.setContentsMargins(0, 0, 0, 0)
+        text_layout.setSpacing(2)
+        name_label = _UserAttachmentNameLabel(name)
+        name_label.setObjectName("aiUserAttachmentName")
+        name_label.setToolTip(name)
+        text_layout.addWidget(name_label)
+        meta = QLabel(kind.upper() or "FILE")
+        meta.setObjectName("aiUserAttachmentMeta")
+        text_layout.addWidget(meta)
+        layout.addLayout(text_layout, 1)
+
+        self._fit_user_attachment_card(card)
+        self._user_attachment_cards.append(card)
+        return card
+
+    def add_user_message(
+        self, text: str, *, attachment_names: list[str] | None = None
+    ) -> None:
         label = QLabel(text)
         label.setObjectName("aiBubbleUser")
         label.setWordWrap(True)
@@ -1021,7 +1111,21 @@ class ChatView(QScrollArea):
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(0, 0, 0, 0)
         row_layout.addStretch(1)
-        row_layout.addWidget(label, 0, Qt.AlignTop)
+        if attachment_names:
+            message_stack = QWidget()
+            message_stack.setStyleSheet("background: transparent;")
+            message_stack.setSizePolicy(QSizePolicy.Maximum, QSizePolicy.Maximum)
+            stack_layout = QVBoxLayout(message_stack)
+            stack_layout.setContentsMargins(0, 0, 0, 0)
+            stack_layout.setSpacing(8)
+            for name in attachment_names:
+                stack_layout.addWidget(
+                    self._make_user_attachment_card(name), 0, Qt.AlignRight
+                )
+            stack_layout.addWidget(label, 0, Qt.AlignRight)
+            row_layout.addWidget(message_stack, 0, Qt.AlignTop)
+        else:
+            row_layout.addWidget(label, 0, Qt.AlignTop)
         self._user_bubbles.append(label)
         self._fit_user_bubble(label)
         self._layout.insertWidget(self._layout.count() - 1, row)

@@ -17,7 +17,12 @@ from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 from core.ai import conversation_store as store  # noqa: E402
 from core.ai.ai_service import AIService  # noqa: E402
 from core.ai.config import AISettings  # noqa: E402
-from core.ai.schemas import SessionStats, TurnUsage  # noqa: E402
+from core.ai.schemas import (  # noqa: E402
+    SessionStats,
+    TurnUsage,
+    WaveformDigest,
+    WaveformStat,
+)
 from ui.ai.ai_assist_panel import AIAssistPanel  # noqa: E402
 from ui.ai.chat_view import ChatView, _MarkdownBubble  # noqa: E402
 
@@ -150,11 +155,72 @@ def test_panel_adds_removes_and_sends_text_attachments(
         assert panel._attachments == []
         assert panel._attachments_layout.count() == 0
         assert not panel._attachments_area.isVisibleTo(panel)
-        assert "Attachments: notes.md, log.txt" in panel._chat._user_bubbles[-1].text()
+        bubble = panel._chat._user_bubbles[-1]
+        assert bubble.text() == "Please analyze the attached file(s)."
+        cards = panel._chat._user_attachment_cards
+        assert [card.toolTip() for card in cards] == ["notes.md", "log.txt"]
+        assert [
+            card.findChild(QLabel, "aiUserAttachmentMeta").text() for card in cards
+        ] == ["MD", "TXT"]
+        _app.processEvents()
+        assert cards[0].y() < cards[1].y() < bubble.y()
 
         panel._input.setPlainText("Follow up")
         panel._on_send_clicked()
         assert sent[1] == ("Follow up", {"extra_context": ""})
+        assert panel._chat._user_bubbles[-1].text() == "Follow up"
+        assert len(panel._chat._user_attachment_cards) == 2
+    finally:
+        panel._task_tray_timer.stop()
+        panel.close()
+        panel.deleteLater()
+        service.deleteLater()
+        _app.processEvents()
+
+
+@pytest.mark.parametrize("with_digest", [False, True])
+def test_panel_waveform_send_displays_attachment_card(
+    isolated_store, monkeypatch, with_digest
+):
+    service = AIService(_settings())
+    panel = AIAssistPanel(service)
+    try:
+        panel._attachments = [
+            {"key": "wave", "name": "wave.txt", "content": "alpha"}
+        ]
+        panel._pending_waveform_text = "Check waveform"
+        panel._pending_waveform_via_button = with_digest
+        digest = (
+            WaveformDigest(stats=[WaveformStat(label="CH1", point_count=1)])
+            if with_digest
+            else None
+        )
+        sent = []
+        monkeypatch.setattr(
+            service,
+            "send",
+            lambda user_text, **kwargs: sent.append(("send", user_text, kwargs)),
+        )
+        monkeypatch.setattr(
+            service,
+            "send_with_waveform",
+            lambda user_text, _digest, **kwargs: sent.append(
+                ("waveform", user_text, kwargs)
+            ),
+        )
+
+        panel._on_digest_ready(digest)
+
+        assert len(sent) == 1
+        assert sent[0][0] == ("waveform" if with_digest else "send")
+        assert sent[0][1] == "Check waveform"
+        assert sent[0][2]["extra_context"] == "[Attachment: wave.txt]\nalpha"
+        expected_text = "[Send Waveform] Check waveform" if with_digest else "Check waveform"
+        assert panel._chat._user_bubbles[-1].text() == expected_text
+        assert [card.toolTip() for card in panel._chat._user_attachment_cards] == [
+            "wave.txt"
+        ]
+        assert panel._attachments == []
     finally:
         panel._task_tray_timer.stop()
         panel.close()

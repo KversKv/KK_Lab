@@ -1518,7 +1518,7 @@ class AIAssistPanel(QFrame):
             picked, attachments, extra_context, names = self._take_pending_context()
             self._record("user", text=text, attachments=names)
             self._last_user_text = text
-            self._chat.add_user_message(self._message_with_attachments(text, names))
+            self._chat.add_user_message(text, attachment_names=names)
             self._record_injected_context(
                 picked=picked,
                 attachments=attachments,
@@ -1536,9 +1536,7 @@ class AIAssistPanel(QFrame):
         picked, attachments, extra_context, names = self._take_pending_context()
         message_text = f"[Send Waveform] {text}" if via_button else text
         self._record("user", text=message_text, attachments=names)
-        self._chat.add_user_message(
-            self._message_with_attachments(message_text, names)
-        )
+        self._chat.add_user_message(message_text, attachment_names=names)
         self._record_injected_context(
             digest=digest, picked=picked, attachments=attachments, scope=scope
         )
@@ -2242,12 +2240,6 @@ class AIAssistPanel(QFrame):
         )
         return picked, attachment_context, combined, names
 
-    @staticmethod
-    def _message_with_attachments(text: str, names: list[str]) -> str:
-        if not names:
-            return text
-        return f"{text}\n\nAttachments: {', '.join(names)}"
-
     def attach_picked_context(self, label: str, content: str) -> None:
         """元素拾取器注入：把页面拾取到的内容挂为下一次发送的附带上下文。
 
@@ -2383,7 +2375,7 @@ class AIAssistPanel(QFrame):
         picked, attachments, extra_context, names = self._take_pending_context()
         self._record("user", text=text, attachments=names)
         self._last_user_text = text
-        self._chat.add_user_message(self._message_with_attachments(text, names))
+        self._chat.add_user_message(text, attachment_names=names)
         self._record_injected_context(picked=picked, attachments=attachments)
         self._service.send(text, extra_context=extra_context)
 
