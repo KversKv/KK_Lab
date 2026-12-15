@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import sys
+import threading
 
 import pytest
 
@@ -10,6 +11,7 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
+from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
 
 from core.ai import conversation_store as store  # noqa: E402
@@ -17,8 +19,18 @@ from core.ai.ai_service import AIService  # noqa: E402
 from core.ai.config import AISettings  # noqa: E402
 from core.ai.schemas import SessionStats, TurnUsage  # noqa: E402
 from ui.ai.ai_assist_panel import AIAssistPanel  # noqa: E402
+from ui.ai.chat_view import ChatView, _MarkdownBubble  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
+
+
+def _wait_for_attachments(panel):
+    for _ in range(500):
+        if panel._attachment_thread is None:
+            _app.processEvents()
+            return
+        QTest.qWait(10)
+    raise AssertionError("Attachment worker did not finish within 5 seconds")
 
 
 @pytest.fixture
@@ -102,6 +114,7 @@ def test_panel_adds_removes_and_sends_text_attachments(
         )
 
         panel._on_attach_clicked()
+        _wait_for_attachments(panel)
         assert [item["name"] for item in panel._attachments] == [
             "notes.md",
             "log.txt",
@@ -113,6 +126,7 @@ def test_panel_adds_removes_and_sends_text_attachments(
         assert [item["name"] for item in panel._attachments] == ["notes.md"]
 
         panel._on_attach_clicked()
+        _wait_for_attachments(panel)
         assert len(panel._attachments) == 2
         assert {item["name"] for item in panel._attachments} == {
             "notes.md",
@@ -149,9 +163,88 @@ def test_panel_adds_removes_and_sends_text_attachments(
         _app.processEvents()
 
 
+def test_panel_attachment_file_size_limit_is_10_mib(
+    isolated_store, monkeypatch, tmp_path
+):
+    accepted_path = tmp_path / "accepted.txt"
+    rejected_path = tmp_path / "rejected.txt"
+    accepted_path.write_text("accepted", encoding="utf-8")
+    rejected_path.write_text("rejected", encoding="utf-8")
+    sizes = {
+        str(accepted_path): 2 * 1024 * 1024,
+        str(rejected_path): 10 * 1024 * 1024 + 1,
+    }
+    real_getsize = os.path.getsize
+
+    def fake_getsize(path):
+        return sizes.get(os.fspath(path), real_getsize(path))
+
+    monkeypatch.setattr("ui.ai.ai_assist_panel.os.path.getsize", fake_getsize)
+    monkeypatch.setattr(
+        "ui.ai.ai_assist_panel.QFileDialog.getOpenFileNames",
+        lambda *args: ([str(accepted_path), str(rejected_path)], "Text (*.txt)"),
+    )
+    service = AIService(_settings())
+    panel = AIAssistPanel(service)
+    messages = []
+    monkeypatch.setattr(panel._chat, "add_system_message", messages.append)
+    try:
+        panel._on_attach_clicked()
+        _wait_for_attachments(panel)
+
+        assert [item["name"] for item in panel._attachments] == ["accepted.txt"]
+        assert any(
+            "rejected.txt exceeds the 10 MiB limit." in message
+            for message in messages
+        )
+    finally:
+        panel._task_tray_timer.stop()
+        panel.close()
+        panel.deleteLater()
+        service.deleteLater()
+        _app.processEvents()
+
+
+def test_panel_rejects_pdf_extracted_text_over_500_kib(
+    isolated_store, monkeypatch, tmp_path
+):
+    pdf_path = tmp_path / "oversized.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4\n%%EOF")
+    monkeypatch.setattr(
+        "ui.ai.ai_assist_panel.QFileDialog.getOpenFileNames",
+        lambda *args: ([str(pdf_path)], "PDF (*.pdf)"),
+    )
+    monkeypatch.setattr(
+        AIAssistPanel,
+        "_extract_pdf_text",
+        staticmethod(lambda _path: "x" * (500 * 1024 + 1)),
+    )
+    service = AIService(_settings())
+    panel = AIAssistPanel(service)
+    messages = []
+    monkeypatch.setattr(panel._chat, "add_system_message", messages.append)
+    try:
+        panel._on_attach_clicked()
+        _wait_for_attachments(panel)
+
+        assert panel._attachments == []
+        assert messages == [
+            "Reading 1 attachment(s) in the background…",
+            "Attachment skipped: oversized.pdf; "
+            "extracted text exceeds the 500 KiB limit.",
+        ]
+    finally:
+        panel._task_tray_timer.stop()
+        panel.close()
+        panel.deleteLater()
+        service.deleteLater()
+        _app.processEvents()
+
+
 def test_panel_extracts_text_pdf_and_rejects_blank_pdf(
     isolated_store, monkeypatch, tmp_path
 ):
+    from pypdf import PdfReader
     from reportlab.pdfgen.canvas import Canvas
 
     pdf_path = tmp_path / "sample.pdf"
@@ -161,6 +254,7 @@ def test_panel_extracts_text_pdf_and_rejects_blank_pdf(
     canvas.showPage()
     canvas.drawString(72, 720, "Page two")
     canvas.save()
+    PdfReader(str(pdf_path))
 
     blank_pdf_path = tmp_path / "blank.pdf"
     canvas = Canvas(str(blank_pdf_path))
@@ -176,6 +270,7 @@ def test_panel_extracts_text_pdf_and_rejects_blank_pdf(
             lambda *args: (selected_paths, "PDF (*.pdf)"),
         )
         panel._on_attach_clicked()
+        _wait_for_attachments(panel)
 
         assert len(panel._attachments) == 1
         chip = panel._attachments[0]["chip"]
@@ -213,10 +308,96 @@ def test_panel_extracts_text_pdf_and_rejects_blank_pdf(
 
         selected_paths[:] = [str(blank_pdf_path)]
         panel._on_attach_clicked()
+        _wait_for_attachments(panel)
         assert panel._attachments == []
     finally:
         panel._task_tray_timer.stop()
         panel.close()
         panel.deleteLater()
         service.deleteLater()
+        _app.processEvents()
+
+
+def test_panel_pdf_extraction_runs_off_ui_thread(
+    isolated_store, monkeypatch, tmp_path
+):
+    pdf_path = tmp_path / "blocked.pdf"
+    pdf_path.write_bytes(b"%PDF-1.4\n%%EOF")
+    started = threading.Event()
+    release = threading.Event()
+
+    def blocked_extract(_path):
+        started.set()
+        if not release.wait(2):
+            raise RuntimeError("Timed out waiting to release PDF extraction")
+        return "[Page 1]\nPDF text"
+
+    monkeypatch.setattr(
+        AIAssistPanel, "_extract_pdf_text", staticmethod(blocked_extract)
+    )
+    monkeypatch.setattr(
+        "ui.ai.ai_assist_panel.QFileDialog.getOpenFileNames",
+        lambda *args: ([str(pdf_path)], "PDF (*.pdf)"),
+    )
+    service = AIService(_settings())
+    panel = AIAssistPanel(service)
+    try:
+        panel._on_attach_clicked()
+        assert started.wait(1)
+        assert panel._attachment_thread is not None
+        assert panel._attachments == []
+        release.set()
+        _wait_for_attachments(panel)
+        assert panel._attachments[0]["content"] == "[Page 1]\nPDF text"
+    finally:
+        release.set()
+        if panel._attachment_thread is not None:
+            _wait_for_attachments(panel)
+        panel._task_tray_timer.stop()
+        panel.close()
+        panel.deleteLater()
+        service.deleteLater()
+        _app.processEvents()
+
+
+def test_chat_stream_coalesces_updates_and_renders_markdown_once(monkeypatch):
+    chat = ChatView()
+    calls = []
+    original = _MarkdownBubble.set_markdown
+
+    def counted_set_markdown(self, text):
+        calls.append(text)
+        return original(self, text)
+
+    monkeypatch.setattr(_MarkdownBubble, "set_markdown", counted_set_markdown)
+    try:
+        chat.resize(360, 500)
+        chat.show()
+        bubble = chat.begin_stream_message()
+        assert len(calls) == 1
+        chunks = [
+            "## Test plan\n\n",
+            "| Item | Value |\n",
+            "|---|---|\n",
+            "| Efficiency | 85% |\n",
+        ]
+        for _ in range(20):
+            for chunk in chunks:
+                chat.append_stream_delta(chunk)
+        assert len(calls) == 1
+        QTest.qWait(150)
+        assert len(calls) == 1
+        expected = "".join(chunks * 20)
+        assert bubble._stream_view is not None
+        assert bubble._stream_view.toPlainText() == expected + " ▍"
+
+        chat.end_stream_message(expected)
+        assert calls == ["▍", expected]
+        assert bubble._stream_view is None
+        assert bubble._raw_text == expected
+        assert not chat._stream_flush_timer.isActive()
+    finally:
+        chat._stream_flush_timer.stop()
+        chat.close()
+        chat.deleteLater()
         _app.processEvents()

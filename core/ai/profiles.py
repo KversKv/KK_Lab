@@ -544,6 +544,9 @@ AI_PROFILES: dict[str, dict[str, Any]] = {
         "max_tokens": 131072,
         "max_tool_rounds": 8,
         "system_prompt": _SINGLE_LDO_SPEC + _SINGLE_SPEC,
+        "quick_actions": [
+            "帮我基于这个Spec设计对应的测试序列和参数",
+        ],
     },
     "module_test_single_dcdc": {
         "label": "Single DCDC 模块测试助手",
@@ -552,6 +555,9 @@ AI_PROFILES: dict[str, dict[str, Any]] = {
         "max_tokens": 131072,
         "max_tool_rounds": 8,
         "system_prompt": _SINGLE_DCDC_SPEC + _SINGLE_SPEC,
+        "quick_actions": [
+            "帮我基于这个Spec设计对应的测试序列和参数",
+        ],
     },
     "orchestrator": {
         "label": "脚本助手",

@@ -92,7 +92,8 @@ _ATTACHMENT_FILE_ICON = os.path.join(
     get_resource_base(), "resources", "icons", "file-text.svg"
 )
 _ATTACHMENT_SUFFIXES = {".txt", ".md", ".pdf"}
-_MAX_ATTACHMENT_BYTES = 1024 * 1024
+_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024
+_MAX_PDF_TEXT_BYTES = 500 * 1024
 _ACTIVITY_ICON = os.path.join(_AI_SVG_DIR, "activity.svg")
 _CODE_ICON = os.path.join(_AI_SVG_DIR, "code.svg")
 _CLEAR_ICON = os.path.join(_AI_SVG_DIR, "clear.svg")
@@ -750,6 +751,42 @@ class _DigestWorker(QObject):
         self.finished.emit(digest)
 
 
+class _AttachmentError(ValueError):
+    pass
+
+
+class _AttachmentWorker(QObject):
+    finished = Signal(object)
+
+    def __init__(self, paths: list[str]):
+        super().__init__()
+        self._paths = paths
+
+    def run(self) -> None:
+        results = []
+        for path in self._paths:
+            try:
+                result = AIAssistPanel._read_attachment(path)
+            except _AttachmentError as exc:
+                result = {"path": path, "error": str(exc)}
+            except Exception:
+                logger.error("读取附件失败: %s", path, exc_info=True)
+                name = os.path.basename(path)
+                if path.lower().endswith(".pdf"):
+                    message = (
+                        f"Failed to extract text from PDF: {name}. "
+                        "The file may be encrypted, corrupted, or unsupported."
+                    )
+                else:
+                    message = (
+                        f"Failed to read attachment: {name}. "
+                        "Check that it is a UTF-8 or GB18030 text file."
+                    )
+                result = {"path": path, "error": message}
+            results.append(result)
+        self.finished.emit(results)
+
+
 _TASK_TRAY_STYLE = """
 QFrame#aiTaskTray {
     background-color: #0b1428;
@@ -924,6 +961,8 @@ class AIAssistPanel(QFrame):
         self._waveform_marker_getter = None
         self._digest_thread = None
         self._digest_worker = None
+        self._attachment_thread = None
+        self._attachment_worker = None
         self._busy = False
         self._replayed_session_key: str | None = None
         self._pending_waveform_text = ""
@@ -1991,7 +2030,56 @@ class AIAssistPanel(QFrame):
                 pages.append(f"[Page {page_number}]\n{text}")
         return "\n\n".join(pages)
 
+    @staticmethod
+    def _read_attachment(path: str) -> dict:
+        suffix = os.path.splitext(path)[1].lower()
+        name = os.path.basename(path)
+        if suffix not in _ATTACHMENT_SUFFIXES:
+            raise _AttachmentError(
+                f"Unsupported attachment type: {name}. "
+                "Only TXT, MD, and text-based PDF files are supported."
+            )
+        size = os.path.getsize(path)
+        if size > _MAX_ATTACHMENT_BYTES:
+            raise _AttachmentError(
+                f"Attachment skipped: {name} exceeds the 10 MiB limit."
+            )
+        if suffix == ".pdf":
+            content = AIAssistPanel._extract_pdf_text(path)
+            if not content:
+                raise _AttachmentError(
+                    f"No extractable text found in PDF: {name}. "
+                    "Scanned PDFs are not supported."
+                )
+        else:
+            with open(path, "rb") as file:
+                raw = file.read(_MAX_ATTACHMENT_BYTES + 1)
+            if len(raw) > _MAX_ATTACHMENT_BYTES:
+                raise _AttachmentError(
+                    f"Attachment skipped: {name} exceeds the 10 MiB limit."
+                )
+            try:
+                content = raw.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                content = raw.decode("gb18030")
+        content = content.replace("\r\n", "\n").replace("\r", "\n")
+        if suffix == ".pdf" and len(content.encode("utf-8")) > _MAX_PDF_TEXT_BYTES:
+            raise _AttachmentError(
+                f"Attachment skipped: {name}; "
+                "extracted text exceeds the 500 KiB limit."
+            )
+        return {
+            "path": path,
+            "name": name,
+            "suffix": suffix,
+            "size": size,
+            "content": content,
+        }
+
     def _on_attach_clicked(self) -> None:
+        if self._attachment_thread is not None:
+            self._chat.add_system_message("Attachments are still being read, please wait.")
+            return
         paths, _ = QFileDialog.getOpenFileNames(
             self,
             "Add Attachments",
@@ -1999,79 +2087,70 @@ class AIAssistPanel(QFrame):
             "Text and Documents (*.txt *.md *.pdf);;Text (*.txt);;"
             "Markdown (*.md);;PDF (*.pdf)",
         )
+        if not paths:
+            return
+        self._attach_btn.setEnabled(False)
+        self._send_btn.setEnabled(False)
+        self._chat.add_system_message(
+            f"Reading {len(paths)} attachment(s) in the background…"
+        )
+        self._attachment_thread = QThread()
+        self._attachment_worker = _AttachmentWorker(paths)
+        self._attachment_worker.moveToThread(self._attachment_thread)
+        self._attachment_thread.started.connect(self._attachment_worker.run)
+        self._attachment_worker.finished.connect(self._on_attachments_loaded)
+        self._attachment_worker.finished.connect(
+            self._attachment_thread.quit, Qt.DirectConnection
+        )
+        self._attachment_thread.finished.connect(self._cleanup_attachment_thread)
+        self._attachment_thread.start()
+
+    def _on_attachments_loaded(self, results: list[dict]) -> None:
         added = 0
-        for path in paths:
-            suffix = os.path.splitext(path)[1].lower()
-            if suffix not in _ATTACHMENT_SUFFIXES:
-                self._chat.add_system_message(
-                    f"Unsupported attachment type: {os.path.basename(path)}. "
-                    "Only TXT, MD, and text-based PDF files are supported."
-                )
+        for result in results:
+            if result.get("error"):
+                self._chat.add_system_message(result["error"])
                 continue
+            path = result["path"]
             key = os.path.normcase(os.path.abspath(path))
             if any(item["key"] == key for item in self._attachments):
                 continue
-            try:
-                size = os.path.getsize(path)
-                if size > _MAX_ATTACHMENT_BYTES:
-                    self._chat.add_system_message(
-                        f"Attachment skipped: {os.path.basename(path)} exceeds the 1 MiB limit."
-                    )
-                    continue
-                if suffix == ".pdf":
-                    content = self._extract_pdf_text(path)
-                    if not content:
-                        self._chat.add_system_message(
-                            f"No extractable text found in PDF: {os.path.basename(path)}. "
-                            "Scanned PDFs are not supported."
-                        )
-                        continue
-                else:
-                    with open(path, "rb") as file:
-                        raw = file.read(_MAX_ATTACHMENT_BYTES + 1)
-                    if len(raw) > _MAX_ATTACHMENT_BYTES:
-                        self._chat.add_system_message(
-                            f"Attachment skipped: {os.path.basename(path)} exceeds the 1 MiB limit."
-                        )
-                        continue
-                    try:
-                        content = raw.decode("utf-8-sig")
-                    except UnicodeDecodeError:
-                        content = raw.decode("gb18030")
-                content = content.replace("\r\n", "\n").replace("\r", "\n")
-            except Exception:
-                logger.error("读取附件失败: %s", path, exc_info=True)
-                if suffix == ".pdf":
-                    self._chat.add_system_message(
-                        f"Failed to extract text from PDF: {os.path.basename(path)}. "
-                        "The file may be encrypted, corrupted, or unsupported."
-                    )
-                else:
-                    self._chat.add_system_message(
-                        f"Failed to read attachment: {os.path.basename(path)}. "
-                        "Check that it is a UTF-8 or GB18030 text file."
-                    )
-                continue
-
-            name = os.path.basename(path)
-            chip = self._make_attachment_chip(key, name, path, suffix, size)
+            chip = self._make_attachment_chip(
+                key,
+                result["name"],
+                path,
+                result["suffix"],
+                result["size"],
+            )
             self._attachments.append(
                 {
                     "key": key,
-                    "name": name,
-                    "content": content,
+                    "name": result["name"],
+                    "content": result["content"],
                     "chip": chip,
                 }
             )
             self._attachments_layout.addWidget(chip)
             added += 1
-
         if added:
             self._attachments_area.setVisible(True)
             self._chat.add_system_message(
                 f"Attached {added} file(s); they will be sent with the next message."
             )
             self._input.setFocus()
+
+    def _cleanup_attachment_thread(self) -> None:
+        thread = self._attachment_thread
+        worker = self._attachment_worker
+        self._attachment_thread = None
+        self._attachment_worker = None
+        if thread is not None:
+            # 保留 worker 引用并延后回收，避免双向线程析构互等 GIL。
+            QTimer.singleShot(
+                50, self, lambda t=thread, w=worker: t.deleteLater()
+            )
+        self._attach_btn.setEnabled(not self._busy)
+        self._send_btn.setEnabled(True)
 
     def _make_attachment_chip(
         self, key: str, name: str, path: str, suffix: str, size: int
@@ -2288,6 +2367,9 @@ class AIAssistPanel(QFrame):
         # 生成中：发送键即“停止”，中断本次 AI 生成（问题3）。
         if getattr(self, "_busy", False):
             self._service.cancel()
+            return
+        if self._attachment_thread is not None:
+            self._chat.add_system_message("Attachments are still being read, please wait.")
             return
         text = self._input.toPlainText().strip()
         if not text and not self._attachments:
@@ -2573,11 +2655,11 @@ class AIAssistPanel(QFrame):
     def _on_busy_changed(self, busy: bool) -> None:
         self._busy = busy
         # 生成中发送键变“停止”（保持可点用于中断），其余动作键禁用（问题3）。
-        self._send_btn.setEnabled(True)
+        self._send_btn.setEnabled(busy or self._attachment_thread is None)
         self._analyze_btn.setEnabled(not busy)
         self._draft_btn.setEnabled(not busy)
         self._select_btn.setEnabled(not busy)
-        self._attach_btn.setEnabled(not busy)
+        self._attach_btn.setEnabled(not busy and self._attachment_thread is None)
         if busy:
             self._waveform_btn.setEnabled(False)
             if getattr(self, "_stop_icon", None) is not None:

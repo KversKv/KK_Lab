@@ -585,9 +585,11 @@ class _MarkdownBubble(QWidget):
         self._layout.setSpacing(6)
         self._raw_text = ""
         self._md_views: list[QTextBrowser] = []
+        self._stream_view: QTextBrowser | None = None
 
     def set_markdown(self, text: str) -> None:
         self._raw_text = text or ""
+        self._stream_view = None
         self._md_views = []
         while self._layout.count():
             item = self._layout.takeAt(0)
@@ -601,6 +603,22 @@ class _MarkdownBubble(QWidget):
                 self._layout.addWidget(self._make_table_block(content))
             else:
                 self._layout.addWidget(self._make_md_block(content))
+
+    def set_stream_text(self, text: str) -> None:
+        self._raw_text = text or ""
+        if self._stream_view is None:
+            if len(self._md_views) == 1 and self._layout.count() == 1:
+                self._stream_view = self._md_views[0]
+            else:
+                self._md_views = []
+                while self._layout.count():
+                    item = self._layout.takeAt(0)
+                    widget = item.widget()
+                    if widget is not None:
+                        widget.deleteLater()
+                self._stream_view = self._make_md_block("")
+        self._stream_view.setPlainText(self._raw_text)
+        self._fit_height(self._stream_view)
 
     def resizeEvent(self, event) -> None:
         # 气泡宽度变化（面板缩放 / 插入后布局稳定）时，按新宽度重算每个 Markdown
@@ -798,6 +816,10 @@ class ChatView(QScrollArea):
 
         self._stream_bubble: _MarkdownBubble | None = None
         self._stream_text = ""
+        self._stream_flush_timer = QTimer(self)
+        self._stream_flush_timer.setSingleShot(True)
+        self._stream_flush_timer.setInterval(80)
+        self._stream_flush_timer.timeout.connect(self._flush_stream_text)
         self._user_bubbles: list[QLabel] = []
         self._msg_seq = 0
         # task_id -> (card_frame, text_label, badge_label) 供原地更新（S7-3）
@@ -809,6 +831,7 @@ class ChatView(QScrollArea):
 
     def clear(self) -> None:
         """清空所有已显示的消息气泡，恢复到空白会话状态。"""
+        self._stream_flush_timer.stop()
         while self._layout.count() > 1:
             item = self._layout.takeAt(0)
             widget = item.widget()
@@ -1023,21 +1046,30 @@ class ChatView(QScrollArea):
 
     def begin_stream_message(self) -> _MarkdownBubble:
         """开始一条流式 AI 气泡，返回气泡供增量更新。"""
+        self._stream_flush_timer.stop()
         self._stream_bubble = self._append_markdown_bubble("▍")
         self._stream_text = ""
         return self._stream_bubble
 
     def append_stream_delta(self, chunk: str) -> None:
-        """向当前流式气泡追加增量文本（整段重渲染 Markdown）。"""
+        """累计流式增量，按固定间隔合并刷新，避免逐 token 重建富文本控件。"""
         bubble = getattr(self, "_stream_bubble", None)
         if bubble is None:
             return
         self._stream_text = getattr(self, "_stream_text", "") + (chunk or "")
-        bubble.set_markdown(self._stream_text + " ▍")
+        if not self._stream_flush_timer.isActive():
+            self._stream_flush_timer.start()
+
+    def _flush_stream_text(self) -> None:
+        bubble = getattr(self, "_stream_bubble", None)
+        if bubble is None:
+            return
+        bubble.set_stream_text(self._stream_text + " ▍")
         self._scroll_to_bottom()
 
     def discard_stream_message(self) -> None:
         """出错时清理未完成的流式气泡：保留已收到的文本，去掉光标，不再追加。"""
+        self._stream_flush_timer.stop()
         bubble = getattr(self, "_stream_bubble", None)
         if bubble is None:
             return
@@ -1052,6 +1084,7 @@ class ChatView(QScrollArea):
         本轮模型若只发起工具调用、无任何文本输出，则丢弃该空气泡，
         避免在动作流水之间留下一串空白气泡。
         """
+        self._stream_flush_timer.stop()
         bubble = getattr(self, "_stream_bubble", None)
         if bubble is None:
             return
