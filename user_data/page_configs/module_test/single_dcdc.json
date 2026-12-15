@@ -2,7 +2,6 @@
   "schema_version": 1,
   "config": {
     "selected_items": [
-      "single_dcdc_vout_scan",
       "single_dcdc_efficiency",
       "single_dcdc_load_reg",
       "single_dcdc_line_reg",
@@ -35,12 +34,8 @@
     "volt_method": "n6705c",
     "vout_nominal_mv": 1200,
     "max_iload_ma": 400,
-    "device_addr": "0x00",
-    "width_flag": 1,
     "scope_vout_channel": 1,
     "item_overrides": {},
-    "module_config_enabled": false,
-    "module_config_yaml": "",
     "judge_enabled": true,
     "judge_criteria": {}
   }
