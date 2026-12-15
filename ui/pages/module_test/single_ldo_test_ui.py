@@ -16,6 +16,7 @@ class SingleLDOTestUI(ModuleTestSubPageBase):
     PAGE_KEY = "module_test_single_ldo"
     ITEMS_REGISTRY = SINGLE_LDO_ITEMS
     RUNNER_CLS = SingleLDOTestRunner
+    IIC_ENABLED = False
     STANDALONE_ITEMS = (
         "single_ldo_psrr", "single_ldo_protection", "single_ldo_dropout",
         "single_ldo_current_limit",

@@ -13,7 +13,7 @@ import os
 from core.module_test._common import (
     ItemContext, apply_load_current, linspace, load_reg_summary, measure_avg,
     measure_vout, mock_jitter, parse_channel, restore_vin, run_line_transient,
-    run_load_capability_ripple, run_load_transient, run_vout_scan,
+    run_load_capability_ripple, run_load_transient,
     set_load_current, settle, setup_load_channel,
     setup_source_channel, setup_vout_meter, teardown_load, teardown_vin,
     vbat_channel, vin_current_limit_a, write_csv,
@@ -21,8 +21,7 @@ from core.module_test._common import (
 from core.module_test.result_model import ItemResult
 from core.module_test.param_spec import (
     ParamSpec, average_cnt, line_transient_groups, load_knee,
-    load_sweep, quiescent_params, reg_scan_params, settle_time,
-    transient_groups, vin_bias, vin_sweep, vout_tol,
+    load_sweep, settle_time, transient_groups, vin_sweep, vout_tol,
 )
 from log_config import get_logger
 
@@ -34,11 +33,6 @@ _LOAD_REG_VOUT_DROP_RATIO = 0.30
 
 def _skipped(item_key: str, name: str, reason: str) -> ItemResult:
     return ItemResult(item_key=item_key, name=name, passed=None, notes=reason)
-
-
-def vout_scan(ctx: ItemContext) -> ItemResult:
-    """各挡位输出电压扫描（寄存器驱动，逻辑见 _common.run_vout_scan）。"""
-    return run_vout_scan(ctx, "single_ldo_vout_scan", "Output Voltage Scan")
 
 
 def load_line_reg(ctx: ItemContext) -> ItemResult:
@@ -173,64 +167,24 @@ def line_reg(ctx: ItemContext) -> ItemResult:
 
 
 def quiescent(ctx: ItemContext) -> ItemResult:
-    """静态电流（Iq），差分测法（默认工作态单次测量）。
-
-    SOC 场景下不能把 Vin 电流直接当静态电流。测法：
-      1. 外供 Vout 源通道 = 首项前实测基准 V0 + 偏置（默认 +20mV，
-         V0 读取失败时回落标称电压）；
-      2. 使能被测 LDO（写 ENABLE 双寄存器 on），记 Vin/Vout 两通道电流；
-      3. 关断被测 LDO（写 ENABLE 双寄存器 off），再记 Vin/Vout 两通道电流；
-      4. ΔI_vin、ΔI_vout 分列显示，并注明 Vin/Vout 电压值（设定值）。
-    未配 ENABLE 寄存器时退化为直接测 Vin 电流。
-    """
-    from core.module_test.mode_manager import iq_diff_measure, parse_enable_regs
-
+    """静态电流（Iq）：Vbat 上电稳定后，多次采样输入电流均值。"""
     item_key = "single_ldo_quiescent"
     cfg = ctx.config
     vbat_ch = vbat_channel(cfg, 1)
-    # 外供源专用 force_channel（旧配置无此键回落 vout_channel）
-    vout_src_ch = parse_channel(cfg.get("force_channel",
-                                        cfg.get("vout_channel", 2)))
     vin_v = float(cfg.get("vin_v", 3.8))
-    vout_nom = float(cfg.get("vout_nominal_mv", 1800)) / 1000.0
-    vout_offset = float(cfg.get("iq_vout_offset_mv", 20.0)) / 1000.0
     settle_s = float(cfg.get("settle_time_s", 0.01))
     avg_cnt = int(cfg.get("average_cnt", 1))
-    en_regs = parse_enable_regs(cfg)
 
-    if not ctx.is_mock:
-        setup_source_channel(ctx, vbat_ch, vin_v, current_limit=vin_current_limit_a(cfg))
-
-    header = ["Vin (V)", "Vout (V)", "dIvin (uA)", "dIvout (uA)"]
-    if en_regs is None:
-        ctx.log_fn(f"[{item_key}] 未配置 ENABLE 寄存器，退化为直接测 Vin 电流")
-        if ctx.is_mock:
-            ivin = mock_jitter(80.0, 0.05)
-        else:
-            settle(ctx, max(settle_s * 4, 0.2))
-            ivin = measure_avg(ctx, "measure_current", vbat_ch,
-                               count=avg_cnt, settle_s=settle_s) * 1e6
-        row = [vin_v, "", round(ivin, 3), ""]
-        ctx.log_fn(f"[{item_key}] (fallback) Ivin={ivin:.3f} uA")
+    if ctx.is_mock:
+        ivin = mock_jitter(80.0, 0.05)
     else:
-        # 外供 Vout = 首项前实测基准 V0 + 偏置；V0 读取失败时回落标称电压
-        vout_supply = (ctx.vout_baseline_v if ctx.vout_baseline_v is not None
-                       else vout_nom) + vout_offset
-        d = iq_diff_measure(ctx, item_key, vbat_ch, vout_src_ch,
-                            vout_supply, en_regs, settle_s, avg_cnt,
-                            mock_base_ua=80.0)
-        row = [vin_v, round(vout_supply, 4), d[0], d[1]]
-        ctx.log_fn(f"[{item_key}] Vin={vin_v}V Vout={vout_supply:.4f}V "
-                   f"dIvin={d[0]} dIvout={d[1]} uA")
-        # 关断外供前先把 ENABLE 寄存器还原回测量前状态
-        from core.module_test.mode_manager import restore_dut_enable
-        restore_dut_enable(ctx, en_regs, d[2])
-
-    if not ctx.is_mock:
-        try:
-            ctx.n6705c.channel_off(vout_src_ch)  # 关断外供，设 0V 会把 DUT VOUT 拉低
-        except Exception:  # noqa: BLE001
-            logger.error("channel off vout_src ch%d failed", vout_src_ch, exc_info=True)
+        setup_source_channel(ctx, vbat_ch, vin_v, current_limit=vin_current_limit_a(cfg))
+        settle(ctx, max(settle_s * 4, 0.2))
+        ivin = measure_avg(ctx, "measure_current", vbat_ch,
+                           count=avg_cnt, settle_s=settle_s) * 1e6
+    row = [vin_v, "", round(ivin, 3), ""]
+    ctx.log_fn(f"[{item_key}] Ivin={ivin:.3f} uA")
+    header = ["Vin (V)", "Vout (V)", "dIvin (uA)", "dIvout (uA)"]
     csv_path = os.path.join(ctx.out_dir, f"{item_key}.csv")
     write_csv(csv_path, header, [row])
     measured = dict(zip(header, row))
@@ -910,10 +864,6 @@ def protection(ctx: ItemContext) -> ItemResult:
 
 # 测试项注册表：item_key -> (name, run_fn, needs_scope, default_checked, params)
 SINGLE_LDO_ITEMS: dict[str, tuple[str, object, bool, bool, tuple[ParamSpec, ...]]] = {
-    "single_ldo_vout_scan": ("Output Voltage Scan", vout_scan, False, False, (
-        *reg_scan_params(),
-        vin_bias(), settle_time(), average_cnt(),
-    )),
     "single_ldo_ripple": ("Load Capability&Ripple", ripple, True, False, (
         *load_sweep(0.0, 200.0, 20.0),
         settle_time(), average_cnt(),
@@ -946,7 +896,7 @@ SINGLE_LDO_ITEMS: dict[str, tuple[str, object, bool, bool, tuple[ParamSpec, ...]
         vout_tol(), settle_time(), average_cnt(),
     )),
     "single_ldo_quiescent": ("Quiescent Current", quiescent, False, False, (
-        average_cnt(1), settle_time(), *quiescent_params(),
+        average_cnt(1), settle_time(),
     )),
     "single_ldo_psrr": ("PSRR", psrr, True, False, (
         ParamSpec("psrr_freqs", "PSRR 频点", "text", "1kHz, 10kHz, 100kHz", "",

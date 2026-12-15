@@ -141,7 +141,6 @@ JUDGE_METRICS: dict[str, tuple[MetricSpec, ...]] = {
 
 # Single 页面使用独立 item key；初始指标定义与对应 BES 项一致。
 JUDGE_METRICS.update({
-    "single_ldo_vout_scan": _VOUT_SCAN_METRICS,
     "single_ldo_load_reg": JUDGE_METRICS["ldo_load_reg"],
     "single_ldo_line_reg": _LINE_REG_METRICS,
     "single_ldo_quiescent": _QUIESCENT_METRICS,
@@ -151,7 +150,6 @@ JUDGE_METRICS.update({
     "single_ldo_line_transient": _TRANSIENT_METRICS,
     "single_ldo_current_limit": _CURRENT_LIMIT_METRICS,
     "single_ldo_dropout": JUDGE_METRICS["ldo_dropout"],
-    "single_dcdc_vout_scan": _VOUT_SCAN_METRICS,
     "single_dcdc_efficiency": JUDGE_METRICS["dcdc_efficiency"],
     "single_dcdc_load_reg": _LOAD_REG_METRICS,
     "single_dcdc_line_reg": _LINE_REG_METRICS,

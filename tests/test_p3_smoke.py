@@ -140,10 +140,52 @@ def test_get_test_config_keys_and_defaults():
     single_ldo_cfg = ui.single_ldo_test_ui.get_test_config()
     assert single_ldo_cfg["vout_nominal_mv"] == 1800
     assert single_ldo_cfg["vin_v"] == 3.8
+    # Single 页面无 IIC：配置不含 I2C / Module Config 键
+    assert "device_addr" not in single_ldo_cfg
+    assert "width_flag" not in single_ldo_cfg
+    assert "module_config_enabled" not in single_ldo_cfg
+    assert "module_config_yaml" not in single_ldo_cfg
     ui.set_current_test("single_dcdc")
     single_dcdc_cfg = ui.single_dcdc_test_ui.get_test_config()
     assert single_dcdc_cfg["vout_nominal_mv"] == 1200
     assert "vin_v" not in single_dcdc_cfg
+    assert "device_addr" not in single_dcdc_cfg
+    assert "module_config_enabled" not in single_dcdc_cfg
+
+
+@pytest.mark.parametrize(("page_cls", "prefix"), [
+    (SingleLDOTestUI, "single_ldo"),
+    (SingleDCDCTestUI, "single_dcdc"),
+])
+def test_single_pages_ignore_legacy_iic_config(page_cls, prefix):
+    sub = page_cls()
+    removed_key = f"{prefix}_vout_scan"
+    selected_key = f"{prefix}_quiescent"
+    sub._store.restore({
+        "selected_items": [removed_key, selected_key],
+        "device_addr": "0x62",
+        "width_flag": 1,
+        "module_config_enabled": True,
+        "module_config_yaml": "WRITE 0x00 0x01",
+        "item_overrides": {removed_key: {"min_code": 0}},
+        "judge_criteria": {removed_key: {"rules": [
+            {"metric": "step_error_mv", "op": "<", "v1": 1.0},
+        ]}},
+    })
+    cfg = sub.get_test_config()
+    assert cfg["selected_items"] == [selected_key]
+    assert cfg["item_overrides"] == {}
+    assert cfg["judge_criteria"] == {}
+    assert not {"device_addr", "width_flag",
+                "module_config_enabled", "module_config_yaml"}.intersection(cfg)
+    dut = sub.left_rail.dut_panel
+    assert dut.device_addr_edit is None
+    assert dut.width_flag_combo is None
+    assert sub.left_rail.module_config_card is None
+    assert sub.left_rail.module_config_panel is None
+    assert dut._row_force.isHidden()
+    if prefix == "single_dcdc":
+        assert dut._row_vin.isHidden()
 
 
 def test_ldo_shared_vin_and_legacy_override_cleanup():
@@ -176,8 +218,6 @@ def test_single_ldo_shared_vin_and_legacy_override_cleanup():
                    "single_ldo_output_noise")
     for key in shared_keys:
         assert all(p.key != "vin_v" for p in SingleLDOTestUI.ITEMS_REGISTRY[key][4])
-    assert any(p.key == "vin_v"
-               for p in SingleLDOTestUI.ITEMS_REGISTRY["single_ldo_vout_scan"][4])
 
     sub = SingleLDOTestUI()
     sub._store.restore({
@@ -185,14 +225,12 @@ def test_single_ldo_shared_vin_and_legacy_override_cleanup():
         "item_overrides": {
             "single_ldo_ripple": {"vin_v": 5.0},
             "single_ldo_load_reg": {"vin_v": 4.9, "settle_time_s": 0.02},
-            "single_ldo_vout_scan": {"vin_v": 4.8},
         },
     })
     cfg = sub.get_test_config()
     assert cfg["vin_v"] == 4.1
     assert "single_ldo_ripple" not in cfg["item_overrides"]
     assert cfg["item_overrides"]["single_ldo_load_reg"] == {"settle_time_s": 0.02}
-    assert cfg["item_overrides"]["single_ldo_vout_scan"] == {"vin_v": 4.8}
 
 
 def test_four_pages_have_isolated_configs_and_result_dirs(tmp_path):

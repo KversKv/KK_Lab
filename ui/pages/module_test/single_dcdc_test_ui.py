@@ -16,6 +16,7 @@ class SingleDCDCTestUI(ModuleTestSubPageBase):
     PAGE_KEY = "module_test_single_dcdc"
     ITEMS_REGISTRY = SINGLE_DCDC_ITEMS
     RUNNER_CLS = SingleDCDCTestRunner
+    IIC_ENABLED = False
     STANDALONE_ITEMS = (
         "single_dcdc_psrr", "single_dcdc_inductor_current", "single_dcdc_startup",
         "single_dcdc_protection", "single_dcdc_topology",

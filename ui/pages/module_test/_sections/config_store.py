@@ -170,16 +170,9 @@ class ModuleConfigStore:
             "vout_nominal_mv": dut.vout_nominal_spin.value(),
             # 设计最大带载电流（mA）：测试开始前 Vbat 限流 = max_iload_ma/1000 + 0.1 A
             "max_iload_ma": dut.max_iload_spin.value(),
-            "device_addr": dut.device_addr_edit.text().strip(),
-            "width_flag": dut.width_flag_combo.currentData(),
             # 示波器输出电压通道：控件为 "CH n"，存整数 n 供 core cfg 直接 int 用
             "scope_vout_channel": dut.scope_vout_ch_combo.currentIndex() + 1,
             "item_overrides": {k: dict(v) for k, v in self._overrides.items()},
-            # Module Config（测试前模块 I2C 配置）随模块配置一并保存
-            "module_config_enabled": (
-                self._modcfg.is_enabled() if self._modcfg is not None else False),
-            "module_config_yaml": (
-                self._modcfg.config_text() if self._modcfg is not None else ""),
             # 判定标准（PASS/FAIL Criteria）随模块配置一并保存
             "judge_enabled": self._plan.judge_enabled(),
             "judge_criteria": (
@@ -188,6 +181,14 @@ class ModuleConfigStore:
                  for k, v in self._judge.items() if isinstance(v, dict)}
                 if self._judge is not None else {}),
         }
+        # I2C 配置与 Module Config（测试前模块 I2C 配置）仅 BES 页面持久化；
+        # Single 页面无这些控件，配置中不含对应键
+        if dut.device_addr_edit is not None:
+            config["device_addr"] = dut.device_addr_edit.text().strip()
+            config["width_flag"] = dut.width_flag_combo.currentData()
+        if self._modcfg is not None:
+            config["module_config_enabled"] = self._modcfg.is_enabled()
+            config["module_config_yaml"] = self._modcfg.config_text()
         if self._module_type in ("ldo", "single_ldo"):
             config["vin_v"] = dut.vin_bias_spin.value()
         return config
@@ -240,9 +241,9 @@ class ModuleConfigStore:
             dut.vout_nominal_spin.setValue(int(cfg["vout_nominal_mv"]))
         if "max_iload_ma" in cfg:
             dut.max_iload_spin.setValue(int(cfg["max_iload_ma"]))
-        if "device_addr" in cfg:
+        if "device_addr" in cfg and dut.device_addr_edit is not None:
             dut.device_addr_edit.setText(str(cfg["device_addr"]))
-        if "width_flag" in cfg:
+        if "width_flag" in cfg and dut.width_flag_combo is not None:
             idx = dut.width_flag_combo.findData(int(cfg["width_flag"]))
             if idx >= 0:
                 dut.width_flag_combo.setCurrentIndex(idx)

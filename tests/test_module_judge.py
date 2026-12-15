@@ -105,7 +105,8 @@ def test_single_metrics_cover_independent_item_keys():
     for base, prefix, registry in (("ldo", "single_ldo", SINGLE_LDO_ITEMS),
                                    ("dcdc", "single_dcdc", SINGLE_DCDC_ITEMS)):
         expected = {key.replace(base + "_", prefix + "_", 1)
-                    for key in JUDGE_METRICS if key.startswith(base + "_")}
+                    for key in JUDGE_METRICS
+                    if key.startswith(base + "_") and not key.endswith("_vout_scan")}
         actual = {key for key in JUDGE_METRICS if key.startswith(prefix + "_")}
         assert actual == expected
         assert actual <= set(registry)

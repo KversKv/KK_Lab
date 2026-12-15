@@ -57,6 +57,9 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
     ITEMS_REGISTRY: dict[str, tuple[str, Any, bool, bool, Any]] = {}
     RUNNER_CLS: type = None  # type: ignore[assignment]
     STANDALONE_ITEMS: tuple[str, ...] = ()
+    # 是否包含 IIC 相关内容（DUT I2C 配置分组 / Module Config 卡片与启动链路）；
+    # Single LDO / Single DCDC 为独立芯片无 I2C 接口，子类置 False
+    IIC_ENABLED: bool = True
 
     # 顶层 CommandBar / 枢纽监听用（附加信号，不破坏既有契约）
     connectionStateChanged = Signal()
@@ -154,9 +157,11 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
 
         body = QHBoxLayout()
         body.setSpacing(12)
-        self.left_rail = LeftRail(self, self.MODULE_TYPE)
-        self.left_rail.module_config_panel.execRequested.connect(
-            self._on_exec_module_config)
+        self.left_rail = LeftRail(self, self.MODULE_TYPE,
+                                  iic_enabled=self.IIC_ENABLED)
+        if self.left_rail.module_config_panel is not None:
+            self.left_rail.module_config_panel.execRequested.connect(
+                self._on_exec_module_config)
         # 左栏包 QScrollArea：窗口高度不足时出滚动条，而非把表单行压扁
         # （pmu/charger/consumption 各页 left_scroll 同范式；宽度约束沿用 LeftRail 自身）
         self.left_scroll = QScrollArea()
@@ -226,7 +231,8 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
         self.run_bar.set_state(state)
         self.left_rail.connection_card.setEnabled(not running)
         self.left_rail.config_card.setEnabled(not running)
-        self.left_rail.module_config_card.setEnabled(not running)
+        if self.left_rail.module_config_card is not None:
+            self.left_rail.module_config_card.setEnabled(not running)
         self.left_rail.set_running(running)
         if state is RunState.RUNNING:
             self.detail_dock.show_log_tab()
@@ -358,7 +364,8 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
             return
 
         # 勾选「测试前执行模块配置」：先后台下发 Module Config，完成后再启动测试
-        if cfg.get("module_config_enabled") and cfg.get("module_config_yaml"):
+        if (self.IIC_ENABLED and cfg.get("module_config_enabled")
+                and cfg.get("module_config_yaml")):
             self.detail_dock.log_panel.append_log(
                 "[MODCFG] 测试前执行模块配置（勾选启用）")
             self._run_module_config(after=lambda _ok: self._proceed_start_test(cfg))

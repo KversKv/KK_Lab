@@ -179,9 +179,11 @@ def _icons_dir() -> str:
 
 
 def style_cards(subpage) -> None:
-    """左栏三张可折叠 Card：箭头文本 → SVG chevron，并随 toggled 更新。"""
+    """左栏可折叠 Card：箭头文本 → SVG chevron，并随 toggled 更新。"""
     rail = subpage.left_rail
     for card in (rail.connection_card, rail.config_card, rail.module_config_card):
+        if card is None:
+            continue
         _set_card_arrow(card, card.is_expanded())
         card.toggled.connect(
             lambda expanded, c=card: _set_card_arrow(c, expanded))

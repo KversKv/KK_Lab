@@ -31,7 +31,8 @@ from lib.i2c.Bes_I2CIO_Interface import I2CWidthFlag
 class DutConfigPanel(QWidget):
     """DUT 配置表单（字段与旧 _build_config_group 完全一致）。"""
 
-    def __init__(self, module_type: str, parent: QWidget | None = None):
+    def __init__(self, module_type: str, parent: QWidget | None = None, *,
+                 iic_enabled: bool = True):
         super().__init__(parent)
         self._module_type = module_type
 
@@ -110,7 +111,7 @@ class DutConfigPanel(QWidget):
         # Vin 通道：独立输入源，Dropout 与 Output Voltage Scan 输入偏置专用
         self.vin_ch_combo = self._make_combo([f"CH {i}" for i in range(1, 5)])
         self.vin_ch_combo.setCurrentIndex(1)
-        ch_grid.add_row("Vin 通道", self.vin_ch_combo)
+        self._row_vin = ch_grid.add_row("Vin 通道", self.vin_ch_combo)
 
         self.vout_ch_combo = self._make_combo([f"CH {i}" for i in range(1, 5)])
         self.vout_ch_combo.setCurrentIndex(1)
@@ -121,7 +122,7 @@ class DutConfigPanel(QWidget):
         # quiescent 静态电流差分测量的 Vout 外供源通道（与测量方式无关）
         self.force_ch_combo = self._make_combo([f"CH {i}" for i in range(1, 5)])
         self.force_ch_combo.setCurrentIndex(1)
-        ch_grid.add_row("Force CH", self.force_ch_combo)
+        self._row_force = ch_grid.add_row("Force CH", self.force_ch_combo)
 
         self.iload_ch_combo = self._make_combo([f"CH {i}" for i in range(1, 5)])
         self.iload_ch_combo.setCurrentIndex(2)
@@ -131,21 +132,30 @@ class DutConfigPanel(QWidget):
         ch_grid.add_row("示波器通道", self.scope_vout_ch_combo)
         root.addWidget(ch_grid)
 
-        # —— I2C 配置 ——
-        root.addWidget(self._group_header("I2C 配置"))
-        i2c_grid = self._new_grid()
+        # —— I2C 配置（仅 BES 页面；Single 独立芯片无 I2C 接口）——
+        self.device_addr_edit: HexWheelLineEdit | None = None
+        self.width_flag_combo: DarkComboBox | None = None
+        if iic_enabled:
+            root.addWidget(self._group_header("I2C 配置"))
+            i2c_grid = self._new_grid()
 
-        self.device_addr_edit = HexWheelLineEdit("0x00")
-        self.device_addr_edit.setPlaceholderText("如 0x62")
-        i2c_grid.add_row("Device 地址", self.device_addr_edit)
+            self.device_addr_edit = HexWheelLineEdit("0x00")
+            self.device_addr_edit.setPlaceholderText("如 0x62")
+            i2c_grid.add_row("Device 地址", self.device_addr_edit)
 
-        self.width_flag_combo = self._make_combo([])
-        self.width_flag_combo.addItem("8-bit", int(I2CWidthFlag.BIT_8))
-        self.width_flag_combo.addItem("10-bit", int(I2CWidthFlag.BIT_10))
-        self.width_flag_combo.addItem("32-bit", int(I2CWidthFlag.BIT_32))
-        self.width_flag_combo.setCurrentIndex(1)
-        i2c_grid.add_row("Width Flag", self.width_flag_combo)
-        root.addWidget(i2c_grid)
+            self.width_flag_combo = self._make_combo([])
+            self.width_flag_combo.addItem("8-bit", int(I2CWidthFlag.BIT_8))
+            self.width_flag_combo.addItem("10-bit", int(I2CWidthFlag.BIT_10))
+            self.width_flag_combo.addItem("32-bit", int(I2CWidthFlag.BIT_32))
+            self.width_flag_combo.setCurrentIndex(1)
+            i2c_grid.add_row("Width Flag", self.width_flag_combo)
+            root.addWidget(i2c_grid)
+        else:
+            # IIC 移除后 Force CH（quiescent 差分外供源）不再使用；
+            # Single DCDC 的 Vin 通道（仅 Dropout/Vout Scan 用，两者均无）一并隐藏
+            self._row_force.setVisible(False)
+            if module_type == "single_dcdc":
+                self._row_vin.setVisible(False)
 
         # —— 高低温测试（勾选后展开温度相关设置，与旧联动一致）——
         self.temp_test_check = QCheckBox("高低温测试")
@@ -257,7 +267,8 @@ class DutConfigPanel(QWidget):
 class LeftRail(QWidget):
     """左栏：仪器连接 Card + DUT 配置 Card + 运行摘要条。"""
 
-    def __init__(self, host, module_type: str, parent: QWidget | None = None):
+    def __init__(self, host, module_type: str, parent: QWidget | None = None, *,
+                 iic_enabled: bool = True):
         """host: 子页基类实例（持有连接 Mixin，负责 build/bind 连接控件）。"""
         super().__init__(parent)
         self._host = host
@@ -292,16 +303,20 @@ class LeftRail(QWidget):
         # —— DUT 配置 Card ——
         self.config_card = Card("DUT 配置", collapsible=True,
                                 settings_key=f"module_test/{module_type}/dut")
-        self.dut_panel = DutConfigPanel(module_type)
+        self.dut_panel = DutConfigPanel(module_type, iic_enabled=iic_enabled)
         self.config_card.content_layout.addWidget(self.dut_panel)
         root.addWidget(self.config_card)
 
-        # —— Module Config Card（测试前模块 I2C 配置）——
-        self.module_config_card = Card("Module Config", collapsible=True,
-                                       settings_key=f"module_test/{module_type}/modcfg")
-        self.module_config_panel = ModuleConfigPanel()
-        self.module_config_card.content_layout.addWidget(self.module_config_panel)
-        root.addWidget(self.module_config_card)
+        # —— Module Config Card（测试前模块 I2C 配置；Single 无 I2C 不创建）——
+        self.module_config_card: Card | None = None
+        self.module_config_panel: ModuleConfigPanel | None = None
+        if iic_enabled:
+            self.module_config_card = Card(
+                "Module Config", collapsible=True,
+                settings_key=f"module_test/{module_type}/modcfg")
+            self.module_config_panel = ModuleConfigPanel()
+            self.module_config_card.content_layout.addWidget(self.module_config_panel)
+            root.addWidget(self.module_config_card)
 
         root.addStretch()
         self._saved_expansion: tuple[bool, bool] | None = None
