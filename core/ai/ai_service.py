@@ -22,8 +22,10 @@ from core.ai.conversation_store import (
     clear_history as _clear_persisted_history,
     load_history as _load_persisted_history,
     load_summary as _load_persisted_summary,
+    load_usage as _load_persisted_usage,
     save_history as _save_persisted_history,
     save_summary as _save_persisted_summary,
+    save_usage as _save_persisted_usage,
 )
 from core.ai.draft_registry import DraftRegistry
 from core.ai.artifact_registry import ArtifactRegistry
@@ -334,7 +336,8 @@ class AIService(QObject):
         self._stream_buffer = ""
         self._stream_started = False
         self._answer_was_streamed = False
-        self._session_stats = SessionStats()
+        self._last_turn, self._session_stats = _load_persisted_usage(self._session_key)
+        self._active_usage_session_key: str | None = None
         self._pending_trace: dict | None = None
 
         self._prompt_manager = PromptManager(
@@ -485,6 +488,7 @@ class AIService(QObject):
         self._session_key = page_key or _DEFAULT_SESSION
         self._history = _load_persisted_history(self._session_key)
         self._summary = _load_persisted_summary(self._session_key)
+        self._last_turn, self._session_stats = _load_persisted_usage(self._session_key)
         logger.debug("AI 上下文切换页面: %s（会话 %s）", page_key, self._session_key)
 
     def current_page_key(self) -> str | None:
@@ -497,6 +501,7 @@ class AIService(QObject):
         self._history.clear()
         self._summary = ""
         _clear_persisted_history(self._session_key)
+        self._last_turn = None
         self._session_stats.reset()
         # 清空异步/调度任务（§5.4 会话级清理）
         self._pending_task_registry.clear()
@@ -516,14 +521,28 @@ class AIService(QObject):
     def session_stats(self) -> SessionStats:
         return self._session_stats
 
+    def usage_snapshot(self) -> tuple[TurnUsage | None, SessionStats]:
+        return self._last_turn, self._session_stats
+
     def _record_usage(self, result: ChatResult | None) -> None:
         if result is None:
             return
         turn = TurnUsage.from_result(result.usage, result.elapsed_ms)
         if turn.total_tokens == 0 and turn.completion_tokens == 0:
             return
-        self._session_stats.add(turn)
-        self.usage_updated.emit(turn, self._session_stats)
+
+        session_key = self._active_usage_session_key or self._session_key
+        is_current = session_key == self._session_key
+        if is_current:
+            self._last_turn = turn
+            self._session_stats.add(turn)
+            stats = self._session_stats
+        else:
+            _last_turn, stats = _load_persisted_usage(session_key)
+            stats.add(turn)
+        _save_persisted_usage(turn, stats, session_key)
+        if is_current:
+            self.usage_updated.emit(turn, stats)
 
     def persisted_history(self) -> list[dict[str, str]]:
         """返回当前会话历史（user/assistant 正文），供 UI 启动时回放。"""
@@ -900,6 +919,8 @@ class AIService(QObject):
         self._set_busy(False)
 
     def _start_worker(self, messages, model, temperature, max_tokens, tools=None) -> None:
+        if self._active_usage_session_key is None:
+            self._active_usage_session_key = self._session_key
         self._teardown_thread()
         self._set_busy(True)
         client = self._make_client(model)
@@ -919,6 +940,8 @@ class AIService(QObject):
     def _start_stream_worker(
         self, messages, model, temperature, max_tokens, tools=None
     ) -> None:
+        if self._active_usage_session_key is None:
+            self._active_usage_session_key = self._session_key
         self._teardown_thread()
         self._set_busy(True)
         self._stream_buffer = ""
@@ -1511,6 +1534,8 @@ class AIService(QObject):
         if value != self._busy:
             self._busy = value
             self.busy_changed.emit(value)
+        if not value:
+            self._active_usage_session_key = None
 
     def _recent_logs_text(self) -> str:
         ring = get_log_ring()

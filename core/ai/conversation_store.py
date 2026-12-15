@@ -1,6 +1,6 @@
 """会话历史持久化：user_data/ai/history/<session_key>.json（按页面/任务隔离）。
 
-仅保存对话正文（role=user/assistant 的 content），用于多轮上下文恢复；
+保存对话正文（role=user/assistant 的 content）与 Token 用量，用于多轮上下文及统计恢复；
 不保存 system 段、tool 调用、推理过程等。条数上限作为安全兜底，实际裁剪交给 token 预算。
 与 config.json（功能配置）/ ui_state.json（UI 偏好）分离。
 
@@ -14,6 +14,7 @@ import re
 
 from resource_path import get_user_data_dir
 from log_config import get_logger
+from core.ai.schemas import SessionStats, TurnUsage
 
 logger = get_logger(__name__)
 
@@ -91,10 +92,8 @@ def save_history(
 ) -> None:
     """把指定会话历史写回（仅 user/assistant 正文，超限截断旧消息）。"""
     path = _session_path(session_key)
-    payload = {"messages": _clean_messages(messages)[-_MAX_MESSAGES:]}
-    existing_summary = _read_session_raw(session_key).get("summary")
-    if isinstance(existing_summary, str) and existing_summary.strip():
-        payload["summary"] = existing_summary.strip()
+    payload = _read_session_raw(session_key)
+    payload["messages"] = _clean_messages(messages)[-_MAX_MESSAGES:]
     try:
         with open(path, "w", encoding="utf-8") as f:
             json.dump(payload, f, ensure_ascii=False, indent=2)
@@ -142,6 +141,78 @@ def save_summary(summary: str, session_key: str = _DEFAULT_SESSION) -> None:
             json.dump(data, f, ensure_ascii=False, indent=2)
     except OSError:
         logger.error("写入 AI 会话摘要失败: %s", path, exc_info=True)
+
+
+def _as_non_negative_int(value) -> int:
+    try:
+        return max(0, int(value))
+    except (TypeError, ValueError):
+        return 0
+
+
+def load_usage(
+    session_key: str = _DEFAULT_SESSION,
+) -> tuple[TurnUsage | None, SessionStats]:
+    """读取指定会话的最近一轮用量与累计统计；旧格式回退零值。"""
+    _migrate_legacy_if_needed()
+    usage = _read_session_raw(session_key).get("usage")
+    if not isinstance(usage, dict):
+        return None, SessionStats()
+
+    raw_turn = usage.get("last_turn")
+    turn = None
+    if isinstance(raw_turn, dict):
+        turn = TurnUsage(
+            prompt_tokens=_as_non_negative_int(raw_turn.get("prompt_tokens")),
+            completion_tokens=_as_non_negative_int(raw_turn.get("completion_tokens")),
+            total_tokens=_as_non_negative_int(raw_turn.get("total_tokens")),
+            elapsed_ms=_as_non_negative_int(raw_turn.get("elapsed_ms")),
+        )
+
+    raw_stats = usage.get("session")
+    if not isinstance(raw_stats, dict):
+        raw_stats = {}
+    stats = SessionStats(
+        requests=_as_non_negative_int(raw_stats.get("requests")),
+        prompt_tokens_total=_as_non_negative_int(raw_stats.get("prompt_tokens_total")),
+        completion_tokens_total=_as_non_negative_int(
+            raw_stats.get("completion_tokens_total")
+        ),
+    )
+    return turn, stats
+
+
+def save_usage(
+    turn: TurnUsage | None,
+    stats: SessionStats,
+    session_key: str = _DEFAULT_SESSION,
+) -> None:
+    """合并写入指定会话的最近一轮用量与累计统计。"""
+    path = _session_path(session_key)
+    data = _read_session_raw(session_key)
+    data["usage"] = {
+        "last_turn": (
+            {
+                "prompt_tokens": turn.prompt_tokens,
+                "completion_tokens": turn.completion_tokens,
+                "total_tokens": turn.total_tokens,
+                "elapsed_ms": turn.elapsed_ms,
+            }
+            if turn is not None
+            else None
+        ),
+        "session": {
+            "requests": stats.requests,
+            "prompt_tokens_total": stats.prompt_tokens_total,
+            "completion_tokens_total": stats.completion_tokens_total,
+        },
+    }
+    data.setdefault("messages", [])
+    try:
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+    except OSError:
+        logger.error("写入 AI 会话用量失败: %s", path, exc_info=True)
 
 
 def list_sessions() -> list[str]:

@@ -391,6 +391,17 @@ QMenu::item:selected {
 _LOG_LEVELS = ("DEBUG", "INFO", "WARN", "ERROR")
 _MAX_LINES_CAP = 1000
 
+
+def _format_token_count(value: int) -> str:
+    if value >= 1_000_000:
+        scaled, suffix = value / 1_000_000, "M"
+    elif value >= 1_000:
+        scaled, suffix = value / 1_000, "k"
+    else:
+        return str(value)
+    return f"{scaled:.1f}".rstrip("0").rstrip(".") + suffix
+
+
 _QUICK_PARAM_DIALOG_STYLE = """
 QDialog {
     background-color: #070709;
@@ -913,6 +924,7 @@ class AIAssistPanel(QFrame):
         self._replay_history()
         self.refresh_quick_actions()
         self._wire_service()
+        self._refresh_usage()
         self._service.start_telemetry()
 
         # TaskTray 周期刷新（S7-4）：调度登记/异步发起均在 agent 回合内异步发生，
@@ -1453,29 +1465,38 @@ class AIAssistPanel(QFrame):
         self._pending_waveform_via_button = False
         self._waveform_btn.setEnabled(not getattr(self, "_busy", False))
 
-    def _on_usage_updated(self, turn, session) -> None:
+    def _render_usage(self, turn, session) -> None:
         if turn is None:
             self._usage_label.setText("Usage (tokens): None")
             return
+        tps = turn.output_tps
+        sess_prompt = getattr(session, "prompt_tokens_total", 0)
+        sess_completion = getattr(session, "completion_tokens_total", 0)
+        requests = getattr(session, "requests", 0)
+        self._usage_label.setText(
+            f"This turn ↑{_format_token_count(turn.prompt_tokens)} "
+            f"↓{_format_token_count(turn.completion_tokens)} tokens @ "
+            f"{tps:.1f} token/s | Session ↑{_format_token_count(sess_prompt)} "
+            f"↓{_format_token_count(sess_completion)} tokens ({requests} requests)"
+        )
+
+    def _refresh_usage(self) -> None:
+        turn, session = self._service.usage_snapshot()
+        self._render_usage(turn, session)
+
+    def _on_usage_updated(self, turn, session) -> None:
         try:
-            tps = turn.output_tps
-            sess_prompt = getattr(session, "prompt_tokens_total", 0)
-            sess_completion = getattr(session, "completion_tokens_total", 0)
-            requests = getattr(session, "requests", 0)
-            self._record(
-                "usage",
-                turn_prompt=getattr(turn, "prompt_tokens", 0),
-                turn_completion=getattr(turn, "completion_tokens", 0),
-                output_tps=round(float(tps), 2),
-                session_prompt=sess_prompt,
-                session_completion=sess_completion,
-                requests=requests,
-            )
-            self._usage_label.setText(
-                f"This turn ↑{turn.prompt_tokens} ↓{turn.completion_tokens} tokens @ "
-                f"{tps:.1f} tok·s⁻¹ | Session ↑{sess_prompt} ↓{sess_completion} tokens"
-                f" ({requests} requests)"
-            )
+            if turn is not None:
+                self._record(
+                    "usage",
+                    turn_prompt=getattr(turn, "prompt_tokens", 0),
+                    turn_completion=getattr(turn, "completion_tokens", 0),
+                    output_tps=round(float(turn.output_tps), 2),
+                    session_prompt=getattr(session, "prompt_tokens_total", 0),
+                    session_completion=getattr(session, "completion_tokens_total", 0),
+                    requests=getattr(session, "requests", 0),
+                )
+            self._render_usage(turn, session)
         except Exception:
             logger.error("刷新用量状态栏失败", exc_info=True)
 
@@ -1579,6 +1600,7 @@ class AIAssistPanel(QFrame):
         """
         self._unconsumed_hint_shown = False
         self._refresh_task_tray()
+        self._refresh_usage()
         current_key = self._service.current_session_key()
         if current_key != self._replayed_session_key and not getattr(self, "_busy", False):
             self._chat.clear()
