@@ -1,3 +1,10 @@
+# =============================================================================
+# CH9114F GPIO Driver - Release Notes
+# Author: MingyuanLi
+# Release files: ch9114f.py + CH343SER/Driver/CH343PTA64.DLL + CH343PT.DLL
+# See "I/O Usage Tutorial" for usage instructions.
+# =============================================================================
+
 import ctypes
 import os
 import re
