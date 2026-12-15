@@ -15,7 +15,7 @@
     "chip_name": "TPS626751",
     "chip_version": "SLVS952G",
     "module_name": "TPS626751",
-    "test_condition": "VIN 2.3~4.8V; VOUT 1.2V; Imax 650mA; Ta 25C; Fsw 6MHz; PFM/PWM; 效率模块端子四线测量; Fsw 项需 MODE=HIGH 强制 PWM 或负载>=325mA; 纹波 20MHz 带宽短地环跨 Cout 焊盘",
+    "test_condition": "VIN 2.3~4.8V; VOUT 1.2V; Imax 650mA; Ta 25C; Fsw 6MHz; PFM/PWM; 效率模块端子四线测量; Fsw 项需 MODE=HIGH 强制 PWM 或负载>=325mA; 纹波 20MHz 带宽短地环跨 Cout 焊盘; 判据来源 ±2% Total DC Voltage Accuracy (SLVS952G Features)",
     "operator": "",
     "temp_test_enabled": false,
     "temperature": "",
@@ -125,7 +125,28 @@
         "vin_v": 3.55
       }
     },
-    "judge_enabled": false,
-    "judge_criteria": {}
+    "judge_enabled": true,
+    "judge_criteria": {
+      "single_dcdc_load_reg": {
+        "enabled": true,
+        "rules": [
+          {
+            "metric": "load_reg_pct",
+            "op": "<=",
+            "v1": 2
+          }
+        ]
+      },
+      "single_dcdc_line_reg": {
+        "enabled": true,
+        "rules": [
+          {
+            "metric": "line_reg_pct",
+            "op": "<=",
+            "v1": 2
+          }
+        ]
+      }
+    }
   }
 }

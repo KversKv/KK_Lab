@@ -40,12 +40,14 @@
     "show_line_num": false,
     "display_font": "Consolas",
     "display_font_size": 15,
+    "filter_before": 0,
+    "filter_after": 0,
     "word_wrap": true,
     "max_log_lines": 10000,
     "auto_scroll_default": true,
     "primary_panel_title": "Serial Log",
     "center_split_sizes": [
-      398,
+      420,
       0
     ],
     "show_raw_hex": true,
@@ -229,8 +231,8 @@
     ]
   },
   "window": {
-    "x": 2,
-    "y": 2,
+    "x": 95,
+    "y": 234,
     "width": 1570,
     "height": 500,
     "maximized": false
@@ -246,6 +248,7 @@
       "flow": "None",
       "auto_detect": false,
       "independent_window": false,
+      "auto_connect": false,
       "connected": false
     }
   ]
