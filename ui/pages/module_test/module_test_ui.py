@@ -101,6 +101,7 @@ class ModuleTestUI(QWidget):
         layout.addWidget(self.command_bar)
 
         self.stack = QStackedWidget()
+        self.stack.setObjectName("ModuleTestStack")
         # 占位 widget 先占住 stack 槽位；子页在首次选中时构建（_ensure_subpage），
         # 避免首次进入 Module Test 一次性构建 LDO+DCDC 造成长时间卡顿
         for _key in self.TEST_TAB_MAP:

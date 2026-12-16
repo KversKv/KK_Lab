@@ -23,6 +23,7 @@ from ui.theme import apply_qss, dp, refresh_style
 # Module Dark 新增语义 token（未进共享 Tokens，经 overrides 注入 module_dark.qss）
 # 色值随 2026-09 主题适配归一到全局 dark 调色板族（紫主色 #5b3df5 / 深蓝田）。
 _OVERRIDES = {
+    "command_bar_bg": "#020618",
     "surface_hover": "rgba(255, 255, 255, 10)",
     "surface_selected": "rgba(63, 58, 138, 96)",
     "text_data": "#15d1a3",

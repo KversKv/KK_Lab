@@ -7,7 +7,7 @@
    日志区不再增量覆盖——直接沿用共享 log_frame.qss（与其它页面一致）。
 
    新增语义 token（本文件专用，经 overrides 注入，未进共享 Tokens）：
-     $surface_hover  $surface_selected  $text_data  $focus_glow
+     $command_bar_bg  $surface_hover  $surface_selected  $text_data  $focus_glow
      $progress_track  $progress_h  $progress_radius  $badge_h  $badge_radius
    内嵌 SVG（经 overrides 注入）：$combo_chevron_svg $branch_open_svg
      $branch_closed_svg  $clear_circle_svg  $switch_on_svg  $switch_off_svg */
@@ -15,6 +15,9 @@
 /* ======================= 页面底 ======================= */
 #ModuleTestShell, #ModuleTestSubPage {
     background-color: $surface_page;
+}
+QStackedWidget#ModuleTestStack {
+    border: none;
 }
 
 /* ======================= 按钮 ======================= */
@@ -300,7 +303,7 @@ QProgressBar[state="done"]::chunk  { background-color: $state_success_fg; }
 
 /* ======================= 顶栏 / 卡片 / 横幅 / 底栏 ======================= */
 QFrame#CommandBar {
-    background-color: $surface_card;
+    background-color: $command_bar_bg;
     border: none;
     border-bottom: 1px solid $border_subtle;
 }
