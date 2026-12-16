@@ -601,7 +601,10 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         left_nav_layout.addWidget(bottom_widget)
         self.left_nav = left_nav
 
-        main_splitter.addWidget(self.left_nav)
+        self.left_nav_slot = QWidget()
+        self.left_nav_slot.setObjectName("leftNavSlot")
+        self.left_nav_slot.setFixedWidth(45)
+        main_splitter.addWidget(self.left_nav_slot)
 
         self.right_content = QWidget()
         self.right_content.setObjectName("rightContent")
@@ -619,14 +622,31 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self.right_content_layout.addWidget(self.instrument_ui_container)
 
         main_splitter.addWidget(self.right_content)
-        # 初始比例 187 : 剩余（默认窗口 1600 宽 → 1413），不依赖内容撑开
-        main_splitter.setSizes([187, 1413])
+        # 初始比例 45 : 剩余（默认窗口 1600 宽），Hover 时导航覆盖展开，不挤压内容
+        main_splitter.setSizes([45, 1555])
         main_splitter.setStretchFactor(0, 0)
         main_splitter.setStretchFactor(1, 1)
         main_splitter.setChildrenCollapsible(False)
         main_splitter.setCollapsible(0, False)
         main_splitter.setCollapsible(1, False)
         self.main_splitter = main_splitter
+
+        self.main_content_host = QWidget()
+        self.main_content_host.setObjectName("mainContentHost")
+        main_content_layout = QVBoxLayout(self.main_content_host)
+        main_content_layout.setContentsMargins(0, 0, 0, 0)
+        main_content_layout.setSpacing(0)
+        main_content_layout.addWidget(main_splitter)
+
+        self.left_nav_overlay = QWidget(self.main_content_host)
+        self.left_nav_overlay.setObjectName("leftNavOverlay")
+        self.left_nav.setParent(self.left_nav_overlay)
+        self.left_nav.move(0, 0)
+        self.nav.setup_sidebar_hover(
+            self.left_nav_overlay, self.main_content_host, self.status_panel
+        )
+        self.left_nav_overlay.show()
+        self.left_nav_overlay.raise_()
 
         self.top_bar = AppTopBar(self)
         _cmc_tick("AppTopBar")
@@ -654,12 +674,12 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self._sync_compact_view_button()
         self._sync_labels_toggle_button()
 
-        self._setup_ai_panel(main_splitter)
+        self._setup_ai_panel(self.main_content_host)
         _cmc_tick("_setup_ai_panel")
 
-    def _setup_ai_panel(self, main_splitter):
+    def _setup_ai_panel(self, content_widget):
         if not self.with_ai:
-            self.main_layout.addWidget(main_splitter)
+            self.main_layout.addWidget(content_widget)
             ai_button = getattr(self.top_bar, "ai_panel_button", None)
             if ai_button is not None:
                 ai_button.setVisible(False)
@@ -680,7 +700,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             border: none;
         }
         """)
-        outer_splitter.addWidget(main_splitter)
+        outer_splitter.addWidget(content_widget)
 
         self.ai_panel = AIAssistPanel(self.ai_service, parent=self)
         self.ai_panel.request_close.connect(self._on_ai_panel_close_requested)
@@ -1287,7 +1307,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             self._pre_compact_state = (
                 self.isMaximized(), self.saveGeometry(), self._collect_window_state()
             )
-            self.left_nav.setVisible(False)
+            self.nav.set_sidebar_compact_hidden(True)
             self._compact_ai_was_open = False
             ai_btn = getattr(self.top_bar, "ai_panel_button", None)
             if ai_btn is not None and ai_btn.isChecked():
@@ -1318,7 +1338,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
                 self.top_bar.ai_panel_button.setVisible(True)
             if page is not None:
                 page.set_compact_mode(False)
-            self.left_nav.setVisible(True)
+            self.nav.set_sidebar_compact_hidden(False)
             # 解除紧凑视图的固定尺寸约束（QWIDGETSIZE_MAX = 16777215），
             # 并还原全局最小窗口约束（紧凑态 setFixedSize 曾将其覆盖）
             self.setMinimumSize(*_MIN_WINDOW_SIZE)

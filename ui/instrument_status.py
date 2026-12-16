@@ -30,6 +30,9 @@ class InstrumentStatusPanel:
         self._toast = ToastNotification()
         self._prev_instrument_keys: set = set()
         self.instrument_status_items: dict = {}
+        self._instrument_status_labels: dict = {}
+        self._instrument_status_dots: dict = {}
+        self._nav_collapsed = False
         self._suppressed = False
 
     def create_bottom_widget(self):
@@ -58,7 +61,8 @@ class InstrumentStatusPanel:
         """)
         bottom_layout.addWidget(divider)
 
-        self.help_btn = QPushButton("\uff1f Help")
+        self.help_btn = QPushButton("? Help")
+        self.help_btn.setToolTip("Help")
         self.help_btn.setCursor(Qt.PointingHandCursor)
         self.help_btn.setStyleSheet("""
             QPushButton {
@@ -69,7 +73,7 @@ class InstrumentStatusPanel:
                 border-radius: 10px;
                 font-weight: 600;
                 text-align: center;
-                padding: 0 12px;
+                padding: 0 8px;
             }
             QPushButton:hover {
                 background-color: #5b49ff;
@@ -94,6 +98,18 @@ class InstrumentStatusPanel:
 
         return bottom_widget
 
+    def set_nav_collapsed(self, collapsed):
+        self._nav_collapsed = collapsed
+        self.help_btn.setText("?" if collapsed else "? Help")
+        for label in self._instrument_status_labels.values():
+            label.setVisible(not collapsed)
+        for dot in self._instrument_status_dots.values():
+            dot.setSizePolicy(
+                QSizePolicy.Expanding if collapsed else QSizePolicy.Maximum,
+                QSizePolicy.Fixed,
+            )
+            dot.setAlignment(Qt.AlignCenter if collapsed else Qt.AlignTop | Qt.AlignLeft)
+
     def _add_instrument_status(self, key: str, text: str, dot_color: str = "#00d38a"):
         if key in self.instrument_status_items:
             return
@@ -117,7 +133,11 @@ class InstrumentStatusPanel:
                 background: transparent;
             }}
         """)
-        dot.setAlignment(Qt.AlignTop | Qt.AlignLeft)
+        dot.setAlignment(Qt.AlignCenter if self._nav_collapsed else Qt.AlignTop | Qt.AlignLeft)
+        dot.setSizePolicy(
+            QSizePolicy.Expanding if self._nav_collapsed else QSizePolicy.Maximum,
+            QSizePolicy.Fixed,
+        )
 
         if "to:" in text:
             head, tail = text.split("to:", 1)
@@ -127,6 +147,10 @@ class InstrumentStatusPanel:
 
         label = QLabel(display_text)
         label.setWordWrap(True)
+        label.setVisible(not self._nav_collapsed)
+        widget.setToolTip(display_text)
+        dot.setToolTip(display_text)
+        label.setToolTip(display_text)
         label.setStyleSheet("""
             QLabel {
                 color: #9fd3c7;
@@ -141,8 +165,12 @@ class InstrumentStatusPanel:
 
         self.instrument_status_layout.addWidget(widget)
         self.instrument_status_items[key] = widget
+        self._instrument_status_labels[key] = label
+        self._instrument_status_dots[key] = dot
 
     def _remove_instrument_status(self, key: str):
+        self._instrument_status_labels.pop(key, None)
+        self._instrument_status_dots.pop(key, None)
         widget = self.instrument_status_items.pop(key, None)
         if widget is not None:
             self.instrument_status_layout.removeWidget(widget)

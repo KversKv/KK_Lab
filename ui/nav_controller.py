@@ -4,10 +4,12 @@ from resource_path import get_resource_base
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QFrame, QButtonGroup,
-    QScrollArea, QSizePolicy, QSpacerItem,
+    QScrollArea, QSizePolicy, QApplication,
 )
-from PySide6.QtCore import Qt, Signal, QEvent, QPoint, QTimer
-from PySide6.QtGui import QShortcut, QKeySequence
+from PySide6.QtCore import (
+    Qt, Signal, QEvent, QPoint, QTimer, QRect, QPropertyAnimation, QEasingCurve,
+)
+from PySide6.QtGui import QShortcut, QKeySequence, QCursor
 
 from ui.widgets.sidebar_nav_button import SidebarNavButton
 from ui.widgets.sidebar_submenu import SidebarSubMenu
@@ -21,6 +23,9 @@ _PAGE_SVGS_DIR = os.path.join(
 )
 
 _SUBMENU_HIDE_DELAY = 220
+_SIDEBAR_COLLAPSED_WIDTH = 45
+_SIDEBAR_EXPANDED_WIDTH = 187
+_SIDEBAR_ANIMATION_DURATION = 160
 
 # ── 密度令牌（按窗口高度切换，逻辑像素）──
 _DENSITY_COMFORTABLE_MIN = 760
@@ -29,16 +34,13 @@ _DENSITY_HYSTERESIS = 12  # 滞回带，避免阈值附近来回抖动
 
 # 密度 → 按钮内部布局 margins（内容区恒定 24px，容纳 18px 图标 + 文字行）
 _DENSITY_BUTTON_MARGINS = {
-    "comfortable": (10, 6, 10, 6),
-    "compact": (10, 4, 10, 4),
-    "dense": (10, 2, 10, 2),
+    "comfortable": (7, 6, 7, 6),
+    "compact": (7, 4, 7, 4),
+    "dense": (7, 2, 7, 2),
 }
 
 # 密度 → 导航容器 layout spacing
 _DENSITY_LAYOUT_SPACING = {"comfortable": 6, "compact": 4, "dense": 3}
-
-# 密度 → 分组间距（标题前置 QSpacerItem 高度；不用 QSS padding 实现，原因见下）
-_DENSITY_GROUP_GAP = {"comfortable": 20, "compact": 14, "dense": 8}
 
 # left_nav 三段式 + 密度令牌 QSS。
 # 按钮/标题高度一律 QSS min-height == max-height 钉死（盒模型：总高 =
@@ -47,8 +49,7 @@ _DENSITY_GROUP_GAP = {"comfortable": 20, "compact": 14, "dense": 8}
 # 坑：QLabel 的 QSS padding 会在 polish 时写入 QWidget::contentsMargins，
 # 密度属性切换重 polish 后，min/max 尺寸约束按新规则更新、contentsMargins
 # 却仍按旧值扣减（实测 dense 下标题总高 24 而 contentsRect 仅 2px，文字
-# 被裁）。故分组标题不设随密度变化的 padding，组间距改由布局内
-# QSpacerItem 承担，标题 QSS padding 保持恒定。
+# 被裁）。故分组标题不设随密度变化的 padding，标题 QSS padding 保持恒定。
 _LEFT_NAV_QSS = """
 QFrame#leftNav {
     background-color: #222427;
@@ -81,6 +82,10 @@ QLabel#navGroupTitle {
     max-height: 14px;
     padding: 0px 4px;
 }
+QFrame#navGroupDivider {
+    background-color: #3a3d43;
+    border: none;
+}
 SidebarNavButton[density="comfortable"] {
     min-height: 36px;
     max-height: 36px;
@@ -112,12 +117,36 @@ class NavController:
         self._pmu_tool_btn_hovered = False
         self._vmin_hunter_btn_hovered = False
 
+        self.pmu_submenu = None
+        self.charger_submenu = None
+        self.consumption_submenu = None
+        self.module_test_submenu = None
+        self.collection_submenu = None
+        self.pmu_tool_submenu = None
+        self.vmin_hunter_submenu = None
+
         # 密度令牌状态：comfortable / compact / dense（由 update_density 驱动）
         self._density = "comfortable"
         self._density_widgets = []
-        self._group_gap_items = []
         self._nav_layout = None
         self.nav_scroll_area = None
+
+        self._sidebar_overlay = None
+        self._sidebar_host = None
+        self._left_nav = None
+        self._status_panel = None
+        self._sidebar_animation = None
+        self._sidebar_target_expanded = False
+        self._sidebar_presentation_expanded = None
+        self._sidebar_compact_hidden = False
+        self._pending_submenu = None
+        self._logo_label = None
+        self._logo_text = ""
+        self._group_title_text = {}
+        self._sidebar_collapse_timer = QTimer(self._host)
+        self._sidebar_collapse_timer.setSingleShot(True)
+        self._sidebar_collapse_timer.setInterval(_SUBMENU_HIDE_DELAY)
+        self._sidebar_collapse_timer.timeout.connect(self._collapse_sidebar_if_needed)
 
         self.current_pmu_test_key = None
         self.current_charger_test_key = None
@@ -165,12 +194,13 @@ class NavController:
         而非整体等比压缩控件。
         """
         left_nav = QFrame()
-        left_nav.setFixedWidth(187)
+        left_nav.setMinimumWidth(_SIDEBAR_COLLAPSED_WIDTH)
+        left_nav.setMaximumWidth(_SIDEBAR_EXPANDED_WIDTH)
         left_nav.setObjectName("leftNav")
         left_nav.setStyleSheet(_LEFT_NAV_QSS)
 
         root_layout = QVBoxLayout(left_nav)
-        root_layout.setContentsMargins(10, 14, 10, 14)
+        root_layout.setContentsMargins(6, 14, 6, 14)
         root_layout.setSpacing(6)
 
         # ── 段 1：Logo（垂直 Fixed，永不压缩、不进滚动区）
@@ -291,18 +321,194 @@ class NavController:
 
         return left_nav, root_layout
 
-    def _add_group_title(self, text, layout, first=False):
-        """添加分组标题；组间距由前置 QSpacerItem 承担（密度令牌驱动）。
+    def setup_sidebar_hover(self, overlay, host, status_panel):
+        """配置覆盖导航，实体导航随视口同步改变宽度并重排。"""
+        self._sidebar_overlay = overlay
+        self._sidebar_host = host
+        self._left_nav = self._host.left_nav
+        self._status_panel = status_panel
 
-        标题高度恒 14px（QSS min==max + 恒定 padding），不设随密度变化的
-        QSS padding：QLabel 的 QSS padding 会写入 contentsMargins，动态
-        属性重 polish 后与尺寸约束不同步（实测 dense 下标题内容区仅 2px）。
-        """
+        self._logo_label = self._left_nav.findChild(QLabel, "navLogo")
+        if self._logo_label is not None:
+            self._logo_text = self._logo_label.text()
+        self._group_title_text = {
+            label: label.text()
+            for label in self._left_nav.findChildren(QLabel, "navGroupTitle")
+        }
+
+        self._sidebar_animation = QPropertyAnimation(overlay, b"geometry", self._host)
+        self._sidebar_animation.setDuration(_SIDEBAR_ANIMATION_DURATION)
+        self._sidebar_animation.setEasingCurve(QEasingCurve.OutCubic)
+        self._sidebar_animation.valueChanged.connect(self._sync_sidebar_frame)
+        self._sidebar_animation.finished.connect(self._on_sidebar_animation_finished)
+
+        host.installEventFilter(self._host)
+        overlay.installEventFilter(self._host)
+        for widget in [self._left_nav, *self._left_nav.findChildren(QWidget)]:
+            widget.installEventFilter(self._host)
+
+        self._set_sidebar_presentation(False)
+        self.sync_sidebar_geometry()
+
+    def _sync_sidebar_frame(self, geometry):
+        if self._left_nav is not None:
+            self._left_nav.setGeometry(geometry)
+
+    def _all_submenus(self):
+        names = (
+            "pmu_submenu", "charger_submenu", "consumption_submenu",
+            "module_test_submenu", "collection_submenu", "pmu_tool_submenu",
+            "vmin_hunter_submenu",
+        )
+        return tuple(
+            submenu for name in names
+            if (submenu := getattr(self, name, None)) is not None
+        )
+
+    def _is_sidebar_event_widget(self, obj):
+        if obj is self._sidebar_overlay or obj in self._all_submenus():
+            return True
+        return (
+            self._left_nav is not None
+            and (obj is self._left_nav or self._left_nav.isAncestorOf(obj))
+        )
+
+    def _set_sidebar_presentation(self, expanded):
+        if self._sidebar_presentation_expanded == expanded:
+            return
+        self._sidebar_presentation_expanded = expanded
+        if self._logo_label is not None:
+            self._logo_label.setText(self._logo_text if expanded else "")
+        for label, text in self._group_title_text.items():
+            label.setText(text if expanded else "")
+        for btn in self.nav_button_group.buttons():
+            btn.set_nav_collapsed(not expanded)
+        if self._status_panel is not None:
+            self._status_panel.set_nav_collapsed(not expanded)
+
+    def _animate_sidebar(self, expanded):
+        if self._sidebar_overlay is None or self._sidebar_compact_hidden:
+            return
+        self._sidebar_target_expanded = expanded
+        self._sidebar_overlay.raise_()
+        if not expanded:
+            self._pending_submenu = None
+            self.hide_all_submenus()
+            self._set_sidebar_presentation(False)
+
+        width = _SIDEBAR_EXPANDED_WIDTH if expanded else _SIDEBAR_COLLAPSED_WIDTH
+        end = QRect(0, 0, width, self._sidebar_host.height())
+        current = self._sidebar_overlay.geometry()
+        self._sidebar_animation.stop()
+        if current == end:
+            self._on_sidebar_animation_finished()
+            return
+        self._sidebar_animation.setStartValue(current)
+        self._sidebar_animation.setEndValue(end)
+        self._sidebar_animation.start()
+
+    def _on_sidebar_enter(self):
+        if not self._cursor_in_sidebar_or_submenu():
+            return
+        self._sidebar_collapse_timer.stop()
+        self._animate_sidebar(True)
+
+    def _on_sidebar_leave(self, obj):
+        if self._pending_submenu is not None and obj is self._pending_submenu[0]:
+            self._pending_submenu = None
+        self._sidebar_collapse_timer.start()
+
+    def _cursor_in_sidebar_or_submenu(self):
+        widget = QApplication.widgetAt(QCursor.pos())
+        while widget is not None:
+            if widget is self._sidebar_overlay or widget in self._all_submenus():
+                return True
+            widget = widget.parentWidget()
+        return False
+
+    def _collapse_sidebar_if_needed(self):
+        if self._cursor_in_sidebar_or_submenu():
+            self._sidebar_collapse_timer.start()
+        else:
+            self._animate_sidebar(False)
+
+    def _on_sidebar_animation_finished(self):
+        if self._sidebar_overlay is None:
+            return
+        target_width = (
+            _SIDEBAR_EXPANDED_WIDTH if self._sidebar_target_expanded
+            else _SIDEBAR_COLLAPSED_WIDTH
+        )
+        if self._sidebar_overlay.width() != target_width:
+            return
+        expanded = self._sidebar_target_expanded
+        self._set_sidebar_presentation(expanded)
+        if not expanded or self._pending_submenu is None:
+            return
+        button, show_callback = self._pending_submenu
+        self._pending_submenu = None
+        if button.underMouse():
+            show_callback()
+
+    def _request_submenu(self, button, show_callback):
+        if (
+            self._sidebar_target_expanded
+            and self._sidebar_overlay is not None
+            and self._sidebar_overlay.width() == _SIDEBAR_EXPANDED_WIDTH
+            and self._sidebar_presentation_expanded
+        ):
+            self._pending_submenu = None
+            show_callback()
+        else:
+            self._pending_submenu = (button, show_callback)
+            self._animate_sidebar(True)
+
+    def sync_sidebar_geometry(self):
+        """窗口尺寸变化时同步高度，并从当前宽度续接动画。"""
+        if self._sidebar_overlay is None or self._sidebar_host is None:
+            return
+        height = self._sidebar_host.height()
+        if self._sidebar_animation.state() == QPropertyAnimation.Running:
+            current = self._sidebar_overlay.geometry()
+            self._sidebar_animation.stop()
+            self._sidebar_overlay.setGeometry(0, 0, current.width(), height)
+            self._animate_sidebar(self._sidebar_target_expanded)
+        else:
+            width = (
+                _SIDEBAR_EXPANDED_WIDTH if self._sidebar_target_expanded
+                else _SIDEBAR_COLLAPSED_WIDTH
+            )
+            self._sidebar_overlay.setGeometry(0, 0, width, height)
+        self._sync_sidebar_frame(self._sidebar_overlay.geometry())
+        self._sidebar_overlay.raise_()
+
+    def set_sidebar_compact_hidden(self, hidden):
+        self._sidebar_compact_hidden = hidden
+        self._sidebar_collapse_timer.stop()
+        self._sidebar_animation.stop()
+        self._pending_submenu = None
+        self.hide_all_submenus()
+        if hidden:
+            self._sidebar_target_expanded = False
+            self._set_sidebar_presentation(False)
+            self.sync_sidebar_geometry()
+            self._sidebar_overlay.hide()
+            self._host.left_nav_slot.hide()
+        else:
+            self._sidebar_target_expanded = False
+            self._set_sidebar_presentation(False)
+            self._host.left_nav_slot.show()
+            self._sidebar_overlay.show()
+            self.sync_sidebar_geometry()
+
+    def _add_group_title(self, text, layout, first=False):
+        """添加分组标题，板块之间使用两种宽度下都可见的分割线。"""
         if not first:
-            gap = _DENSITY_GROUP_GAP[self._density]
-            spacer = QSpacerItem(0, gap, QSizePolicy.Fixed, QSizePolicy.Fixed)
-            layout.addItem(spacer)
-            self._group_gap_items.append(spacer)
+            divider = QFrame()
+            divider.setObjectName("navGroupDivider")
+            divider.setFixedHeight(1)
+            divider.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
+            layout.addWidget(divider)
         label = QLabel(text)
         label.setObjectName("navGroupTitle")
         label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
@@ -347,13 +553,9 @@ class NavController:
             self._apply_density(new)
 
     def _apply_density(self, density):
-        """应用密度：刷新按钮的 density 属性并 polish 重刷 QSS；组间距
-        spacer、按钮内边距、容器 spacing 同步切档，保证内容区可读。"""
+        """应用密度：同步按钮内边距、容器 spacing 并重刷 QSS。"""
         self._density = density
         margins = _DENSITY_BUTTON_MARGINS[density]
-        gap = _DENSITY_GROUP_GAP[density]
-        for item in self._group_gap_items:
-            item.changeSize(0, gap, QSizePolicy.Fixed, QSizePolicy.Fixed)
         if self._nav_layout is not None:
             self._nav_layout.setSpacing(_DENSITY_LAYOUT_SPACING[density])
             self._nav_layout.invalidate()
@@ -670,10 +872,18 @@ class NavController:
         self.vmin_hunter_submenu.hide()
 
     def handle_event_filter(self, obj, event):
+        if obj is self._sidebar_host and event.type() == QEvent.Resize:
+            self.sync_sidebar_geometry()
+        if self._is_sidebar_event_widget(obj):
+            if event.type() == QEvent.Enter:
+                self._on_sidebar_enter()
+            elif event.type() == QEvent.Leave:
+                self._on_sidebar_leave(obj)
+
         if obj == self.pmu_test_btn:
             if event.type() == QEvent.Enter:
                 self._pmu_btn_hovered = True
-                self._show_pmu_submenu()
+                self._request_submenu(self.pmu_test_btn, self._show_pmu_submenu)
             elif event.type() == QEvent.Leave:
                 self._pmu_btn_hovered = False
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_pmu_submenu_if_needed)
@@ -681,7 +891,7 @@ class NavController:
 
         elif obj == self.pmu_submenu:
             if event.type() == QEvent.Enter:
-                self._show_pmu_submenu()
+                self._request_submenu(self.pmu_test_btn, self._show_pmu_submenu)
             elif event.type() == QEvent.Leave:
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_pmu_submenu_if_needed)
             return True
@@ -689,7 +899,7 @@ class NavController:
         elif obj == self.charger_test_btn:
             if event.type() == QEvent.Enter:
                 self._charger_btn_hovered = True
-                self._show_charger_submenu()
+                self._request_submenu(self.charger_test_btn, self._show_charger_submenu)
             elif event.type() == QEvent.Leave:
                 self._charger_btn_hovered = False
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_charger_submenu_if_needed)
@@ -697,7 +907,7 @@ class NavController:
 
         elif obj == self.charger_submenu:
             if event.type() == QEvent.Enter:
-                self._show_charger_submenu()
+                self._request_submenu(self.charger_test_btn, self._show_charger_submenu)
             elif event.type() == QEvent.Leave:
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_charger_submenu_if_needed)
             return True
@@ -705,7 +915,7 @@ class NavController:
         elif obj == self.consumption_test_btn:
             if event.type() == QEvent.Enter:
                 self._consumption_btn_hovered = True
-                self._show_consumption_submenu()
+                self._request_submenu(self.consumption_test_btn, self._show_consumption_submenu)
             elif event.type() == QEvent.Leave:
                 self._consumption_btn_hovered = False
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_consumption_submenu_if_needed)
@@ -713,7 +923,7 @@ class NavController:
 
         elif obj == self.consumption_submenu:
             if event.type() == QEvent.Enter:
-                self._show_consumption_submenu()
+                self._request_submenu(self.consumption_test_btn, self._show_consumption_submenu)
             elif event.type() == QEvent.Leave:
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_consumption_submenu_if_needed)
             return True
@@ -721,7 +931,7 @@ class NavController:
         elif obj == self.module_test_btn:
             if event.type() == QEvent.Enter:
                 self._module_test_btn_hovered = True
-                self._show_module_test_submenu()
+                self._request_submenu(self.module_test_btn, self._show_module_test_submenu)
             elif event.type() == QEvent.Leave:
                 self._module_test_btn_hovered = False
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_module_test_submenu_if_needed)
@@ -729,7 +939,7 @@ class NavController:
 
         elif obj == self.module_test_submenu:
             if event.type() == QEvent.Enter:
-                self._show_module_test_submenu()
+                self._request_submenu(self.module_test_btn, self._show_module_test_submenu)
             elif event.type() == QEvent.Leave:
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_module_test_submenu_if_needed)
             return True
@@ -737,7 +947,7 @@ class NavController:
         elif obj == self.collection_btn:
             if event.type() == QEvent.Enter:
                 self._collection_btn_hovered = True
-                self._show_collection_submenu()
+                self._request_submenu(self.collection_btn, self._show_collection_submenu)
             elif event.type() == QEvent.Leave:
                 self._collection_btn_hovered = False
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_collection_submenu_if_needed)
@@ -745,7 +955,7 @@ class NavController:
 
         elif obj == self.collection_submenu:
             if event.type() == QEvent.Enter:
-                self._show_collection_submenu()
+                self._request_submenu(self.collection_btn, self._show_collection_submenu)
             elif event.type() == QEvent.Leave:
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_collection_submenu_if_needed)
             return True
@@ -753,7 +963,7 @@ class NavController:
         elif obj == self.pmu_btn:
             if event.type() == QEvent.Enter:
                 self._pmu_tool_btn_hovered = True
-                self._show_pmu_tool_submenu()
+                self._request_submenu(self.pmu_btn, self._show_pmu_tool_submenu)
             elif event.type() == QEvent.Leave:
                 self._pmu_tool_btn_hovered = False
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_pmu_tool_submenu_if_needed)
@@ -761,7 +971,7 @@ class NavController:
 
         elif obj == self.pmu_tool_submenu:
             if event.type() == QEvent.Enter:
-                self._show_pmu_tool_submenu()
+                self._request_submenu(self.pmu_btn, self._show_pmu_tool_submenu)
             elif event.type() == QEvent.Leave:
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_pmu_tool_submenu_if_needed)
             return True
@@ -769,7 +979,7 @@ class NavController:
         elif obj == self.vmin_hunter_btn:
             if event.type() == QEvent.Enter:
                 self._vmin_hunter_btn_hovered = True
-                self._show_vmin_hunter_submenu()
+                self._request_submenu(self.vmin_hunter_btn, self._show_vmin_hunter_submenu)
             elif event.type() == QEvent.Leave:
                 self._vmin_hunter_btn_hovered = False
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_vmin_hunter_submenu_if_needed)
@@ -777,7 +987,7 @@ class NavController:
 
         elif obj == self.vmin_hunter_submenu:
             if event.type() == QEvent.Enter:
-                self._show_vmin_hunter_submenu()
+                self._request_submenu(self.vmin_hunter_btn, self._show_vmin_hunter_submenu)
             elif event.type() == QEvent.Leave:
                 QTimer.singleShot(_SUBMENU_HIDE_DELAY, self._hide_vmin_hunter_submenu_if_needed)
             return True
@@ -785,6 +995,7 @@ class NavController:
         return False
 
     def handle_nav_button_clicked(self, sender):
+        self._pending_submenu = None
         if sender == self.n6705c_power_analyzer_btn:
             self.pmu_submenu.hide()
             self.charger_submenu.hide()
@@ -823,7 +1034,7 @@ class NavController:
             self.pmu_tool_submenu.hide()
             self.vmin_hunter_submenu.hide()
             self._host._create_pmu_test_ui(selected_test=self.current_pmu_test_key)
-            self._show_pmu_submenu()
+            self._request_submenu(self.pmu_test_btn, self._show_pmu_submenu)
 
         elif sender == self.charger_test_btn:
             self.pmu_submenu.hide()
@@ -833,7 +1044,7 @@ class NavController:
             self.pmu_tool_submenu.hide()
             self.vmin_hunter_submenu.hide()
             self._host._create_charger_test_ui(selected_test=self.current_charger_test_key)
-            self._show_charger_submenu()
+            self._request_submenu(self.charger_test_btn, self._show_charger_submenu)
 
         elif sender == self.module_test_btn:
             self.pmu_submenu.hide()
@@ -843,7 +1054,7 @@ class NavController:
             self.pmu_tool_submenu.hide()
             self.vmin_hunter_submenu.hide()
             self._host._create_module_test_ui(selected_test=self.current_module_test_key)
-            self._show_module_test_submenu()
+            self._request_submenu(self.module_test_btn, self._show_module_test_submenu)
 
         elif sender == self.consumption_test_btn:
             self.pmu_submenu.hide()
@@ -853,7 +1064,7 @@ class NavController:
             self.pmu_tool_submenu.hide()
             self.vmin_hunter_submenu.hide()
             self._host._create_consumption_test_ui(selected_test=self.current_consumption_test_key)
-            self._show_consumption_submenu()
+            self._request_submenu(self.consumption_test_btn, self._show_consumption_submenu)
 
         elif sender == self.vmin_hunter_btn:
             self.pmu_submenu.hide()
@@ -863,7 +1074,7 @@ class NavController:
             self.collection_submenu.hide()
             self.pmu_tool_submenu.hide()
             self._host._create_vmin_hunter_ui(selected_test=self.current_vmin_hunter_key)
-            self._show_vmin_hunter_submenu()
+            self._request_submenu(self.vmin_hunter_btn, self._show_vmin_hunter_submenu)
 
         elif sender == self.orchestrator_btn:
             self.pmu_submenu.hide()
@@ -883,7 +1094,7 @@ class NavController:
             self.collection_submenu.hide()
             self.vmin_hunter_submenu.hide()
             self._host._create_pmu_ui(selected_key=self.current_pmu_tool_key)
-            self._show_pmu_tool_submenu()
+            self._request_submenu(self.pmu_btn, self._show_pmu_tool_submenu)
 
         elif sender == self.collection_btn:
             self.pmu_submenu.hide()
@@ -893,7 +1104,7 @@ class NavController:
             self.pmu_tool_submenu.hide()
             self.vmin_hunter_submenu.hide()
             self._host._create_collection_ui(selected_key=self.current_collection_key)
-            self._show_collection_submenu()
+            self._request_submenu(self.collection_btn, self._show_collection_submenu)
 
         elif sender == self.gpio_btn:
             self.pmu_submenu.hide()

@@ -16,13 +16,16 @@ class SidebarNavButton(QPushButton):
         self.setCheckable(True)
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setFixedHeight(48)
+        self.setToolTip(title)
+        self._nav_collapsed = False
+        self._arrow_visible = False
 
         self._svg_renderer = None
         if icon_text and os.path.isfile(icon_text):
             self._svg_renderer = QSvgRenderer(icon_text)
 
         main_layout = QHBoxLayout(self)
-        main_layout.setContentsMargins(10, 6, 10, 6)
+        main_layout.setContentsMargins(7, 6, 7, 6)
         main_layout.setSpacing(8)
 
         self.icon_label = QLabel()
@@ -42,11 +45,11 @@ class SidebarNavButton(QPushButton):
                 border: none;
             }
         """)
-        main_layout.addWidget(self.icon_label)
+        main_layout.addWidget(self.icon_label, 0, Qt.AlignLeft | Qt.AlignVCenter)
 
         # 中间文字区域
-        text_widget = QWidget()
-        text_layout = QVBoxLayout(text_widget)
+        self.text_widget = QWidget()
+        text_layout = QVBoxLayout(self.text_widget)
         text_layout.setContentsMargins(0, 0, 0, 0)
         text_layout.setSpacing(2)
 
@@ -74,7 +77,7 @@ class SidebarNavButton(QPushButton):
         self.subtitle_label.setVisible(bool(subtitle))
         text_layout.addWidget(self.subtitle_label)
 
-        main_layout.addWidget(text_widget, 1)
+        main_layout.addWidget(self.text_widget, 1)
 
         # 右侧箭头
         self.arrow_label = QLabel("›")
@@ -93,6 +96,18 @@ class SidebarNavButton(QPushButton):
         self._update_style(False)
 
         self.toggled.connect(self._update_style)
+
+    def set_nav_collapsed(self, collapsed):
+        self._nav_collapsed = collapsed
+        self.text_widget.setVisible(not collapsed)
+        self._update_arrow_visibility()
+
+    def set_arrow_visible(self, visible):
+        self._arrow_visible = visible
+        self._update_arrow_visibility()
+
+    def _update_arrow_visibility(self):
+        self.arrow_label.setVisible(self._arrow_visible and not self._nav_collapsed)
 
     def _render_svg_icon(self, color):
         size = self._ICON_SIZE

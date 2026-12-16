@@ -65,8 +65,9 @@ check("resize(800,500) 被钳制到 >=966x640",
 # 2. 三段式结构
 nav = win.nav
 left_nav = win.left_nav
-check("left_nav 固定宽 187", left_nav.fixedWidth() if hasattr(left_nav, 'fixedWidth') else left_nav.width() == 187 or left_nav.minimumWidth() == 187,
-      f"w={left_nav.width()} min={left_nav.minimumWidth()} max={left_nav.maximumWidth()}")
+check("left_nav 默认窄宽 45", left_nav.width() == 45, f"got {left_nav.width()}")
+check("left_nav 最大展开宽 187", left_nav.maximumWidth() == 187,
+      f"min={left_nav.minimumWidth()} max={left_nav.maximumWidth()}")
 scroll = getattr(nav, "nav_scroll_area", None)
 check("滚动区存在且为 QScrollArea", isinstance(scroll, QScrollArea))
 if scroll:
@@ -140,5 +141,5 @@ check("退出紧凑 left_nav 复显", win.left_nav.isVisible())
 win.close()
 
 failed = [r for r in results if not r[1]]
-print(f"\n=== {len(results) - len(failed)}/{len(results)} PASS ===")
-sys.exit(1 if failed else 0)
+print(f"\n=== {len(results) - len(failed)}/{len(results)} PASS ===", flush=True)
+os._exit(1 if failed else 0)  # 跳过 Qt offscreen 析构阶段（与断言无关）
