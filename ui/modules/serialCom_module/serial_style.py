@@ -113,6 +113,24 @@ MODE_SEARCH_SELECT = "search_and_select"
 MODE_FULL = "full"
 MODE_INLINE = "inline"
 
+
+def serial_menu_style():
+    return f"""
+        QMenu {{
+            background-color: {_CLR_BG_CARD}; border: 1px solid {_CLR_BORDER_HOVER};
+            border-radius: 6px; padding: 4px 0px;
+        }}
+        QMenu::item {{
+            padding: 6px 20px; color: {_CLR_INPUT_TEXT}; font-size: 12px; font-family: {_UI_FONT};
+        }}
+        QMenu::item:selected {{
+            background-color: {_CLR_BORDER}; color: #ffffff;
+        }}
+        QMenu::separator {{
+            height: 1px; background: {_CLR_BORDER}; margin: 4px 8px;
+        }}
+    """
+
 _PORT_FULL_TEXT_RE = _re.compile(r"^(COM\d+)\s+-\s+.+$", _re.IGNORECASE)
 
 

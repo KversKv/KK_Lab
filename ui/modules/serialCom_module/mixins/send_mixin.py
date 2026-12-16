@@ -203,46 +203,14 @@ class SendMixin:
     """发送区 + 快捷指令管理（项目/分组/按钮/拖拽/导入导出）+ 发送与 RX 行缓冲。"""
 
     def _build_sc_send_area(self):
-        widget = QWidget()
-        widget.setStyleSheet(transparent_background_style())
-        layout = QVBoxLayout(widget)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(0)
+        from ui.modules.serialCom_module.controls.send_area import SerialSendArea
 
-        send_row = QHBoxLayout()
-        send_row.setContentsMargins(0, 0, 0, 0)
-        send_row.setSpacing(8)
-
-        self._sc_history_combo = SerialHistoryComboBox()
-        self._sc_history_combo.setEditable(True)
-        self._sc_history_combo.setInsertPolicy(SerialHistoryComboBox.NoInsert)
-        self._sc_history_combo.setFixedHeight(34)
-        self._sc_send_input = self._sc_history_combo.lineEdit()
-        self._sc_send_input.setPlaceholderText(
-            "Inject command... (Use \u2191/\u2193 arrow keys for command history)"
-        )
-        self._sc_send_input.setClearButtonEnabled(False)
-        # ↑/↓ 终端式历史导航状态（idx=-1 表示未在浏览，stash 保存浏览前的输入）
-        self._sc_hist_nav_idx = -1
-        self._sc_hist_nav_stash = ""
-        self._sc_send_input.installEventFilter(self)
-        self._sc_history_combo.installEventFilter(self)  # 组合框持焦时按键同样拦截
-        self._sc_send_input.textEdited.connect(lambda *_: self._sc_hist_nav_reset())
-        send_row.addWidget(self._sc_history_combo, 1)
-
-        self._sc_send_btn = QPushButton("Send")
-        self._sc_send_btn.setCursor(Qt.PointingHandCursor)
-        self._sc_send_btn.setFixedHeight(34)
-        self._sc_send_btn.setMinimumWidth(92)
-        icon = _tinted_svg_icon(os.path.join(_SVG_SERIAL_DIR, "send.svg"), _CLR_BG_MAIN, 11)
-        if not icon.isNull():
-            self._sc_send_btn.setIcon(icon)
-        self._sc_send_btn.setStyleSheet(send_button_style())
-        send_row.addWidget(self._sc_send_btn)
-
-        layout.addLayout(send_row)
-
-        return widget
+        area = SerialSendArea(history=self._sc_send_history)
+        self._sc_send_control = area
+        self._sc_history_combo = area.history_combo
+        self._sc_send_input = area.send_input
+        self._sc_send_btn = area.send_btn
+        return area
 
     # --- quick commands ---
 
@@ -461,34 +429,14 @@ class SendMixin:
 
 
     def _sc_hist_nav_reset(self):
-        self._sc_hist_nav_idx = -1
-        self._sc_hist_nav_stash = ""
+        control = getattr(self, "_sc_send_control", None)
+        if control is not None:
+            control.reset_history_navigation()
 
     def _sc_hist_nav_move(self, older: bool):
-        """终端式历史浏览：↑ 逐条走向更早的历史指令，↓ 回到更新直至恢复浏览前输入。"""
-        history = self._sc_send_history
-        if not history:
-            return
-        if older:
-            if self._sc_hist_nav_idx < 0:
-                self._sc_hist_nav_stash = self._sc_send_input.text()
-                new_idx = 0
-            else:
-                new_idx = min(self._sc_hist_nav_idx + 1, len(history) - 1)
-            self._sc_hist_nav_idx = new_idx
-            self._sc_send_input.setText(history[new_idx])
-        else:
-            if self._sc_hist_nav_idx < 0:
-                return
-            new_idx = self._sc_hist_nav_idx - 1
-            if new_idx < 0:
-                text = self._sc_hist_nav_stash
-                self._sc_hist_nav_reset()
-                self._sc_send_input.setText(text)
-            else:
-                self._sc_hist_nav_idx = new_idx
-                self._sc_send_input.setText(history[new_idx])
-        self._sc_send_input.end(False)
+        control = getattr(self, "_sc_send_control", None)
+        if control is not None:
+            control.move_history(older)
 
     def _sc_on_send(self):
         text = self._sc_send_input.text()
@@ -509,43 +457,27 @@ class SendMixin:
             line_by_line = bool(getattr(self, "_sc_line_by_line", False))
             show_send = bool(getattr(self, "_sc_show_send", True))
 
-        if line_by_line:
-            lines = text.split("\\n")
-        else:
-            lines = [text]
+        from ui.modules.serialCom_module.controls.send_area import encode_send_text
 
-        for line in lines:
-            if tx_hex:
-                try:
-                    data = bytes.fromhex(line.replace(" ", ""))
-                except ValueError:
-                    self._sc_append_system(f"[ERROR] Invalid HEX: {line}")
-                    return
-            else:
-                data = (line + line_ending).encode("utf-8")
+        try:
+            payloads = encode_send_text(
+                text, tx_hex=tx_hex, line_ending=line_ending, line_by_line=line_by_line
+            )
+        except ValueError:
+            self._sc_append_system(f"[ERROR] Invalid HEX: {text}")
+            return
 
+        for data, display in payloads:
             ok = self._sc_send_to_focused_panel(data, show_send=show_send, tx_hex=tx_hex)
             if ok:
                 if self._sc_active_log_panel_index == 0:
                     self._sc_log_panel.add_tx_bytes(len(data))
                     if show_send:
-                        display = line if not tx_hex else data.hex(' ')
                         self._sc_append_log(f"[TX] {display}", _CLR_TX)
             else:
                 self._sc_append_system("[ERROR] Send failed, serial not connected")
 
-        if text in self._sc_send_history:
-            self._sc_send_history.remove(text)
-        self._sc_send_history.insert(0, text)
-        if len(self._sc_send_history) > 50:
-            self._sc_send_history.pop()
-        self._sc_history_combo.blockSignals(True)
-        self._sc_history_combo.clear()
-        self._sc_history_combo.addItems(self._sc_send_history)
-        self._sc_history_combo.setCurrentIndex(0)
-        self._sc_history_combo.blockSignals(False)
-
-        self._sc_hist_nav_reset()
+        self._sc_send_control.record_history(text)
 
     def _sc_primary_send(self, data) -> bool:
         """主面板专属发送：只走 primary 会话/主连接，不随 manager 活跃会话漂移到额外面板。"""

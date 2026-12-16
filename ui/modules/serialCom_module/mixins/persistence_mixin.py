@@ -578,13 +578,9 @@ class PersistenceMixin:
                     self._sc_center_splitter.setSizes([int(x) for x in split_sizes])
 
             if isinstance(data.get("send_history"), list):
-                self._sc_send_history = [str(x) for x in data["send_history"]]
-                if hasattr(self, "_sc_history_combo"):
-                    self._sc_history_combo.blockSignals(True)
-                    self._sc_history_combo.clear()
-                    self._sc_history_combo.addItems(self._sc_send_history)
-                    self._sc_history_combo.setCurrentIndex(0 if self._sc_send_history else -1)
-                    self._sc_history_combo.blockSignals(False)
+                self._sc_send_history[:] = [str(x) for x in data["send_history"]][-50:]
+                if hasattr(self, "_sc_send_control"):
+                    self._sc_send_control.sync_history()
                 self._sc_hist_nav_reset()
 
             if isinstance(data.get("filter_history"), list):
@@ -631,13 +627,9 @@ class PersistenceMixin:
                 if key in data:
                     setattr(self, attr, data[key])
             if isinstance(data.get("send_history"), list):
-                self._sc_send_history = [str(x) for x in data["send_history"]]
-                if hasattr(self, "_sc_history_combo"):
-                    self._sc_history_combo.blockSignals(True)
-                    self._sc_history_combo.clear()
-                    self._sc_history_combo.addItems(self._sc_send_history)
-                    self._sc_history_combo.setCurrentIndex(0 if self._sc_send_history else -1)
-                    self._sc_history_combo.blockSignals(False)
+                self._sc_send_history[:] = [str(x) for x in data["send_history"]][-50:]
+                if hasattr(self, "_sc_send_control"):
+                    self._sc_send_control.sync_history()
                 self._sc_hist_nav_reset()
 
         # 同步 RX/TX Format 滑动开关的视觉态，避免重启后 UI 显示与实际解析格式不一致
@@ -676,6 +668,7 @@ class PersistenceMixin:
                 self, "_sc_max_log_lines", self._SC_MAX_LOG_LINES_DEFAULT
             )))
             panel.set_auto_scroll(bool(getattr(self, "_sc_auto_scroll_default", True)))
+        self._sc_apply_display_settings(self._sc_display_settings(), persist=False)
 
         # 回放 Sidebar 显隐（按钮为 clicked 绑定，setChecked 不触发，须显式驱动）
         if hasattr(self, "_sc_sidebar_toggle_btn"):

@@ -35,7 +35,7 @@ from ui.utils.icon_utils import (
     tinted_svg_pixmap as _tinted_svg_pixmap,
 )
 from core.serial_io.serial_backend import (
-    open_serial,
+    open_serial_from_config,
     parity_from_text,
     stopbits_from_text,
 )
@@ -173,6 +173,7 @@ from ui.modules.serialCom_module.serial_style import (
     section_title_style,
     send_button_style,
     separator_style,
+    serial_menu_style,
     sidebar_toggle_button_style,
     sidebar_toggle_icon_colors,
     auto_scroll_icon_colors,
@@ -290,7 +291,20 @@ class LogPanelMixin:
 
     def _sc_open_independent_window(self, panel_info):
         from ui.modules.serialCom_module.independent_window import _IndependentSerialWindow
-        win = _IndependentSerialWindow(panel_info, parent=None)
+        for key, value in (
+            ("tx_hex", getattr(self, "_sc_tx_display_hex", False)),
+            ("line_ending", getattr(self, "_sc_line_ending", "\r\n")),
+            ("line_by_line", getattr(self, "_sc_line_by_line", False)),
+            ("show_send", getattr(self, "_sc_show_send", True)),
+        ):
+            panel_info.setdefault(key, value)
+        win = _IndependentSerialWindow(
+            panel_info,
+            parent=None,
+            history=self._sc_send_history,
+            display_settings=self._sc_display_settings(),
+        )
+        win.display_font_zoomed.connect(self._sc_on_display_font_zoomed)
         if not hasattr(self, "_sc_independent_windows"):
             self._sc_independent_windows = []
         self._sc_independent_windows.append(win)
@@ -482,13 +496,20 @@ class LogPanelMixin:
             status_bar="basic",
             compact_toolbar=True,
             with_border=True,
-            max_lines=5000,
+            max_lines=getattr(self, "_sc_max_log_lines", 5000),
             notify_on_copy_export=True,
             port_text=f"Port: {config.get('port', 'Unconnected')}",
             baud_text=f"Baud rate: {config.get('baudrate', '-')}",
         )
         comp.show_timestamp = bool(config.get("show_timestamp", True))
         comp.show_raw_hex = bool(getattr(self, "_sc_show_raw_hex", True))
+        comp.set_display_font(
+            getattr(self, "_sc_display_font", "Consolas"),
+            getattr(self, "_sc_display_font_size", 11),
+        )
+        comp.set_word_wrap(bool(getattr(self, "_sc_word_wrap", True)))
+        comp.set_auto_scroll(bool(getattr(self, "_sc_auto_scroll_default", True)))
+        comp.display_font_zoomed.connect(self._sc_on_display_font_zoomed)
         comp.setContextMenuPolicy(Qt.CustomContextMenu)
 
         panel = {
@@ -532,9 +553,49 @@ class LogPanelMixin:
 
         return panel
 
+    def _sc_display_settings(self):
+        return {
+            "display_font": getattr(self, "_sc_display_font", "Consolas"),
+            "display_font_size": getattr(self, "_sc_display_font_size", 11),
+            "word_wrap": getattr(self, "_sc_word_wrap", True),
+            "max_log_lines": getattr(self, "_sc_max_log_lines", self._SC_MAX_LOG_LINES_DEFAULT),
+            "auto_scroll_default": getattr(self, "_sc_auto_scroll_default", True),
+        }
+
+    def _sc_apply_display_settings(self, settings, persist=True):
+        for key, attr in (
+            ("display_font", "_sc_display_font"),
+            ("display_font_size", "_sc_display_font_size"),
+            ("word_wrap", "_sc_word_wrap"),
+            ("max_log_lines", "_sc_max_log_lines"),
+            ("auto_scroll_default", "_sc_auto_scroll_default"),
+        ):
+            if key in settings:
+                setattr(self, attr, settings[key])
+        self._sc_max_log_lines = max(
+            500, min(int(self._sc_max_log_lines), self._SC_MAX_LOG_LINES_LIMIT)
+        )
+        self._sc_display_font_size = int(self._sc_display_font_size)
+
+        components = [self._sc_log_panel]
+        components.extend(p["frame"] for p in getattr(self, "_sc_extra_log_panels", []))
+        components.extend(
+            win._panel for win in getattr(self, "_sc_independent_windows", [])
+        )
+        for panel in components:
+            if "display_font" in settings or "display_font_size" in settings:
+                panel.set_display_font(self._sc_display_font, self._sc_display_font_size)
+            if "word_wrap" in settings:
+                panel.set_word_wrap(bool(self._sc_word_wrap))
+            if "max_log_lines" in settings:
+                panel.set_max_lines(self._sc_max_log_lines)
+            if "auto_scroll_default" in settings:
+                panel.set_auto_scroll(bool(self._sc_auto_scroll_default))
+        if persist:
+            self._sc_save_persisted_state()
+
     def _sc_on_display_font_zoomed(self, font_size):
-        self._sc_display_font_size = int(font_size)
-        self._sc_save_persisted_state()
+        self._sc_apply_display_settings({"display_font_size": int(font_size)})
 
     def _sc_on_primary_panel_clicked(self):
         if self._sc_active_log_panel_index != 0:
@@ -642,21 +703,7 @@ class LogPanelMixin:
     def _sc_panel_body_context_menu(self, fill, global_pos):
         """主/额外面板共用的本体右键菜单：统一样式，由 fill(menu) 填充管理项。"""
         menu = QMenu(self)
-        menu.setStyleSheet(f"""
-            QMenu {{
-                background-color: {_CLR_BG_CARD}; border: 1px solid {_CLR_BORDER_HOVER};
-                border-radius: 6px; padding: 4px 0px;
-            }}
-            QMenu::item {{
-                padding: 6px 20px; color: {_CLR_INPUT_TEXT}; font-size: 12px; font-family: {_UI_FONT};
-            }}
-            QMenu::item:selected {{
-                background-color: {_CLR_BORDER}; color: #ffffff;
-            }}
-            QMenu::separator {{
-                height: 1px; background: {_CLR_BORDER}; margin: 4px 8px;
-            }}
-        """)
+        menu.setStyleSheet(serial_menu_style())
         fill(menu)
         if menu.isEmpty():
             return
@@ -808,16 +855,7 @@ class LogPanelMixin:
             return
 
         try:
-            databit = int(config.get("databit", 8))
-            flow = config.get("flow", "None")
-
-            conn = open_serial(
-                port=port, baudrate=baudrate, bytesize=databit,
-                stopbits=str(config.get("stopbit", "1")),
-                parity=config.get("parity", "None"),
-                xonxoff=(flow == "XON/XOFF"), rtscts=(flow == "RTS/CTS"),
-                timeout=0.1,
-            )
+            conn = open_serial_from_config(config)
             panel["conn"] = conn
             session._serial_conn = conn
             session._connected = True
@@ -830,18 +868,8 @@ class LogPanelMixin:
         self._sc_sync_top_control_state()
 
     def _sc_extra_panel_disconnect(self, panel):
-        from core.serial_io.read_worker import retire_read_thread
-        worker = panel.get("read_worker")
-        thread = panel.get("read_thread")
-        if worker:
-            worker.stop()
-        read_stopped = True
-        if thread and thread.isRunning():
-            thread.quit()
-            read_stopped = thread.wait(2000)
-            if not read_stopped:
-                # 超时（设备拔出阻塞驱动调用）：句柄交 worker 退出前关闭，引用保活防跨线程析构
-                retire_read_thread(thread, worker)
+        from core.serial_io.read_worker import stop_serial_read
+        read_stopped = stop_serial_read(panel.get("read_thread"), panel.get("read_worker"))
         panel["read_thread"] = None
         panel["read_worker"] = None
         try:
@@ -856,21 +884,17 @@ class LogPanelMixin:
             panel["session_id"] = None
 
     def _sc_extra_panel_start_read(self, panel):
-        from core.serial_io import SerialReadWorker as _SerialReadWorker
+        from core.serial_io.read_worker import start_serial_read
         if panel["conn"] is None or not panel["conn"].is_open:
             return
-        worker = _SerialReadWorker(panel["conn"])
-        thread = QThread(self)
-        worker.moveToThread(thread)
-        thread.started.connect(worker.run)
-        worker.data_received.connect(lambda data, p=panel: self._sc_extra_panel_on_data(p, data))
-        worker.error.connect(lambda err, p=panel: self._sc_extra_panel_append_log(p, f"[ERROR] {err}", _CLR_ERROR))
-        # quit() 线程安全；DirectConnection 避免主线程阻塞时队列 quit 无法送达
-        worker.finished.connect(thread.quit, Qt.DirectConnection)
-        thread.finished.connect(worker.deleteLater)
+        thread, worker = start_serial_read(
+            panel["conn"],
+            lambda data, p=panel: self._sc_extra_panel_on_data(p, data),
+            lambda err, p=panel: self._sc_extra_panel_append_log(p, f"[ERROR] {err}", _CLR_ERROR),
+            parent=self,
+        )
         panel["read_thread"] = thread
         panel["read_worker"] = worker
-        thread.start()
 
     def _sc_extra_panel_on_data(self, panel, data: bytes):
         # Stop 语义：保持连接但丢弃 RX 数据；Pause 由组件 display_paused 处理（数据保留）
@@ -1011,15 +1035,15 @@ class LogPanelMixin:
             font_size = dlg.display_font_size_spin.value()
             if (font_family != getattr(self, '_sc_display_font', 'Consolas')
                     or font_size != getattr(self, '_sc_display_font_size', 11)):
-                self._sc_display_font = font_family
-                self._sc_display_font_size = font_size
-                self._sc_log_panel.set_display_font(font_family, font_size)
+                self._sc_apply_display_settings({
+                    "display_font": font_family,
+                    "display_font_size": font_size,
+                }, persist=False)
 
-            self._sc_auto_scroll_default = dlg.display_auto_scroll_cb.isChecked()
-            self._sc_log_panel.set_auto_scroll(self._sc_auto_scroll_default)
-
-            self._sc_word_wrap = dlg.display_word_wrap_cb.isChecked()
-            self._sc_log_panel.set_word_wrap(self._sc_word_wrap)
+            self._sc_apply_display_settings({
+                "auto_scroll_default": dlg.display_auto_scroll_cb.isChecked(),
+                "word_wrap": dlg.display_word_wrap_cb.isChecked(),
+            }, persist=False)
 
             new_show_line_num = dlg.display_show_line_num_cb.isChecked()
             if new_show_line_num != getattr(self, '_sc_show_line_num', False):
@@ -1095,11 +1119,7 @@ class LogPanelMixin:
             )
 
     def _sc_apply_max_log_lines(self, value):
-        value = max(500, min(int(value), self._SC_MAX_LOG_LINES_LIMIT))
-        if value == getattr(self, '_sc_max_log_lines', self._SC_MAX_LOG_LINES_DEFAULT):
-            return
-        self._sc_max_log_lines = value
-        self._sc_log_panel.set_max_lines(value)
+        self._sc_apply_display_settings({"max_log_lines": int(value)}, persist=False)
 
     def _sc_apply_auto_detect_settings(self, dlg):
         enable = dlg.auto_detect_enable_cb.isChecked()
@@ -1219,20 +1239,11 @@ class LogPanelMixin:
                     except OSError:
                         pass
                     setattr(self, fh_attr, None)
-        save_fh = getattr(self, "_sc_save_handle", None)
-        if save_fh is not None:
-            line = raw if self._sc_save_keep_timestamp else self._sc_strip_timestamp(raw)
-            try:
-                save_fh.write(line + "\n")
-                save_fh.flush()
-            except OSError:
-                try:
-                    save_fh.close()
-                except OSError:
-                    pass
-                self._sc_save_handle = None
-                if hasattr(self, "_sc_save_btn"):
-                    self._sc_save_btn.setChecked(False)
+        controller = getattr(self, "_sc_save_controller", None)
+        if controller is not None:
+            controller.write(raw)
+            self._sc_save_handle = controller.handle
+            self._sc_save_path = controller.path
 
     # --- NTP network time ---
 

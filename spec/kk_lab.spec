@@ -194,6 +194,8 @@ a = Analysis(
         'ui.modules.serialCom_module.independent_window',
         'ui.modules.serialCom_module.controls.mini_slide_toggle',
         'ui.modules.serialCom_module.controls.quick_cmd_controls',
+        'ui.modules.serialCom_module.controls.send_area',
+        'ui.modules.serialCom_module.controls.save_controller',
         'ui.modules.serialCom_module.dialogs.panel_dialogs',
         'ui.modules.serialCom_module.dialogs.quick_cmd_dialogs',
         'ui.modules.serialCom_module.dialogs.script_dialogs',

@@ -258,72 +258,33 @@ class FilterSaveMixin:
         else:
             self._sc_stop_manual_save()
 
-    def _sc_start_manual_save(self) -> bool:
-        from ui.modules.serialCom_module.dialogs.save_dialog import _SerialSaveDialog
-        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-        default_dir = last_dir(
-            "save_log", getattr(self, '_sc_log_save_path', '') or self._sc_fallback_dir()
-        )
-        default_name = f"serial_log_{ts}.txt"
-        dlg = _SerialSaveDialog(
-            self,
-            default_dir=default_dir,
-            default_name=default_name,
-            keep_timestamp=self._sc_save_keep_timestamp,
-        )
-        if dlg.exec() != QDialog.Accepted:
-            return False
-        cfg = dlg.get_config()
-        save_dir = cfg["directory"]
-        name = cfg["name"]
-        keep_ts = cfg["keep_timestamp"]
-        if not name:
-            name = default_name
-        if not name.lower().endswith(".txt"):
-            name += ".txt"
-        if not save_dir:
-            save_dir = self._sc_fallback_dir()
-        try:
-            os.makedirs(save_dir, exist_ok=True)
-        except OSError as exc:
-            logger.error("Save: cannot create directory %s", save_dir, exc_info=True)
-            QMessageBox.warning(self, "Save", f"Cannot create directory:\n{exc}")
-            return False
-        file_path = os.path.join(save_dir, name)
-        if os.path.exists(file_path):
-            reply = QMessageBox.question(
-                self, "Save",
-                f"File already exists:\n{file_path}\n\nOverwrite it?",
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+    def _sc_primary_save_controller(self):
+        controller = getattr(self, "_sc_save_controller", None)
+        if controller is None:
+            from ui.modules.serialCom_module.controls.save_controller import SerialSaveController
+
+            controller = SerialSaveController(
+                self,
+                self._sc_log_panel,
+                default_name=lambda: f"serial_log_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt",
+                default_dir=lambda: getattr(self, "_sc_log_save_path", "") or self._sc_fallback_dir(),
+                fallback_dir=self._sc_fallback_dir,
+                buffer_writer=self._sc_write_buffer_to_handle,
+                on_message=lambda text: self._sc_append_system(text, force_primary=True),
             )
-            if reply != QMessageBox.Yes:
-                return False
-        try:
-            handle = open(file_path, "w", encoding="utf-8")
-        except OSError as exc:
-            logger.error("Save: cannot open file %s", file_path, exc_info=True)
-            QMessageBox.warning(self, "Save", f"Cannot open file:\n{exc}")
-            return False
+            controller.keep_timestamp = self._sc_save_keep_timestamp
+            self._sc_save_controller = controller
+        return controller
 
-        self._sc_save_keep_timestamp = keep_ts
-        try:
-            self._sc_write_buffer_to_handle(handle, keep_ts)
-            handle.flush()
-        except OSError:
-            logger.error("Save: failed writing buffer to %s", file_path, exc_info=True)
-            try:
-                handle.close()
-            except OSError:
-                pass
-            QMessageBox.warning(self, "Save", "Failed to write existing buffer.")
-            return False
-
-        self._sc_save_handle = handle
-        self._sc_save_path = file_path
-        self._sc_log_save_path = save_dir
-        remember_dir("save_log", save_dir)
-        self._sc_append_system(f"[INFO] Save started: {file_path}", force_primary=True)
-        return True
+    def _sc_start_manual_save(self) -> bool:
+        controller = self._sc_primary_save_controller()
+        started = controller.start()
+        self._sc_save_handle = controller.handle
+        self._sc_save_path = controller.path
+        self._sc_save_keep_timestamp = controller.keep_timestamp
+        if started:
+            self._sc_log_save_path = os.path.dirname(controller.path)
+        return started
 
     def _sc_write_buffer_to_handle(self, handle, keep_ts: bool):
         written = False
@@ -349,17 +310,11 @@ class FilterSaveMixin:
                 handle.write(out + "\n")
 
     def _sc_stop_manual_save(self):
-        if self._sc_save_handle is not None:
-            path = self._sc_save_path
-            try:
-                self._sc_save_handle.flush()
-                self._sc_save_handle.close()
-            except OSError:
-                pass
-            self._sc_save_handle = None
-            if path:
-                self._sc_append_system(f"[INFO] Save stopped: {path}", force_primary=True)
-            self._sc_save_path = None
+        controller = getattr(self, "_sc_save_controller", None)
+        if controller is not None:
+            controller.stop()
+        self._sc_save_handle = None
+        self._sc_save_path = None
 
     def _sc_on_primary_logs_cleared(self):
         """主面板 Clear 后的 Mixin 侧收尾（视图/过滤/字节计数已由组件自清）。"""
@@ -383,111 +338,49 @@ class FilterSaveMixin:
         else:
             self._sc_extra_panel_stop_save(panel)
 
-    def _sc_extra_panel_start_save(self, panel) -> bool:
-        from ui.modules.serialCom_module.dialogs.save_dialog import _SerialSaveDialog
-        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-        default_dir = last_dir(
-            "save_log", getattr(self, '_sc_log_save_path', '') or self._sc_fallback_dir()
-        )
-        title = panel["config"].get("title", "") or panel["config"].get("port", "") or "extra"
-        title_safe = re.sub(r'[^\w\-.]', '_', str(title))
-        default_name = f"serial_log_{title_safe}_{ts}.txt"
-        dlg = _SerialSaveDialog(
-            self,
-            default_dir=default_dir,
-            default_name=default_name,
-            keep_timestamp=panel.get("save_keep_timestamp", True),
-        )
-        if dlg.exec() != QDialog.Accepted:
-            return False
-        cfg = dlg.get_config()
-        save_dir = cfg["directory"]
-        name = cfg["name"]
-        keep_ts = cfg["keep_timestamp"]
-        if not name:
-            name = default_name
-        if not name.lower().endswith(".txt"):
-            name += ".txt"
-        if not save_dir:
-            save_dir = self._sc_fallback_dir()
-        try:
-            os.makedirs(save_dir, exist_ok=True)
-        except OSError as exc:
-            logger.error("Save: cannot create directory %s", save_dir, exc_info=True)
-            QMessageBox.warning(self, "Save", f"Cannot create directory:\n{exc}")
-            return False
-        file_path = os.path.join(save_dir, name)
-        if os.path.exists(file_path):
-            reply = QMessageBox.question(
-                self, "Save",
-                f"File already exists:\n{file_path}\n\nOverwrite it?",
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+    def _sc_extra_panel_save_controller(self, panel):
+        controller = panel.get("save_controller")
+        if controller is None:
+            from ui.modules.serialCom_module.controls.save_controller import SerialSaveController
+
+            def default_name():
+                title = panel["config"].get("title", "") or panel["config"].get("port", "") or "extra"
+                title_safe = re.sub(r"[^\w\-.]", "_", str(title))
+                ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+                return f"serial_log_{title_safe}_{ts}.txt"
+
+            controller = SerialSaveController(
+                self,
+                panel["frame"],
+                default_name=default_name,
+                default_dir=lambda: getattr(self, "_sc_log_save_path", "") or self._sc_fallback_dir(),
+                fallback_dir=self._sc_fallback_dir,
+                on_message=lambda text: self._sc_extra_panel_append_log(panel, text, _CLR_TEXT_INFO),
             )
-            if reply != QMessageBox.Yes:
-                return False
-        try:
-            handle = open(file_path, "w", encoding="utf-8")
-        except OSError as exc:
-            logger.error("Save: cannot open file %s", file_path, exc_info=True)
-            QMessageBox.warning(self, "Save", f"Cannot open file:\n{exc}")
-            return False
+            controller.keep_timestamp = panel.get("save_keep_timestamp", True)
+            panel["save_controller"] = controller
+        return controller
 
-        panel["save_keep_timestamp"] = keep_ts
-        try:
-            for raw, _html, _no in panel["frame"].all_logs:
-                out = raw if keep_ts else self._sc_strip_timestamp(raw)
-                handle.write(out + "\n")
-            handle.flush()
-        except OSError:
-            logger.error("Save: failed writing buffer to %s", file_path, exc_info=True)
-            try:
-                handle.close()
-            except OSError:
-                pass
-            QMessageBox.warning(self, "Save", "Failed to write existing buffer.")
-            return False
-
-        panel["save_handle"] = handle
-        panel["save_path"] = file_path
-        remember_dir("save_log", save_dir)
-        self._sc_extra_panel_append_log(panel, f"[INFO] Save started: {file_path}", _CLR_TEXT_INFO)
-        return True
+    def _sc_extra_panel_start_save(self, panel) -> bool:
+        controller = self._sc_extra_panel_save_controller(panel)
+        started = controller.start()
+        panel["save_handle"] = controller.handle
+        panel["save_path"] = controller.path
+        panel["save_keep_timestamp"] = controller.keep_timestamp
+        return started
 
     def _sc_extra_panel_stop_save(self, panel):
-        handle = panel.get("save_handle")
-        if handle is None:
-            return
-        try:
-            handle.flush()
-            handle.close()
-        except OSError:
-            pass
+        controller = panel.get("save_controller")
+        if controller is not None:
+            controller.stop()
         panel["save_handle"] = None
-        path = panel.get("save_path")
-        if path:
-            self._sc_extra_panel_append_log(panel, f"[INFO] Save stopped: {path}", _CLR_TEXT_INFO)
         panel["save_path"] = None
-        btn = panel.get("save_btn")
-        if btn is not None and btn.isChecked():
-            btn.setChecked(False)
 
     def _sc_extra_panel_write_save(self, panel, raw: str):
-        handle = panel.get("save_handle")
-        if handle is None:
-            return
-        line = raw if panel.get("save_keep_timestamp", True) else self._sc_strip_timestamp(raw)
-        try:
-            handle.write(line + "\n")
-            handle.flush()
-        except OSError:
-            try:
-                handle.close()
-            except OSError:
-                pass
-            panel["save_handle"] = None
-            panel["save_path"] = None
-            btn = panel.get("save_btn")
-            if btn is not None:
-                btn.setChecked(False)
+        controller = panel.get("save_controller")
+        if controller is not None:
+            controller.write(raw)
+            panel["save_handle"] = controller.handle
+            panel["save_path"] = controller.path
 
 

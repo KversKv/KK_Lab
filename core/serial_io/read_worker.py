@@ -1,4 +1,4 @@
-from PySide6.QtCore import QObject, QThread, Signal
+from PySide6.QtCore import QObject, QThread, Qt, Signal
 
 from log_config import get_logger
 
@@ -76,3 +76,39 @@ def retire_read_thread(thread, worker):
         "Serial read thread did not exit within timeout; "
         "handle close deferred to worker exit (device removed?)"
     )
+
+
+def start_serial_read(serial_conn, data_received, error, parent=None, on_finished=None):
+    """创建并启动标准读线程，返回 (thread, worker)。"""
+    worker = SerialReadWorker(serial_conn)
+    thread = QThread(parent)
+    worker.moveToThread(thread)
+    thread.started.connect(worker.run)
+    worker.data_received.connect(data_received)
+    worker.error.connect(error)
+    worker.finished.connect(thread.quit, Qt.DirectConnection)
+    thread.finished.connect(worker.deleteLater)
+    if on_finished is not None:
+        thread.finished.connect(on_finished)
+        thread._serial_finished_slot = on_finished
+    thread.start()
+    return thread, worker
+
+
+def stop_serial_read(thread, worker, timeout_ms=2000):
+    """停止读线程；超时由 retire_read_thread 保活并延迟关闭句柄。"""
+    if worker is not None:
+        worker.stop()
+    stopped = True
+    if thread is not None and thread.isRunning():
+        thread.quit()
+        stopped = thread.wait(timeout_ms)
+        if not stopped:
+            finished_slot = getattr(thread, "_serial_finished_slot", None)
+            if finished_slot is not None:
+                try:
+                    thread.finished.disconnect(finished_slot)
+                except (RuntimeError, TypeError):
+                    pass
+            retire_read_thread(thread, worker)
+    return stopped

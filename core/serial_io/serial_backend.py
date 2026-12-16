@@ -86,3 +86,18 @@ def open_serial(port, baudrate, *, bytesize=8, stopbits=None, parity=None,
         rtscts=rtscts,
         timeout=timeout,
     )
+
+
+def open_serial_from_config(config, timeout=0.1):
+    """按面板配置字典打开串口，统一三端的参数键映射。"""
+    flow = config.get("flow", "None")
+    return open_serial(
+        port=config.get("port", ""),
+        baudrate=int(config.get("baudrate", 115200)),
+        bytesize=int(config.get("databit", 8)),
+        stopbits=str(config.get("stopbit", "1")),
+        parity=config.get("parity", "None"),
+        xonxoff=(flow == "XON/XOFF"),
+        rtscts=(flow == "RTS/CTS"),
+        timeout=timeout,
+    )

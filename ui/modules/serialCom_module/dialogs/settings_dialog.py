@@ -39,10 +39,16 @@ from ui.modules.serialCom_module.file_dialog_memory import last_dir, remember_di
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
     ("2026-12-16", [
+        "Independent windows now inherit HEX, Line by Line, Line Ending, and Show Sent Data settings, and share the 50-command history with the main console.",
+        "Log font, size, word wrap, buffer limit, and default auto-scroll now stay synchronized across all panels and windows; Ctrl zoom in any window updates all and is remembered.",
+        "Manual Save now behaves consistently across the main panel, extra panels, and independent windows.",
         "Independent serial windows now provide interactive port and baud rate selectors, full serial Settings, correctly styled Connect/Disconnect buttons, and an Always on Top toggle.",
         "Changing the port or baud rate in a connected independent window now reconnects with the new settings; Always on Top is restored with the window layout.",
         "Independent windows now use the main panel's Port/RX/TX status bar and Send button styling, keep sent text, show full baud rates, and align the Connect button with the selectors.",
     ], [
+        "独立浮窗现在继承 HEX、Line by Line、Line Ending 和 Show Sent Data 设置，并与主控制台共享 50 条指令历史。",
+        "日志字体、字号、自动换行、缓冲行数和默认自动滚动在所有面板与浮窗间保持同步；任一浮窗 Ctrl 缩放会更新全部并持久保存。",
+        "主面板、额外面板和独立浮窗的手动 Save 行为现已统一。",
         "独立串口浮窗新增可交互的端口和波特率下拉框、完整串口 Settings、正确样式的 Connect/Disconnect 按钮及窗口置顶开关。",
         "已连接的独立浮窗切换端口或波特率后会按新参数重连；窗口置顶状态随布局保存和恢复。",
         "独立浮窗现在使用与主面板一致的 Port/RX/TX 状态栏和 Send 按钮样式，发送后保留内容，完整显示波特率，并对齐 Connect 按钮与下拉框高度。",

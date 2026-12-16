@@ -74,6 +74,7 @@ from ui.modules.serialCom_module.serial_style import (
     log_title_style,
     section_card_shadow,
     separator_style,
+    serial_menu_style,
     small_label_style,
     status_bar_style,
     status_label_style,
@@ -1408,21 +1409,7 @@ class SerialLogPanel(QFrame):
     def _on_log_context_menu(self, pos):
         """日志区右键菜单：高亮选中词 / 管理已有高亮 + 宿主追加项。"""
         menu = QMenu(self)
-        menu.setStyleSheet(f"""
-            QMenu {{
-                background-color: {_CLR_BG_CARD}; border: 1px solid {_CLR_BORDER_HOVER};
-                border-radius: 6px; padding: 4px 0px;
-            }}
-            QMenu::item {{
-                padding: 6px 20px; color: {_CLR_INPUT_TEXT}; font-size: 12px; font-family: {_UI_FONT};
-            }}
-            QMenu::item:selected {{
-                background-color: {_CLR_BORDER}; color: #ffffff;
-            }}
-            QMenu::separator {{
-                height: 1px; background: {_CLR_BORDER}; margin: 4px 8px;
-            }}
-        """)
+        menu.setStyleSheet(serial_menu_style())
         cursor = self.log_edit.textCursor()
         word = ""
         if cursor.hasSelection():

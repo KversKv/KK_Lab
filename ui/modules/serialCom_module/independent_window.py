@@ -7,10 +7,7 @@ import re
 from datetime import datetime
 from PySide6.QtWidgets import (
     QDialog,
-    QHBoxLayout,
-    QLineEdit,
     QMenu,
-    QMessageBox,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -18,7 +15,6 @@ from PySide6.QtWidgets import (
 from PySide6.QtGui import QAction
 from PySide6.QtCore import (
     QSize,
-    QThread,
     QTimer,
     Qt,
     Signal,
@@ -26,8 +22,7 @@ from PySide6.QtCore import (
 from debug_config import DEBUG_MOCK
 from log_config import get_logger
 from resource_path import get_resource_base
-from core.serial_io import SerialReadWorker as _SerialReadWorker
-from core.serial_io.serial_backend import list_serial_ports, open_serial
+from core.serial_io.serial_backend import list_serial_ports, open_serial_from_config
 from ui.modules.serialCom_module import serial_diag_log
 from ui.modules.serialCom_module.serial_log_panel import SerialLogPanel
 from ui.modules.serialCom_module.serial_style import (
@@ -44,22 +39,20 @@ from ui.modules.serialCom_module.serial_style import (
     _serial_connect_style,
     _serial_disconnect_style,
     add_serial_port_item,
-    filter_input_style,
     log_icon_button_style,
-    send_button_style,
+    serial_menu_style,
     status_label_style,
 )
 from ui.utils.icon_utils import tinted_svg_icon
-from ui.modules.serialCom_module.dialogs.save_dialog import _SerialSaveDialog
-from ui.modules.serialCom_module.file_dialog_memory import last_dir, remember_dir
 
 logger = get_logger(__name__)
 
 class _IndependentSerialWindow(QWidget):
 
     connection_changed = Signal()
+    display_font_zoomed = Signal(int)
 
-    def __init__(self, config: dict, parent=None):
+    def __init__(self, config: dict, parent=None, history=None, display_settings=None):
         super().__init__(parent)
         self._config = config
         self._conn = None
@@ -140,32 +133,17 @@ class _IndependentSerialWindow(QWidget):
 
         root.addWidget(self._panel, 1)
 
-        send_row = QHBoxLayout()
-        send_row.setSpacing(8)
-        self._send_input = QLineEdit()
+        from ui.modules.serialCom_module.controls.send_area import SerialSendArea
+
+        self._send_area = SerialSendArea(history=history)
+        self._send_input = self._send_area.send_input
         self._send_input.setFixedHeight(34)
-        self._send_input.setPlaceholderText("Enter command...")
-        self._send_input.setStyleSheet(filter_input_style() + """
-            QLineEdit { min-height: 24px; max-height: 24px; }
-        """)
+        self._send_btn = self._send_area.send_btn
         self._send_input.returnPressed.connect(self._on_send)
-        send_row.addWidget(self._send_input, 1)
-        self._send_btn = QPushButton("Send")
-        self._send_btn.setCursor(Qt.PointingHandCursor)
-        self._send_btn.setMinimumWidth(92)
-        self._send_btn.setStyleSheet(send_button_style() + """
-            QPushButton { min-height: 28px; max-height: 28px; }
-        """)
-        send_icon = tinted_svg_icon(
-            os.path.join(get_resource_base(), "resources", "modules", "SVG_Serial", "send.svg"),
-            _CLR_BG_MAIN,
-            11,
-        )
-        if not send_icon.isNull():
-            self._send_btn.setIcon(send_icon)
         self._send_btn.clicked.connect(self._on_send)
-        send_row.addWidget(self._send_btn)
-        root.addLayout(send_row)
+        root.addWidget(self._send_area)
+        self._panel.display_font_zoomed.connect(self.display_font_zoomed)
+        self.apply_display_settings(display_settings or {})
 
         if config.get("auto_connect", False):
             QTimer.singleShot(200, self, self._do_connect)
@@ -226,21 +204,7 @@ class _IndependentSerialWindow(QWidget):
 
     def _new_context_menu(self):
         menu = QMenu(self)
-        menu.setStyleSheet(f"""
-            QMenu {{
-                background-color: {_CLR_BG_CARD}; border: 1px solid {_CLR_BORDER_HOVER};
-                border-radius: 6px; padding: 4px 0px;
-            }}
-            QMenu::item {{
-                padding: 6px 20px; color: {_CLR_INPUT_TEXT}; font-size: 12px; font-family: {_UI_FONT};
-            }}
-            QMenu::item:selected {{
-                background-color: {_CLR_BORDER}; color: #ffffff;
-            }}
-            QMenu::separator {{
-                height: 1px; background: {_CLR_BORDER}; margin: 4px 8px;
-            }}
-        """)
+        menu.setStyleSheet(serial_menu_style())
         return menu
 
     def _fill_context_menu(self, menu):
@@ -363,15 +327,7 @@ class _IndependentSerialWindow(QWidget):
             return
 
         try:
-            databit = int(self._config.get("databit", 8))
-            flow = self._config.get("flow", "None")
-            conn = open_serial(
-                port=port, baudrate=baudrate, bytesize=databit,
-                stopbits=str(self._config.get("stopbit", "1")),
-                parity=self._config.get("parity", "None"),
-                xonxoff=(flow == "XON/XOFF"), rtscts=(flow == "RTS/CTS"),
-                timeout=0.1,
-            )
+            conn = open_serial_from_config(self._config)
             self._conn = conn
             self._sync_connection_ui(True)
             self._append_system(f"[INFO] Connected: {port} @ {baudrate}")
@@ -401,60 +357,74 @@ class _IndependentSerialWindow(QWidget):
         return True
 
     def _on_send(self):
+        from ui.modules.serialCom_module.controls.send_area import encode_send_text
+
         text = self._send_input.text()
         if not text:
             return
-        data = (text + "\r\n").encode("utf-8")
-
-        if DEBUG_MOCK:
-            self._panel.add_tx_bytes(len(data))
-            self._panel.append_log(f"[TX] {text}")
-            return
-
-        if self._conn is None or not self._conn.is_open:
-            self._append_system("[ERROR] Not connected")
-            return
         try:
-            self._conn.write(data)
-            self._panel.add_tx_bytes(len(data))
-            self._panel.append_log(f"[TX] {text}")
-        except Exception as e:
-            self._append_system(f"[ERROR] Send failed: {e}")
+            payloads = encode_send_text(
+                text,
+                tx_hex=bool(self._config.get("tx_hex", False)),
+                line_ending=self._config.get("line_ending", "\r\n"),
+                line_by_line=bool(self._config.get("line_by_line", False)),
+            )
+        except ValueError:
+            self._append_system(f"[ERROR] Invalid HEX: {text}")
+            return
+
+        show_send = bool(self._config.get("show_send", True))
+        for data, display in payloads:
+            if DEBUG_MOCK:
+                self._panel.add_tx_bytes(len(data))
+                if show_send:
+                    self._panel.append_log(f"[TX] {display}")
+                continue
+            if self._conn is None or not self._conn.is_open:
+                self._append_system("[ERROR] Not connected")
+                continue
+            try:
+                self._conn.write(data)
+                self._panel.add_tx_bytes(len(data))
+                if show_send:
+                    self._panel.append_log(f"[TX] {display}")
+            except Exception as e:
+                self._append_system(f"[ERROR] Send failed: {e}")
+        self._send_area.record_history(text)
+
+    def apply_display_settings(self, settings):
+        if "display_font" in settings or "display_font_size" in settings:
+            self._panel.set_display_font(
+                settings.get("display_font", self._panel._display_font_family),
+                settings.get("display_font_size", self._panel._display_font_size),
+            )
+        if "word_wrap" in settings:
+            self._panel.set_word_wrap(bool(settings["word_wrap"]))
+        if "max_log_lines" in settings:
+            self._panel.set_max_lines(int(settings["max_log_lines"]))
+        if "auto_scroll_default" in settings:
+            self._panel.set_auto_scroll(bool(settings["auto_scroll_default"]))
 
     def _start_read(self):
+        from core.serial_io.read_worker import start_serial_read
         if self._conn is None:
             return
-        worker = _SerialReadWorker(self._conn)
-        thread = QThread(self)
-        worker.moveToThread(thread)
-        thread.started.connect(worker.run)
-        worker.data_received.connect(self._on_data_received)
-        worker.error.connect(lambda err: self._append_system(f"[ERROR] {err}"))
-        # quit() 线程安全；DirectConnection 避免主线程阻塞时队列 quit 无法送达
-        worker.finished.connect(thread.quit, Qt.DirectConnection)
-        thread.finished.connect(worker.deleteLater)
+        thread, worker = start_serial_read(
+            self._conn,
+            self._on_data_received,
+            lambda err: self._append_system(f"[ERROR] {err}"),
+            parent=self,
+        )
         self._read_thread = thread
         self._read_worker = worker
-        thread.start()
 
     def _stop_read(self):
         """停止读线程；返回 True 表示线程已退出（主线程可安全 close 句柄）。"""
-        from core.serial_io.read_worker import retire_read_thread
-        worker = self._read_worker
-        thread = self._read_thread
-        if worker:
-            worker.stop()
-        if thread and thread.isRunning():
-            thread.quit()
-            if not thread.wait(3000):
-                # 超时（设备拔出阻塞驱动调用）：句柄交 worker 退出前关闭，引用保活防跨线程析构
-                retire_read_thread(thread, worker)
-                self._read_thread = None
-                self._read_worker = None
-                return False
+        from core.serial_io.read_worker import stop_serial_read
+        stopped = stop_serial_read(self._read_thread, self._read_worker)
         self._read_thread = None
         self._read_worker = None
-        return True
+        return stopped
 
     def _on_data_received(self, data: bytes):
         self._panel.append_rx_data(data)
@@ -475,103 +445,42 @@ class _IndependentSerialWindow(QWidget):
             self._stop_save()
 
     def _start_save(self) -> bool:
-        ts = datetime.now().strftime("%Y%m%d_%H%M%S")
-        title_safe = re.sub(r'[^\w\-.]', '_', str(self._config.get("title", "") or "window"))
-        dlg = _SerialSaveDialog(
-            self,
-            default_dir=last_dir("save_log"),
-            default_name=f"serial_log_{title_safe}_{ts}.txt",
-            keep_timestamp=self._save_keep_timestamp,
-        )
-        if dlg.exec() != QDialog.Accepted:
-            return False
-        cfg = dlg.get_config()
-        save_dir = cfg["directory"]
-        name = cfg["name"]
-        keep_ts = cfg["keep_timestamp"]
-        if not name:
-            name = f"serial_log_{title_safe}_{ts}.txt"
-        if not name.lower().endswith(".txt"):
-            name += ".txt"
-        if not save_dir:
-            self._append_system("[ERROR] Save: no directory selected")
-            return False
-        try:
-            os.makedirs(save_dir, exist_ok=True)
-        except OSError as exc:
-            logger.error("Save: cannot create directory %s", save_dir, exc_info=True)
-            QMessageBox.warning(self, "Save", f"Cannot create directory:\n{exc}")
-            return False
-        file_path = os.path.join(save_dir, name)
-        if os.path.exists(file_path):
-            reply = QMessageBox.question(
-                self, "Save",
-                f"File already exists:\n{file_path}\n\nOverwrite it?",
-                QMessageBox.Yes | QMessageBox.No, QMessageBox.No,
+        from ui.modules.serialCom_module.controls.save_controller import SerialSaveController
+
+        if getattr(self, "_save_controller", None) is None:
+            def default_name():
+                title_safe = re.sub(
+                    r"[^\w\-.]", "_", str(self._config.get("title", "") or "window")
+                )
+                ts = datetime.now().strftime("%Y%m%d_%H%M%S")
+                return f"serial_log_{title_safe}_{ts}.txt"
+
+            self._save_controller = SerialSaveController(
+                self,
+                self._panel,
+                default_name=default_name,
+                on_message=self._append_system,
             )
-            if reply != QMessageBox.Yes:
-                return False
-        try:
-            handle = open(file_path, "w", encoding="utf-8")
-        except OSError as exc:
-            logger.error("Save: cannot open file %s", file_path, exc_info=True)
-            QMessageBox.warning(self, "Save", f"Cannot open file:\n{exc}")
-            return False
-
-        self._save_keep_timestamp = keep_ts
-        try:
-            for raw, _html, _no in self._panel.all_logs:
-                out = raw if keep_ts else self._strip_timestamp(raw)
-                handle.write(out + "\n")
-            handle.flush()
-        except OSError:
-            logger.error("Save: failed writing buffer to %s", file_path, exc_info=True)
-            try:
-                handle.close()
-            except OSError:
-                pass
-            QMessageBox.warning(self, "Save", "Failed to write existing buffer.")
-            return False
-
-        self._save_handle = handle
-        self._save_path = file_path
-        remember_dir("save_log", save_dir)
-        self._append_system(f"[INFO] Save started: {file_path}")
-        return True
+            self._save_controller.keep_timestamp = self._save_keep_timestamp
+        started = self._save_controller.start()
+        self._save_handle = self._save_controller.handle
+        self._save_path = self._save_controller.path
+        self._save_keep_timestamp = self._save_controller.keep_timestamp
+        return started
 
     def _stop_save(self):
-        if self._save_handle is None:
-            return
-        try:
-            self._save_handle.flush()
-            self._save_handle.close()
-        except OSError:
-            pass
+        controller = getattr(self, "_save_controller", None)
+        if controller is not None:
+            controller.stop()
         self._save_handle = None
-        if self._save_path:
-            self._append_system(f"[INFO] Save stopped: {self._save_path}")
         self._save_path = None
-        btn = self._panel.save_btn
-        if btn is not None and btn.isChecked():
-            btn.setChecked(False)
 
     def _write_save_line(self, raw: str):
-        if self._save_handle is None:
-            return
-        line = raw if self._save_keep_timestamp else self._strip_timestamp(raw)
-        try:
-            self._save_handle.write(line + "\n")
-            self._save_handle.flush()
-        except OSError:
-            try:
-                self._save_handle.close()
-            except OSError:
-                pass
-            self._save_handle = None
-            self._save_path = None
-            btn = self._panel.save_btn
-            if btn is not None:
-                btn.setChecked(False)
+        controller = getattr(self, "_save_controller", None)
+        if controller is not None:
+            controller.write(raw)
+            self._save_handle = controller.handle
+            self._save_path = controller.path
 
     def closeEvent(self, event):
         self._stop_save()

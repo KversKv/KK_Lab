@@ -23,7 +23,7 @@
 | `file_dialog_memory.py` | 文件对话框目录/偏好记忆（叶子，纯 stdlib）：按操作键记忆上次目录与偏好值（如导出格式），用户 JSON 同目录 `file_dialog_dirs.json` 持久化，目录失效回退默认 |
 | `widgets.py` | 可复用组件（搜索按钮 / 无边框对话框 chrome 等） |
 | `dialogs/` | panel / quick_cmd / script / save / settings 对话框 |
-| `controls/` | `_MiniSlideToggle`、快捷指令按钮/弹层等自定义控件 |
+| `controls/` | `_MiniSlideToggle`、快捷指令按钮/弹层；`send_area.py` 共享发送区/编码/MRU，`save_controller.py` 共享手动保存生命周期 |
 | `serial_chart_model/parser/controller/dialog.py` | RX 可视化：数据模型 / 规则引擎 / 控制器 / 配置与显示对话框 |
 | `serialCom_dark_style.py` / `serialCom_apple_gpt5p5_style.py` | 两套主题样式表（token 真值在 `ui/styles/serial_tokens.py`） |
 
@@ -32,10 +32,10 @@
 1. **导入方向单向**：`serial_style` ← widgets / serial_log_panel / mixins / dialogs / controls ← frame。mixin 引用对话框/控件/浮窗一律**方法内懒导入**；dialogs 禁模块级 import frame/mixins。新增懒加载子模块须同步 `spec/*` hiddenimports。
 2. **禁 `import serial`**：串口 IO 全部走 `core/serial_io/`（`serial_backend` 枚举/open_serial/参数映射，`serial_session(+manager)` 会话）；脚本执行委托 `core.serial_script`。UI 禁阻塞 IO，读写走 QThread + Signal/Slot。
 3. **样式切换**：`KK_SERIALCOM_STYLE` 环境变量 > 运行模式（frame 入口 / frozen `serialcom_module.exe` → light）> 默认 dark。`serial_style._is_serialcom_frame_main()` 按**入口脚本文件名**判定，勿改回 `__name__ == "__main__"`。两套样式模块必须都导出 `_SERIALCOM_STYLE_EXPORTS` 白名单符号。
-4. **日志/滚动/过滤/ASCII-HEX 显示只改 `serial_log_panel.py` 一处**，禁止在 Mixin/浮窗另起平行实现；差异仅经构造参数与钩子注入。**Clear 保留已应用 Filter**：`clear_logs()` 只清日志/计数，禁重置 `filter_applied_*`（仅隐藏 Filter 行 `set_filter_visible(False)` 才重置）。**Display 设置持久化**：字体/字号/换行/缓冲行数/默认自动滚动走 `ui.display_font/display_font_size/word_wrap/max_log_lines/auto_scroll_default` 键，`_sc_apply_persisted_state` 尾部经组件 `set_display_font()/set_word_wrap()/set_max_lines()/set_auto_scroll()` 回放主面板；改字体/换行只走组件方法，禁 Mixin 直写 QSS；Settings OK 立即 `_sc_save_persisted_state()`。
+4. **日志/滚动/过滤/ASCII-HEX 显示只改 `serial_log_panel.py` 一处**，禁止在 Mixin/浮窗另起平行实现；差异仅经构造参数与钩子注入。**Clear 保留已应用 Filter**：`clear_logs()` 只清日志/计数，禁重置 `filter_applied_*`（仅隐藏 Filter 行 `set_filter_visible(False)` 才重置）。**Display 设置持久化**：字体/字号/换行/缓冲行数/默认自动滚动走 `ui.display_font/display_font_size/word_wrap/max_log_lines/auto_scroll_default` 键；新建及恢复三端必须继承，运行期修改与任一端 Ctrl 缩放统一走 `_sc_apply_display_settings()` 同步三端并保存，改字体/换行只走组件方法，禁 Mixin 直写 QSS。
 5. **热插拔共享单例**，禁止各页面自建监控线程；串口下拉项填充统一 `serial_style.add_serial_port_item()`。
 6. **关键不变量**（细节见父级）：顶部控制状态唯一经 `_sc_sync_top_control_state()` 同步；主面板发送固定 `_sc_primary_send()`；额外面板 session_id = `extra_{uid}`；持久化只恢复布局不自动回连；端口匹配一律精确 `==`。
-7. 读线程三处装配（主/额外/浮窗）必须 `worker.finished → thread.quit`（**`Qt.DirectConnection`**，quit 线程安全，避免主线程阻塞时队列 quit 无法送达）+ `thread.finished → worker.deleteLater`。**停止读线程 wait() 超时禁止丢引用/主线程 close 句柄**（设备拔出会阻塞驱动调用，跨线程析构 worker / 关句柄触发原生 abort）：统一走 `core.serial_io.read_worker.retire_read_thread(thread, worker)`——句柄交 worker `close_on_exit()` 退出前自关、引用保活到线程真正 finished；调用方据 `_stop_serial_read()/_stop_read()` 返回的 bool 决定是否再 close。`close_serial` 先停读线程再 `cleanup_all()`。
+7. 读线程三处装配统一走 `core.serial_io.read_worker.start_serial_read()/stop_serial_read()`（内含 DirectConnection quit、deleteLater 与超时 retire）；配置打开统一 `serial_backend.open_serial_from_config()`。**wait() 超时禁止丢引用/主线程 close 句柄**，调用方据停止 helper 返回的 bool 决定是否再 close；`close_serial` 先停读线程再 `cleanup_all()`。
 8. **后台诊断日志统一走 `serial_diag_log.py`**：`setup()` 幂等（`complete_serialComWidget` 在加载持久化前调 `_sc_setup_diag_log()`），落盘目录 = `_sc_user_config_dir()`（与用户 JSON 同目录），`serial_diag.log` 1MB×尾缀 .1-.5 循环轮转。系统消息唯一记录入口 = `record_system()`（`_sc_append_system` 显示过滤前调用；浮窗系统行统一走 `_IndependentSerialWindow._append_system()`），**禁止把 RX/TX 数据行写入诊断日志**；串口相关 logger 子树 WARNING+ 自动同步进诊断日志，勿再另起平行文件日志。
 9. **主动维护 Update Log**：凡改动串口模块功能（新增 / 修复 / 行为变更），收尾必须同步 [dialogs/settings_dialog.py](./dialogs/settings_dialog.py) 顶部 `_UPDATE_LOG_ENTRIES`（Settings → Update Log 标签页数据源），不得遗漏。格式 `(日期, 英文要点列表, 中文要点列表)`，两列表一一对应；新日期条目插在最前，同日改动并入该日期条目；要点面向用户、简洁描述变化本身，不写实现细节。
 10. **文件对话框目录记忆统一走 `file_dialog_memory.py`**：打开前用 `last_dir(key, default)` / `initial_save_path(key, 默认文件名)` 取初始位置，选中后 `remember_dir/remember_path(key, ...)` 记忆；普通偏好值（如导出格式）用 `last_value/remember_value`；新增文件操作须分配独立 key，禁止自写默认目录逻辑。
@@ -43,7 +43,7 @@
 12. **模态对话框输入时序**：鼠标/键盘输入槽禁止直接同步 `exec()`；整个打开入口经 `QTimer.singleShot(0, self, bound_method)` 投递，防 Windows COM `0x8001010d`（03§48）。
 13. **独立浮窗连接控件**：顶部 Port/Baudrate 下拉在连接态变更须完整断开重连；右键 Settings 复用 `_PanelSettingsDialog`；`always_on_top` 随浮窗 config 持久化，切换 `WindowStaysOnTopHint` 后保存 geometry 并重新 show；状态栏用 `primary`，Send 样式与主面板一致且发送后保留输入。
 14. **主窗口 / Independent Window 同步维护**：修改发送区、状态栏、显示/保存、过滤/菜单、串口参数/热插拔或持久化时，必须同时核对主面板、额外内嵌面板和独立浮窗并补回归；同名能力优先下沉 `SerialLogPanel`、共享控件或控制器，禁止只改主窗口导致行为漂移。
-15. **浮窗现存独立实现**：发送编码/历史（`_on_send` 固定 UTF-8 + CRLF，未继承 HEX、Line by Line、Show Sent Data、MRU 历史）、Save 状态与文件写入、连接/读线程、本体右键菜单仍独立；变更对应主窗口逻辑必须同步修改或抽共用。浮窗仅继承 Show Raw HEX，字体/换行/缓冲行数/缩放尚无统一继承或独立持久化策略，后续改动须明确并三端同步。
+15. **三端共享契约**：发送区/编码与同一 50 条 MRU 走 `controls/send_area.py`（浮窗打开时继承主面板 TX 配置）；手动 Save 走 `SerialSaveController`（主面板保留 temp-file 优先缓冲回调）；本体及日志菜单 QSS 统一 `serial_menu_style()`。禁止恢复浮窗平行实现。
 16. **浮窗明确精简项**：Quick Commands、Scripts、Chart、Auto-Baud、NTP、全局焦点路由及主窗口自动/临时保存不要求默认同步；新增例外须在此注明，避免把合理精简误作缺陷。
 
 ## 本地文档（按需读）

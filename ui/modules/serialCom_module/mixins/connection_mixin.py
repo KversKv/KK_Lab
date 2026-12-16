@@ -23,6 +23,7 @@ from core.serial_io.serial_backend import (
     DEFAULT_STOPBITS,
     list_serial_ports,
     open_serial,
+    open_serial_from_config,
     parity_from_text,
     stopbits_from_text,
 )
@@ -486,28 +487,20 @@ class ConnectionMixin:
             self.serial_settings_btn.setEnabled(not connected)
 
     def _start_serial_read(self):
-        from core.serial_io import SerialReadWorker as _SerialReadWorker
+        from core.serial_io.read_worker import start_serial_read
         if self._serial_conn is None or not self._serial_conn.is_open:
             return
         if self._serial_read_thread is not None and self._serial_read_thread.isRunning():
             return
-
-        worker = _SerialReadWorker(self._serial_conn)
-        thread = QThread(self)
-        worker.moveToThread(thread)
-
-        thread.started.connect(worker.run)
-        worker.data_received.connect(self._on_serial_data_received)
-        worker.error.connect(self._on_serial_read_error)
-        # quit() 线程安全；DirectConnection 让读线程退出不经主循环投递，
-        # 避免主线程阻塞在 wait() 时队列 quit 无法送达导致线程滞留
-        worker.finished.connect(thread.quit, Qt.DirectConnection)
-        thread.finished.connect(worker.deleteLater)
-        thread.finished.connect(self._on_serial_read_thread_finished)
-
+        thread, worker = start_serial_read(
+            self._serial_conn,
+            self._on_serial_data_received,
+            self._on_serial_read_error,
+            parent=self,
+            on_finished=self._on_serial_read_thread_finished,
+        )
         self._serial_read_thread = thread
         self._serial_read_worker = worker
-        thread.start()
 
     def _on_serial_read_thread_finished(self):
         """读线程结束（含异常退出）后清理引用，保证下次连接可重建读线程。"""
@@ -520,26 +513,11 @@ class ConnectionMixin:
         wait 超时（设备拔出时读线程可能阻塞在驱动调用）：句柄关闭移交 worker
         退出前执行，线程/worker 引用保活至真正结束，调用方不得再 close 句柄。
         """
-        from core.serial_io.read_worker import retire_read_thread
-        worker = self._serial_read_worker
-        thread = self._serial_read_thread
-        if worker is not None:
-            worker.stop()
-        if thread is not None and thread.isRunning():
-            thread.quit()
-            if not thread.wait(2000):
-                # 防止迟到的 finished 把重连后新读线程的引用误清
-                try:
-                    thread.finished.disconnect(self._on_serial_read_thread_finished)
-                except (RuntimeError, TypeError):
-                    pass
-                retire_read_thread(thread, worker)
-                self._serial_read_thread = None
-                self._serial_read_worker = None
-                return False
+        from core.serial_io.read_worker import stop_serial_read
+        stopped = stop_serial_read(self._serial_read_thread, self._serial_read_worker)
         self._serial_read_thread = None
         self._serial_read_worker = None
-        return True
+        return stopped
 
     def _on_serial_data_received(self, data):
         self.serial_data_received.emit(data)
@@ -590,7 +568,6 @@ class ConnectionMixin:
             self._sc_stop_ntp_sync()
         if getattr(self, "_sc_script_running", False):
             self._sc_script_stop()
-        from core.serial_io.read_worker import retire_read_thread
         # 先停读线程再 cleanup_all：session.cleanup 会 close 主连接句柄，
         # 若读线程仍在运行即属跨线程关句柄
         read_stopped = self._stop_serial_read()
@@ -603,24 +580,7 @@ class ConnectionMixin:
         if hasattr(self, '_sc_extra_log_panels'):
             for panel in self._sc_extra_log_panels:
                 self._sc_extra_panel_stop_save(panel)
-                worker = panel.get("read_worker")
-                thread = panel.get("read_thread")
-                if worker:
-                    worker.stop()
-                panel_stopped = True
-                if thread and thread.isRunning():
-                    thread.quit()
-                    panel_stopped = thread.wait(2000)
-                    if not panel_stopped:
-                        retire_read_thread(thread, worker)
-                panel["read_thread"] = None
-                panel["read_worker"] = None
-                try:
-                    if panel_stopped and panel.get("conn") and panel["conn"].is_open:
-                        panel["conn"].close()
-                except Exception:
-                    pass
-                panel["conn"] = None
+                self._sc_extra_panel_disconnect(panel)
         if hasattr(self, '_sc_log_file_handle'):
             self._sc_stop_auto_save()
         if hasattr(self, '_sc_save_handle'):
@@ -699,11 +659,14 @@ class ConnectionMixin:
             return
 
         try:
-            conn = open_serial(
-                port=port, baudrate=baudrate, bytesize=databit,
-                stopbits=stopbits, parity=parity, xonxoff=xonxoff,
-                rtscts=rtscts, timeout=0.1,
-            )
+            conn = open_serial_from_config({
+                "port": port,
+                "baudrate": baudrate,
+                "databit": databit,
+                "stopbit": self._sc_stopbit_combo.currentText(),
+                "parity": self._sc_parity_combo.currentText(),
+                "flow": flow,
+            })
             self._serial_conn = conn
             self._serial_port = port
             self._serial_baudrate = baudrate

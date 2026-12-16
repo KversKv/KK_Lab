@@ -658,6 +658,171 @@ def test_filter_preserves_font_scroll_and_context_values():
     app.processEvents()
 
 
+def test_shared_send_encoding_history_and_show_send():
+    import ui.modules.serialCom_module.independent_window as isw
+    from ui.modules.serialCom_module.controls.send_area import encode_send_text
+
+    assert encode_send_text(
+        "01 02\\nAA", tx_hex=True, line_by_line=True
+    ) == [(b"\x01\x02", "01 02"), (b"\xaa", "aa")]
+    assert encode_send_text("AT", line_ending="\n") == [(b"AT\n", "AT")]
+
+    old_mock = isw.DEBUG_MOCK
+    isw.DEBUG_MOCK = True
+    app = _ensure_app()
+    history = []
+    win = isw._IndependentSerialWindow({
+        "title": "Send", "port": "COM1", "baudrate": 115200,
+        "tx_hex": True, "line_by_line": True, "show_send": False,
+    }, history=history)
+    try:
+        win._send_input.setText("01 02\\nAA")
+        win._on_send()
+        assert win._panel.tx_bytes == 3
+        assert not any("[TX]" in raw for raw, _html, _no in win._panel.all_logs)
+        assert history == ["01 02\\nAA"]
+        assert win._send_area.history is history
+
+        win._config.update(tx_hex=False, line_by_line=False, show_send=True, line_ending="\n")
+        win._send_input.setText("AT")
+        win._on_send()
+        assert win._panel.tx_bytes == 6
+        assert any("[TX] AT" in raw for raw, _html, _no in win._panel.all_logs)
+        assert win._send_input.text() == "AT"
+
+        for index in range(60):
+            win._send_area.record_history(f"CMD{index}")
+        assert len(history) == 50
+        assert history[0] == "CMD59" and history[-1] == "CMD10"
+    finally:
+        win.close()
+        win.deleteLater()
+        isw.DEBUG_MOCK = old_mock
+        app.processEvents()
+
+
+def test_display_settings_sync_to_all_panels_and_zoom_persists():
+    import ui.modules.serialCom_module.independent_window as isw
+    import ui.modules.serialCom_module.mixins.log_panel_mixin as lpm
+    import ui.modules.serialCom_module.mixins.connection_mixin as cm
+
+    isw.DEBUG_MOCK = True
+    lpm.DEBUG_MOCK = True
+    cm.DEBUG_MOCK = True
+    from ui.modules.serialCom_module.serialCom_module_frame import MODE_FULL, SerialComMixin
+    from PySide6.QtWidgets import QTextEdit
+
+    class _DisplayWidget(SerialComMixin, QWidget):
+        serial_connection_changed = Signal(bool)
+        serial_data_received = Signal(bytes)
+
+    app = _ensure_app()
+    widget = _DisplayWidget()
+    widget.init_serial_connection(mode=MODE_FULL, prefix="Display")
+    widget.complete_serialComWidget(QVBoxLayout(widget))
+    extra = widget._build_extra_log_panel({"title": "Extra", "port": "COM2"})
+    widget._sc_extra_log_panels.append(extra)
+    widget._sc_open_independent_window({"title": "Window", "port": "COM3"})
+    win = widget._sc_independent_windows[-1]
+    save_calls = []
+    widget._sc_save_persisted_state = lambda: save_calls.append(True)
+    try:
+        widget._sc_apply_display_settings({
+            "display_font": "Consolas", "display_font_size": 13,
+            "word_wrap": False, "max_log_lines": 1200,
+            "auto_scroll_default": False,
+        }, persist=False)
+        panels = [widget._sc_log_panel, extra["frame"], win._panel]
+        for panel in panels:
+            assert panel._display_font_size == 13
+            assert panel.max_lines == 1200
+            assert panel.log_edit.lineWrapMode() == QTextEdit.NoWrap
+            assert panel.auto_scroll is False
+
+        win._panel.zoom_display_font(1)
+        assert save_calls
+        assert widget._sc_display_font_size == 14
+        assert all(panel._display_font_size == 14 for panel in panels)
+    finally:
+        win.close()
+        widget.close_serial()
+        widget.deleteLater()
+        app.processEvents()
+
+
+def test_shared_save_controller_and_connection_helpers(tmp_path):
+    from PySide6.QtWidgets import QDialog
+    from ui.modules.serialCom_module.controls import save_controller as save_module
+    from ui.modules.serialCom_module.serial_log_panel import SerialLogPanel
+    from core.serial_io import serial_backend
+
+    app = _ensure_app()
+    panel = SerialLogPanel(show_save_button=True)
+    panel.all_logs.append(("12:00:00.000 [RX] buffered", "", 1))
+
+    class _FakeSaveDialog:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        def exec(self):
+            return QDialog.Accepted
+
+        def get_config(self):
+            return {"directory": str(tmp_path), "name": "shared", "keep_timestamp": False}
+
+    old_dialog = save_module._SerialSaveDialog
+    save_module._SerialSaveDialog = _FakeSaveDialog
+    controller = save_module.SerialSaveController(None, panel, default_name="unused.txt")
+    try:
+        assert controller.start()
+        controller.write("12:00:00.001 [RX] appended")
+        controller.stop()
+        content = (tmp_path / "shared.txt").read_text(encoding="utf-8")
+        assert "[RX] buffered" in content and "[RX] appended" in content
+        assert "12:00:00.000" not in content and "12:00:00.001" not in content
+    finally:
+        controller.stop()
+        save_module._SerialSaveDialog = old_dialog
+        panel.close()
+        panel.deleteLater()
+        app.processEvents()
+
+    captured = {}
+    old_open = serial_backend.open_serial
+
+    def fake_open(**kwargs):
+        captured.update(kwargs)
+        return object()
+
+    serial_backend.open_serial = fake_open
+    try:
+        serial_backend.open_serial_from_config({
+            "port": "COM9", "baudrate": "921600", "databit": 7,
+            "stopbit": "2", "parity": "Even", "flow": "RTS/CTS",
+        })
+        assert captured["port"] == "COM9" and captured["baudrate"] == 921600
+        assert captured["bytesize"] == 7 and captured["stopbits"] == "2"
+        assert captured["parity"] == "Even" and captured["rtscts"] is True
+        assert captured["xonxoff"] is False
+    finally:
+        serial_backend.open_serial = old_open
+
+
+def test_shared_read_thread_start_stop():
+    from core.serial_io.read_worker import start_serial_read, stop_serial_read
+
+    class _Connection:
+        is_open = True
+        in_waiting = 0
+
+    app = _ensure_app()
+    thread, worker = start_serial_read(_Connection(), lambda data: None, lambda error: None)
+    assert thread.isRunning()
+    assert stop_serial_read(thread, worker, timeout_ms=2000)
+    assert not thread.isRunning()
+    app.processEvents()
+
+
 def _run_standalone():
     failed = False
     for name, fn in [
