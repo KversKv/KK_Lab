@@ -36,7 +36,9 @@ from core.module_test._common import (
 )
 from core.module_test.judge import evaluate_item
 from core.module_test.report import save_html_report
-from core.module_test.result_model import ItemResult, ModuleTestResult
+from core.module_test.result_model import (
+    ItemResult, ModuleTestResult, compact_test_condition,
+)
 from debug_config import DEBUG_MOCK, REPORT_ITEM_TIMING, REPORT_PDF_EXPORT
 from log_config import get_logger
 
@@ -104,7 +106,8 @@ class ModuleTestRunner(QThread):
         parts = [p for p in (
             _safe_dir_part(str(self._cfg.get("chip_name") or "")),
             _safe_dir_part(str(self._cfg.get("module_name") or "")),
-            _safe_dir_part(str(self._cfg.get("test_condition") or "")),
+            _safe_dir_part(compact_test_condition(
+                str(self._cfg.get("test_condition") or ""), max_length=48)),
         ) if p]
         parts.append(stamp)
         self._out_dir = out_dir or os.path.join(

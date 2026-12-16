@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import math
+import os
 from types import SimpleNamespace
 
 import pytest
@@ -330,6 +331,34 @@ def test_repeated_summary_and_report_keep_aborted_state():
     result.build_summary()
     assert result.summary["aborted"] == "用户请求停止"
     assert report["summary"]["aborted"] == "用户请求停止"
+
+
+def test_long_condition_uses_short_output_dir_and_full_report_metadata(
+        tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    full_condition = (
+        "VIN 3.7~4.3V; VOUT 1.0V; Imax 50mA; Ta 25C; SIMO SBB0; "
+        "效率模块端子四线测量; 纹波 20MHz 带宽短地环跨 Cout 焊盘; "
+        "Fsw 项需强制 PWM 或负载_=5mA; 判据来源_ Spec 仅给 VIN_VOUT_Imax, "
+        "精度_纹波_瞬态_效率限值均 TBD")
+    runner = ModuleTestRunner(
+        module_type="single_dcdc",
+        items_registry={},
+        config={"chip_name": "MAX77659", "module_name": "SIMO SBB0",
+                "test_condition": full_condition},
+        n6705c=None,
+    )
+
+    dir_name = os.path.basename(runner._out_dir)
+    assert len(dir_name) < 100
+    assert "判据来源" not in dir_name
+    assert "VIN 3.7~4.3V" in dir_name
+    assert runner._result.test_condition == full_condition
+    report = build_report_data(runner._result)
+    assert report["meta"]["test_condition"] == full_condition
+
+    os.makedirs(runner._out_dir)
+    assert os.path.isdir(runner._out_dir)
 
 
 @pytest.mark.parametrize("config", [

@@ -150,7 +150,7 @@ class ModuleConfigStore:
             "chip_name": chip_name,
             "chip_version": chip_version,
             "module_name": dut.module_name_edit.text().strip(),
-            "test_condition": dut.test_condition_edit.text().strip(),
+            "test_condition": dut.test_condition(),
             "operator": dut.operator_edit.text().strip(),
             "temp_test_enabled": temp_enabled,
             "temperature": dut.temperature_edit.text().strip() if temp_enabled else "",
@@ -214,7 +214,7 @@ class ModuleConfigStore:
         if "module_name" in cfg:
             dut.module_name_edit.setText(str(cfg["module_name"]))
         if "test_condition" in cfg:
-            dut.test_condition_edit.setText(str(cfg["test_condition"]))
+            dut.set_test_condition(str(cfg["test_condition"]))
         if "operator" in cfg:
             dut.operator_edit.setText(str(cfg["operator"]))
         # Vbat 通道：新配置读 vbat_channel；旧配置无此键回落 vin_channel（旧语义即 Vbat）

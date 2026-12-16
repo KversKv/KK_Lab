@@ -32,7 +32,9 @@ from typing import Any
 from PySide6.QtCore import QObject, Signal
 
 from core.module_test.report import save_html_report
-from core.module_test.result_model import ItemResult, ModuleTestResult
+from core.module_test.result_model import (
+    ItemResult, ModuleTestResult, compact_test_condition,
+)
 from log_config import get_logger
 
 logger = get_logger(__name__)
@@ -353,7 +355,8 @@ def export_saved_results(module_type: str,
     parts = [p for p in (
         _safe_dir_part(str(base_meta.get("chip_name", ""))),
         _safe_dir_part(str(base_meta.get("module_name", ""))),
-        _safe_dir_part(str(base_meta.get("test_condition", ""))),
+        _safe_dir_part(compact_test_condition(
+            str(base_meta.get("test_condition", "")), max_length=48)),
     ) if p]
     parts.append(stamp)
     out_dir = os.path.join(final_root(module_type), "_".join(parts))

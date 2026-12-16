@@ -4,9 +4,30 @@
 """
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
+
+
+def compact_test_condition(text: str, max_length: int = 64) -> str:
+    """测试条件摘要：优先按分号分句截断，原始条件仍由 result 完整保存。"""
+    normalized = " ".join(str(text).split())
+    if len(normalized) <= max_length:
+        return normalized
+    keep_length = max_length - 1
+    compact = ""
+    for segment in re.split(r"[;；]+", normalized):
+        segment = segment.strip()
+        if not segment:
+            continue
+        candidate = f"{compact}; {segment}" if compact else segment
+        if len(candidate) > keep_length:
+            break
+        compact = candidate
+    if not compact:
+        compact = normalized[:keep_length].rstrip(" ;；")
+    return compact + "…"
 
 
 @dataclass

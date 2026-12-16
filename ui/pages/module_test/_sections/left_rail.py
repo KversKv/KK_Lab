@@ -18,6 +18,7 @@ from PySide6.QtWidgets import (
     QSizePolicy, QSpinBox, QVBoxLayout, QWidget,
 )
 
+from core.module_test.result_model import compact_test_condition
 from ui.pages.module_test._sections.module_config_panel import ModuleConfigPanel
 from ui.theme import dp
 from ui.widgets.card import Card
@@ -60,8 +61,10 @@ class DutConfigPanel(QWidget):
         self.module_name_edit.setPlaceholderText("如 LDO1 / DCDC_CORE")
         grid.add_row("模块名称", self.module_name_edit)
 
+        self._test_condition_full = ""
         self.test_condition_edit = QLineEdit()
         self.test_condition_edit.setPlaceholderText("如 常温正常供电 / 高温满载")
+        self.test_condition_edit.textEdited.connect(self._on_test_condition_edited)
         grid.add_row("测试条件", self.test_condition_edit)
 
         self.operator_edit = QLineEdit()
@@ -193,6 +196,19 @@ class DutConfigPanel(QWidget):
         temp_lay.addWidget(temp_grid)
         root.addWidget(self._temp_panel)
         self._on_temp_toggled(False)
+
+    # ------------------------------------------------------------------ 测试条件
+    def set_test_condition(self, text: str) -> None:
+        """界面显示摘要，配置与报告保留 AI 给出的完整测试条件。"""
+        self._test_condition_full = str(text).strip()
+        self.test_condition_edit.setText(
+            compact_test_condition(self._test_condition_full))
+
+    def test_condition(self) -> str:
+        return self._test_condition_full
+
+    def _on_test_condition_edited(self, text: str) -> None:
+        self._test_condition_full = text.strip()
 
     # ------------------------------------------------------------------ 构造辅助
     def _new_grid(self) -> FormGrid:

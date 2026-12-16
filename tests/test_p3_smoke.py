@@ -153,6 +153,28 @@ def test_get_test_config_keys_and_defaults():
     assert "module_config_enabled" not in single_dcdc_cfg
 
 
+def test_single_ai_condition_is_compact_in_ui_and_full_in_config():
+    sub = SingleDCDCTestUI()
+    full_condition = (
+        "VIN 3.7~4.3V; VOUT 1.0V; Imax 50mA; Ta 25C; SIMO SBB0; "
+        "效率模块端子四线测量; 纹波 20MHz 带宽短地环跨 Cout 焊盘; "
+        "Fsw 项需强制 PWM 或负载_=5mA; 判据来源_ Spec 仅给 VIN_VOUT_Imax, "
+        "精度_纹波_瞬态_效率限值均 TBD")
+
+    ok, message = sub.ai_apply_config({"test_condition": full_condition})
+
+    assert ok, message
+    displayed = sub.left_rail.dut_panel.test_condition_edit.text()
+    assert len(displayed) <= 64
+    assert displayed.endswith("…")
+    assert "判据来源" not in displayed
+    assert sub.get_test_config()["test_condition"] == full_condition
+
+    sub.left_rail.dut_panel.test_condition_edit.setText("25C")
+    sub.left_rail.dut_panel.test_condition_edit.textEdited.emit("25C")
+    assert sub.get_test_config()["test_condition"] == "25C"
+
+
 @pytest.mark.parametrize(("page_cls", "prefix"), [
     (SingleLDOTestUI, "single_ldo"),
     (SingleDCDCTestUI, "single_dcdc"),
