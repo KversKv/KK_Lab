@@ -27,7 +27,7 @@ from instruments.power.keysight.n6705c_datalog_process import (
 )
 from ui.pages.power_analyzer import datalog_style as dss
 from ui.pages.power_analyzer.datalog.helpers import _display_label, _parse_ch_label, _sort_key_for_label, _unit_for_label
-from ui.pages.power_analyzer.datalog.workers import _StageResampleWorker
+from ui.pages.power_analyzer.datalog.workers import _StageResampleWorker, _WaveformDigestWorker
 from ui.pages.power_analyzer.power_analyzer_settings_dialog import stage_resample_params
 from ui.widgets.toast_notification import ToastNotification
 from log_config import get_logger
@@ -480,16 +480,14 @@ class ImportExportViewMixin:
             self._show_stage_toast(
                 "Stage resample is already running", ToastNotification.TYPE_INFO)
             return
-        channels = self._stage_resample_channels()
-        if not channels:
+        if not self._get_visible_keys():
             self._show_stage_toast(
                 "No visible waveform data to preview", ToastNotification.TYPE_INFO)
             return
         self.bottom_preview_btn.setEnabled(False)
-        self.bottom_preview_btn.setToolTip("Extracting waveform...")
+        self.bottom_preview_btn.setToolTip("Building AI waveform digest...")
         self._stage_resample_thread = QThread()
-        self._stage_resample_worker = _StageResampleWorker(
-            channels, "", stage_resample_params())
+        self._stage_resample_worker = _WaveformDigestWorker(self.build_waveform_digest)
         self._stage_resample_worker.moveToThread(self._stage_resample_thread)
         self._stage_resample_thread.started.connect(self._stage_resample_worker.run)
         self._stage_resample_worker.result_ready.connect(self._on_waveform_preview_result)
@@ -500,12 +498,17 @@ class ImportExportViewMixin:
         self._stage_resample_thread.finished.connect(self._on_stage_resample_finished)
         self._stage_resample_thread.start()
 
-    def _on_waveform_preview_result(self, payload):
-        if payload.get("stopped"):
-            return
-        summaries = payload.get("channels", [])
+    def _on_waveform_preview_result(self, digest):
+        visible = set(self._get_visible_keys())
+        summaries = sorted(
+            (
+                stat for stat in getattr(digest, "stats", [])
+                if stat.label in visible and stat.segments
+            ),
+            key=lambda stat: _sort_key_for_label(stat.label),
+        )
         if self._render_waveform_preview(summaries):
-            total_stages = sum(s["metrics"].get("n_stages", 0) for s in summaries)
+            total_stages = sum(len(stat.segments) for stat in summaries)
             logger.info(
                 "Waveform extraction preview updated: %d channels, %d stages",
                 len(summaries), total_stages,

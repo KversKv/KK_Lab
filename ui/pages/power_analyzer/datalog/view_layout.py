@@ -50,9 +50,9 @@ from ui.widgets.button import SpinningSearchButton
 from ui.pages.power_analyzer.datalog.helpers import (
     _auto_format,
     _build_summary_stages,
+    _display_label,
     _make_svg_icon,
     _render_waveform_summary_image,
-    _unit_for_label,
 )
 from ui.pages.power_analyzer.datalog.widgets import CardFrame, ChannelConfigTabBar, ClickableHeader, FixedPopupComboBox, MeasResizeHandle
 from log_config import get_logger
@@ -1048,7 +1048,7 @@ class LayoutViewMixin:
         self.waveform_preview_host.hide()
 
     def _render_waveform_preview(self, summaries):
-        summaries = [s for s in summaries if s.get("stats")]
+        summaries = [stat for stat in summaries if stat.segments]
         if not summaries:
             self.waveform_preview_host.hide()
             self.plot_widget.getPlotItem().getAxis("left").setWidth(0)
@@ -1058,15 +1058,13 @@ class LayoutViewMixin:
         plot.clear()
         self._waveform_preview_label_items.clear()
         band_edges = self._compute_band_edges(len(summaries))
-        x_lo = min(s["stats"][0]["t_start"] for s in summaries)
-        x_hi = max(s["stats"][-1]["t_end"] for s in summaries)
+        x_lo = min(stat.segments[0]["start"] for stat in summaries)
+        x_hi = max(stat.segments[-1]["end"] for stat in summaries)
 
-        for idx, summary in enumerate(summaries):
-            stats = summary["stats"]
-            label = summary["label"]
-            unit = _unit_for_label(label)
-            factor = 1000.0 if unit in ("mA", "mV", "mW") else 1.0
-            means = np.asarray([s["mean"] for s in stats], dtype=float) * factor
+        for idx, stat in enumerate(summaries):
+            segments = stat.segments
+            label = stat.label
+            means = np.asarray([segment["mean"] for segment in segments], dtype=float)
             raw_min = float(means.min())
             raw_max = float(means.max())
             raw_range = raw_max - raw_min
@@ -1079,21 +1077,24 @@ class LayoutViewMixin:
             else:
                 norm_vals = np.full(len(means), (plot_top + plot_bottom) / 2.0)
 
-            times = np.empty(len(stats) * 2, dtype=float)
-            values = np.empty(len(stats) * 2, dtype=float)
-            times[0::2] = [s["t_start"] for s in stats]
-            times[1::2] = [s["t_end"] for s in stats]
+            times = np.empty(len(segments) * 2, dtype=float)
+            values = np.empty(len(segments) * 2, dtype=float)
+            times[0::2] = [segment["start"] for segment in segments]
+            times[1::2] = [segment["end"] for segment in segments]
             values[0::2] = norm_vals
             values[1::2] = norm_vals
             color = self._color_for_data_label(label)
             curve = plot.plot(times, values, pen=pg.mkPen(color=color, width=1.8))
             curve.setClipToView(True)
-            range_text = f"{_auto_format(raw_min, unit)} ~ {_auto_format(raw_max, unit)}"
+            range_text = (
+                f"{_auto_format(raw_min, stat.unit)} ~ "
+                f"{_auto_format(raw_max, stat.unit)}"
+            )
             y_center = (band_top + band_bottom) / 2.0
             text_item = pg.TextItem(
                 html=f"<div style='background:#071127; padding:1px 6px 1px 2px; border-radius:1px;'>"
                      f"<span style='color:{color}; font-size:11px; font-weight:700;'>"
-                     f"{summary['display']}</span><br>"
+                     f"{_display_label(label)}</span><br>"
                      f"<span style='color:#8eb0e3; font-size:9px;'>{range_text}</span></div>",
                 anchor=(0, 0.5),
             )
@@ -1102,7 +1103,7 @@ class LayoutViewMixin:
             plot.addItem(text_item, ignoreBounds=True)
             self._waveform_preview_label_items.append(text_item)
 
-        total_stages = sum(len(s["stats"]) for s in summaries)
+        total_stages = sum(len(stat.segments) for stat in summaries)
         self.waveform_preview_summary.setText(f"{len(summaries)} channels / {total_stages} stages")
         if x_hi <= x_lo:
             x_hi = x_lo + 1.0
@@ -1662,7 +1663,7 @@ class LayoutViewMixin:
             {
                 "target": self.bottom_preview_btn,
                 "title": "第 9 步：预览提取波形",
-                "text": "点击右下角 Preview Extracted Waveform，按 Settings → Stage Resample 中的算法参数提取可见通道。\n提取完成后，Datalog Viewer 下方会显示 Extraction Preview，以阶梯波形绘制各阶段均值；横轴与顶部波形对齐并同步缩放，预览不会生成文件。点击标题栏右上角的 × SVG 按钮可关闭预览。",
+                "text": "点击右下角 Preview Extracted Waveform，使用与 AI Assistant 相同的 waveform digest 分析可见通道。\nDatalog Viewer 下方的 Extraction Preview 仅绘制 digest 中的阶段均值阶梯；横轴与顶部波形对齐并同步缩放，预览不会生成文件。点击标题栏右上角的 × SVG 按钮可关闭预览。",
             },
             {
                 "target": self.export_btn,

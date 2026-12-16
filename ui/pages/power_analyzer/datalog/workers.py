@@ -666,6 +666,33 @@ class _DatalogWorker(QObject):
         return all_data
 
 
+class _WaveformDigestWorker(QObject):
+    """后台构建 AI 波形摘要，Preview 仅消费返回结果。"""
+    result_ready = Signal(object)
+    finished = Signal()
+    error = Signal(str)
+
+    def __init__(self, provider_cb):
+        super().__init__()
+        self._provider_cb = provider_cb
+        self._abort = False
+
+    def stop(self):
+        self._abort = True
+
+    def run(self):
+        try:
+            digest = self._provider_cb()
+            if not self._abort:
+                self.result_ready.emit(digest)
+        except Exception as e:
+            logger.error("Waveform digest preview failed", exc_info=True)
+            if not self._abort:
+                self.error.emit(str(e))
+        finally:
+            self.finished.emit()
+
+
 class _StageResampleWorker(QObject):
     """按阶段重采样：stage_log 读取 / 计算 / 可选写盘全在工作线程（UI 禁阻塞 IO）。"""
     result_ready = Signal(object)

@@ -64,13 +64,13 @@ _UPDATE_LOG_ENTRIES = [
     ("2026-12-16", [
         "Added Reset to Defaults to Waveform Summary and AI Assistant waveform settings, restoring only the default event algorithm and parameters without changing other settings.",
         "Unified Waveform Summary and AI Assistant event detection: pelt (LTTB + PELT) is now an event algorithm and the default, sharing one algorithm and parameter configuration.",
-        "Added Extraction Preview: use the configured Stage Resample algorithm to preview extracted stage waveforms below the Datalog Viewer without writing files.",
+        "Extraction Preview now draws the same AI waveform digest segments as AI Assistant without running Stage Resample or writing files; Stage Resample remains dedicated to export.",
         "Aligned the preview and main plot areas with linked horizontal axes and in-plot preview labels, preserving the original left edge.",
         "Added an × SVG button to the Extraction Preview title bar for hiding the preview without affecting the main plot.",
     ], [
         "Waveform Summary 与 AI Assistant 波形算法设置新增 Reset to Defaults，仅恢复默认事件算法和参数，不影响其他设置。",
         "统一 Waveform Summary 与 AI Assistant 的事件检测：pelt（LTTB + PELT）现已注册为事件算法并设为默认，两处共用同一算法与参数配置。",
-        "新增 Extraction Preview：按 Stage Resample 设置提取可见通道，并在 Datalog Viewer 下方预览阶段波形，全程不写入文件。",
+        "Extraction Preview 现直接绘制与 AI Assistant 相同的 waveform digest 阶段数据，不再独立运行 Stage Resample，全程不写入文件；Stage Resample 仅用于导出。",
         "预览标签移至绘图区内部，两张图保留原始左边界，横轴刻度、平移和缩放保持同步。",
         "Extraction Preview 标题栏新增 × SVG 关闭按钮，可随时隐藏预览并保留主图数据。",
     ]),

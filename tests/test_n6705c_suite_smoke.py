@@ -417,10 +417,10 @@ def test_module_whitelist_hides_channels_across_both_pages(monkeypatch):
 
 @pytest.mark.qt
 def test_datalog_waveform_extraction_preview(monkeypatch):
-    import numpy as np
     import pyqtgraph as pg
     from PySide6.QtCore import QEventLoop
 
+    from core.ai.schemas import WaveformDigest, WaveformStat
     from core.n6705c import datalog_resample
     from ui.pages.power_analyzer.datalog import view_import_export
     from ui.pages.power_analyzer.datalog.datalog_ui import N6705CDatalogUI
@@ -428,14 +428,15 @@ def test_datalog_waveform_extraction_preview(monkeypatch):
     monkeypatch.setattr(
         N6705CDatalogUI, "_auto_connect_enabled_cards", lambda self: None
     )
+
+    def unexpected_stage_resample(*args, **kwargs):
+        raise AssertionError("Waveform preview must use the AI digest")
+
     monkeypatch.setattr(
-        view_import_export, "stage_resample_params", lambda: {"stage_log": [0.05]}
+        view_import_export, "stage_resample_params", unexpected_stage_resample
     )
-
-    def unexpected_write(*args, **kwargs):
-        raise AssertionError("Waveform preview must not write output files")
-
-    monkeypatch.setattr(datalog_resample, "write_stage_files", unexpected_write)
+    monkeypatch.setattr(datalog_resample, "resample_stages", unexpected_stage_resample)
+    monkeypatch.setattr(datalog_resample, "write_stage_files", unexpected_stage_resample)
     app = QApplication.instance() or QApplication([])
     page = N6705CDatalogUI()
     try:
@@ -443,13 +444,26 @@ def test_datalog_waveform_extraction_preview(monkeypatch):
         page.show()
         app.processEvents()
         monkeypatch.setattr(page, "_show_stage_toast", lambda *args: None)
-        time = np.arange(100, dtype=float) * 0.001
-        values = np.concatenate((np.full(50, 10.0), np.full(50, 30.0)))
-        monkeypatch.setattr(page, "_get_visible_keys", lambda: ["A-I1"])
-        monkeypatch.setattr(
-            page, "_ai_waveform_data",
-            lambda: {"A-I1": {"time": time.tolist(), "values": values.tolist()}},
-        )
+        monkeypatch.setattr(page, "_get_visible_keys", lambda: ["A-I1", "A-V1"])
+        digest = WaveformDigest(stats=[
+            WaveformStat(label="A-I1", unit="mA", segments=[
+                {"start": 0.0, "end": 0.05, "mean": 10.0},
+                {"start": 0.05, "end": 0.1, "mean": 30.0},
+            ]),
+            WaveformStat(label="A-V1", unit="V", segments=[
+                {"start": 0.0, "end": 0.1, "mean": 3.3},
+            ]),
+            WaveformStat(label="B-I1", unit="mA", segments=[
+                {"start": 0.0, "end": 0.1, "mean": 99.0},
+            ]),
+        ])
+        provider_calls = []
+
+        def fake_digest_provider():
+            provider_calls.append(1)
+            return digest
+
+        monkeypatch.setattr(page, "build_waveform_digest", fake_digest_provider)
 
         bottom_layout = page.bottom_bar.layout()
         preview_index = bottom_layout.indexOf(page.bottom_preview_btn)
@@ -475,21 +489,30 @@ def test_datalog_waveform_extraction_preview(monkeypatch):
             wait_loop.exec()
         app.processEvents()
 
+        assert len(provider_calls) == 1
         assert page._stage_resample_thread is None
         assert page.bottom_preview_btn.isEnabled()
         assert not page.waveform_preview_host.isHidden()
-        assert page.waveform_preview_summary.text() == "1 channels / 2 stages"
-        assert len(page._waveform_preview_label_items) == 1
+        assert page.waveform_preview_summary.text() == "2 channels / 3 stages"
+        assert len(page._waveform_preview_label_items) == 2
+        label_texts = [item.toPlainText() for item in page._waveform_preview_label_items]
+        assert any("mA" in text for text in label_texts)
+        assert any("V" in text for text in label_texts)
         curves = [
             item for item in page.waveform_preview_plot.getPlotItem().listDataItems()
             if isinstance(item, pg.PlotDataItem)
         ]
-        assert len(curves) == 1
-        x_data, y_data = curves[0].getData()
+        assert len(curves) == 2
+        multi_curve = next(curve for curve in curves if len(curve.getData()[0]) == 4)
+        single_curve = next(curve for curve in curves if len(curve.getData()[0]) == 2)
+        x_data, y_data = multi_curve.getData()
         assert x_data.tolist() == pytest.approx([0.0, 0.05, 0.05, 0.1])
         assert y_data[0] == pytest.approx(y_data[1])
         assert y_data[2] == pytest.approx(y_data[3])
         assert y_data[2] > y_data[0]
+        single_x, single_y = single_curve.getData()
+        assert single_x.tolist() == pytest.approx([0.0, 0.1])
+        assert single_y[0] == pytest.approx(single_y[1])
 
         app.processEvents()
         main_vb = page.plot_widget.getPlotItem().getViewBox()
