@@ -1,7 +1,7 @@
 {
   "version": "2.0",
   "serial": {
-    "port": "COM4",
+    "port": "",
     "baudrate": "921600",
     "auto_detect": false,
     "databits": "8",
@@ -47,7 +47,7 @@
     "auto_scroll_default": true,
     "primary_panel_title": "Serial Log",
     "center_split_sizes": [
-      420,
+      727,
       0
     ],
     "show_raw_hex": true,
@@ -231,10 +231,32 @@
     ]
   },
   "window": {
-    "x": 294,
-    "y": 405,
-    "width": 1467,
-    "height": 500,
+    "x": 202,
+    "y": 495,
+    "width": 1504,
+    "height": 807,
     "maximized": false
-  }
+  },
+  "independent_windows": [
+    {
+      "title": "Serial Log 2",
+      "port": "COM7",
+      "baudrate": 921600,
+      "databit": 8,
+      "stopbit": "1",
+      "parity": "None",
+      "flow": "None",
+      "auto_connect": true,
+      "independent_window": true,
+      "always_on_top": false,
+      "connected": true,
+      "geometry": {
+        "x": 1018,
+        "y": 317,
+        "width": 750,
+        "height": 500,
+        "maximized": false
+      }
+    }
+  ]
 }
