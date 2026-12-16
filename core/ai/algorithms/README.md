@@ -22,7 +22,7 @@
 |---|---|---|---|---|
 | `swed` | `event` | [swed.py](./swed.py) | 滑动窗口事件检测：增量均值 + 单调队列极值 + 双判据状态机 + 睡眠门限 + 相对回落 | `SwedParams` |
 | `stalta` | `event` | [stalta.py](./stalta.py) | STA-LTA 能量比检测窄尖峰/突发 + MAD 绝对幅值闸门滤伪 | `StaLtaParams` |
-| `pelt` | `segment` | [pelt.py](./pelt.py) | PELT 均值变点分段 + 段形态分类（spike/plateau/valley/ramp）+ 段特征 | `PeltParams` |
+| `pelt` | `event` | [pelt.py](./pelt.py) | 多尺度平台检测、局部 PELT、短脉冲组细分与段形态分类 | `PeltParams` |
 | LTTB / adaptive | `downsample` | [downsample.py](./downsample.py) | LTTB 保形降采样 / 事件感知非均匀降采样（函数式，非算法对象） | — |
 
 > `kind` 取值：`event`（事件检测）/ `segment`（变点分段）/ `downsample`（降采样）。
@@ -177,6 +177,8 @@ result = algo.run(sig, params)
 依赖 numpy（向量化前缀和 O(N)）；缺 numpy 返回空结果（调用方回退）。
 
 ### 5.3 PELT（`pelt`，变点分段）
+
+长波形在自动模式下使用原始窗口统计，LTTB 辅助定位瞬态。详见 [Datalog 波形分段：从 6 段到 31 段](./algorithms.md)。以下为常规 PELT 检测器的说明。
 
 PELT（Pruned Exact Linear Time）均值变点检测，把信号切成均质段（专抓 RX / 电平 / DVFS 平台）。
 自研均值代价（SSE），`auto_scale=True` 时按 BIC 把惩罚缩放为 `pen·σ²·log(n)`（σ² 取相邻差分鲁棒噪声估计），

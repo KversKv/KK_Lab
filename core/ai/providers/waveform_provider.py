@@ -392,7 +392,8 @@ def _channel_stat(
             times, values, algo=algo, algo_params=algo_params
         )
         segments = segment_features(
-            times, values, events, factor=factor, baseline=avg, std=std
+            times, values, events, factor=factor, baseline=avg, std=std,
+            max_report=len(events) if algo == "pelt" else 30,
         )
 
     return WaveformStat(

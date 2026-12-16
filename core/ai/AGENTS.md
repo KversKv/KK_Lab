@@ -26,6 +26,8 @@
 
 ## 局部约定
 
+- PELT 自动模式处理长波形时，平台检测使用原始窗口统计，LTTB 仅定位瞬态；各段原始索引闭区间互不重叠，报告限段时仍须覆盖末点。
+
 - **传输层**：`newapi_client.py` 走内网 New API 网关；`httpx` 必须 `trust_env=False` 绕系统代理；各页 `max_tokens` 统一 131072（128K，GLM 推理模型防推理耗尽）；推理字段兼容 `reasoning` / `reasoning_content`（智谱系为后者）。
 - **草案仅草案**：生成 → 预览 → 本地校验 → 确认 → apply；`script` 草案 error 禁 apply、warning 二次确认。
 - **序列草案两步流（agent 模式，orchestrator）**：模型调 `generate_sequence_draft(sequence=…)` 生成 `script_draft` 句柄（生成即本地反序列化 + preflight 校验，error 阻止登记并回显供模型修正），再调 `apply_test_config_draft(draft_id)` 经确认闭环载入画布；可用节点类型目录由 `SequenceContextProvider` 自 `NODE_REGISTRY` 生成注入（过滤旧版 `IfElse/IfThenElse` 与 `unsupported_reason` 非空节点，调整节点可见性时同步 `sequence_provider.py` 的过滤规则）。

@@ -76,6 +76,51 @@ def test_pelt_lttb_events_cover_source_waveform():
     assert 0 < len(active_ranges) < len(all_ranges)
 
 
+def test_pelt_resolves_small_steps_and_isolated_peak_before_pulse_train():
+    import numpy as np
+
+    rng = np.random.default_rng(31)
+    y = np.repeat([3., 8., 12., 17., 450., 1400., 30.], [12000, 600, 125, 250, 3000, 18000, 64000])
+    y += rng.normal(0., 1.5, len(y))
+    y[12975:12984] = 20000.
+    y[-64000::41] = 600.
+    times = (np.arange(len(y)) * 2e-5).tolist()
+    ranges = detect_event_ranges(times, y.tolist())
+    assert ranges == detect_event_ranges(times, (y * 1e-6).tolist())
+    assert [start for start, _ in ranges] == pytest.approx(
+        [0, 12000, 12600, 12725, 12975, 12984, 15975, 33975], abs=4,
+    )
+    assert max(y[ranges[3][0]:ranges[3][1] + 1]) < 30
+    assert sum(b - a + 1 for a, b in ranges) == len(y)
+
+
+@pytest.mark.parametrize("sign", [1, -1])
+def test_pelt_preserves_short_gaps_in_pulse_burst(sign):
+    values = [0.5] * 96000
+    times = [i * 2e-5 for i in range(len(values))]
+    for i in range(3):
+        start = 40000 + 24 * i
+        values[start:start + 16] = [0.5 + sign * (4.5 + i * .5)] * 16
+    ranges = detect_event_ranges(times, values)
+    assert [a for a, _ in ranges] == [0, 40000, 40016, 40024, 40040, 40048, 40064]
+    assert [b - a + 1 for a, b in ranges[1:-1]] == [16, 8, 16, 8, 16]
+    capped = detect_event_ranges(times, values, algo_params={"max_report": 5})
+    assert capped == [(0, 39999), (40000, 40063), (40064, 95999)]
+
+
+def test_pelt_digest_retains_end_when_capped():
+    values = ([0.] * 200 + [1.] * 200) * 27
+    times = [i * 1e-4 for i in range(len(values))]
+    digest = build_digest(
+        {"A-I1": {"values": values, "time": times}}, event_aware=True,
+        algo_params={"max_report": 35}, include_downsampled=False,
+    )
+    segments = digest.stats[0].segments
+    assert len(segments) == 35
+    assert segments[-1]["end"] == pytest.approx(times[-1])
+    assert sum(s["point_count"] for s in segments) == len(values)
+
+
 def test_digest_shape_points_capped():
     n = 20000
     data = {"CH1 I": {"time": [i * 1e-3 for i in range(n)], "values": [1.0] * n}}
