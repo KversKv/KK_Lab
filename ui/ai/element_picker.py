@@ -5,7 +5,7 @@
   - 用置顶半透明遮罩跟随鼠标高亮命中控件（等价 F12 蓝框）；
   - 单击选定后按控件类型抽取结构化内容（文本 / 表格 / pyqtgraph 曲线 / 兜底），
     经回调注入 AIAssistPanel 作为下一条消息的附带上下文；
-  - ESC / 右键取消。
+  - ESC 取消；右键复制命中控件的完整名称并退出。
 
 约束：纯 UI 层，不触碰 instruments / core 仪器逻辑，不做阻塞 IO；
 拾取内容体量交由面板侧的 extra_context 与 core 的 context_budget 裁剪。
@@ -44,7 +44,7 @@ _MAX_TEXT_CHARS = 4000
 
 
 class _PickOverlay(QWidget):
-    """主窗口内置顶遮罩：跟随鼠标高亮命中控件，单击选定，ESC/右键取消。
+    """主窗口内置顶遮罩：跟随鼠标高亮命中控件，左键选定，右键复制名称，ESC 取消。
 
     作为主窗口的子级覆盖层（非独立顶层窗口），仅覆盖主窗口客户区，
     不影响系统其它区域；命中检测限定在主窗口控件树内，无需 hide/show
@@ -82,7 +82,7 @@ class _PickOverlay(QWidget):
 
     def mousePressEvent(self, event) -> None:
         if event.button() == Qt.RightButton:
-            self._picker.cancel()
+            self._picker.copy_name_at(event.globalPosition().toPoint())
             return
         if event.button() == Qt.LeftButton:
             self._picker.pick_at(event.globalPosition().toPoint())
@@ -193,6 +193,15 @@ class ElementPicker(QObject):
         if overlay is not None and (widget is overlay or overlay.isAncestorOf(widget)):
             return None
         return widget
+
+    def copy_name_at(self, global_pos: QPoint) -> None:
+        widget = self.widget_at(global_pos)
+        self.cancel()
+        if widget is None:
+            return
+        label = self.describe_widget(widget)
+        QApplication.clipboard().setText(label)
+        logger.info("已复制元素完整名称: %s", label)
 
     def pick_at(self, global_pos: QPoint) -> None:
         widget = self.widget_at(global_pos)

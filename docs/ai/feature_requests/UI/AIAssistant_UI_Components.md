@@ -518,7 +518,7 @@ QVBoxLayout (root)  margins=(0,0,0,0) spacing=0
 1. `Ctrl+Shift+C` → `toggle()` → `start()` 创建 `_PickOverlay`；
 2. 遮罩半透明蓝底（`QColor(2,6,23,60)`），跟随鼠标高亮命中控件（蓝框 `#3b82f6` + badge 显示 `ClassName#objectName`）；
 3. **左键单击** → `pick_at(global_pos)` → `_extract(widget)` → `cancel()` → `_on_pick(label, content)`；
-4. **右键 / ESC** → `cancel()` 关闭遮罩。
+4. **右键** → 复制命中控件的完整 `ClassName#objectName`（不受 badge 省略影响）并关闭遮罩；**ESC** → `cancel()` 关闭遮罩。
 
 ### 5.3 内容抽取策略（`_extract`）
 
@@ -684,6 +684,7 @@ QVBoxLayout (root)  margins=(0,0,0,0) spacing=0
 用户按 Ctrl+Shift+C（或点 Action 行拾取按钮 → pick_requested → main_window._on_pick_requested）
   → ElementPicker.start() → 显示 _PickOverlay
   → 鼠标移动 → 高亮命中控件 + badge
+  → 右键单击 → copy_name_at(global_pos) → 复制完整 ClassName#objectName 到剪贴板并关闭遮罩
   → 左键单击 → pick_at(global_pos)
     → widget = widget_at(global_pos)
     → cancel() 关闭遮罩
