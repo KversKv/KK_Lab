@@ -55,8 +55,8 @@ class _FakeManager(QObject):
 def test_build_marker_dlog_bytes_valid():
     unit_channels = {
         1: {
-            "V": {"times": [0.0, 0.001, 0.002], "values": [1000.0, 2000.0, 3000.0], "offset": 0.0},
-            "I": {"times": [0.0, 0.001, 0.002], "values": [10.0, 20.0, 30.0], "offset": 0.0},
+            "V": {"times": [0.0, 0.001, 0.002], "values": [1.0, 2.0, 3.0], "offset": 0.0},
+            "I": {"times": [0.0, 0.001, 0.002], "values": [0.01, 0.02, 0.03], "offset": 0.0},
         }
     }
     blob = build_marker_dlog_bytes(unit_channels, 0.0, 0.005)
@@ -84,7 +84,7 @@ def test_build_marker_dlog_bytes_empty():
 def test_build_marker_dlog_bytes_no_window():
     unit_channels = {
         1: {
-            "V": {"times": [0.0, 0.001, 0.002], "values": [1000.0, 2000.0, 3000.0], "offset": 0.0},
+            "V": {"times": [0.0, 0.001, 0.002], "values": [1.0, 2.0, 3.0], "offset": 0.0},
         }
     }
     assert build_marker_dlog_bytes(unit_channels, 100.0, 200.0) is None

@@ -401,12 +401,13 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
         point_count = len(segment.get("values", []))
         return {
             "label": label,
+            "unit": unit_for_label(label) or "",
             "t0": t0,
             "t1": t1,
             "point_count": point_count,
             "time": segment.get("time", []),
             "values": segment.get("values", []),
-            "_message": f"通道 {label} 在 [{t0}, {t1}] 窗口返回 {point_count} 点。",
+            "_message": f"通道 {label} 在 [{t0}, {t1}] 窗口返回 {point_count} 点（SI 标准单位）。",
         }
 
     def get_waveform_segments(args: dict) -> dict:
@@ -500,9 +501,7 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
                     "请用 t0/t1 收窄时间窗，或增大 params.jump 降低计算量后重试。"
                 ),
             }
-        unit = unit_for_label(label) or "mA"
-        factor = 1e-3 if unit in ("mA", "mV", "mW") else 1.0
-        si_unit = {"mA": "A", "mV": "V", "mW": "W"}.get(unit, unit)
+        si_unit = unit_for_label(label) or "A"
         merged = dict(params)
         stage_log = args.get("stage_log")
         try:
@@ -516,7 +515,7 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
         except (TypeError, ValueError):
             max_report = 12
         try:
-            _rows, stats, metrics = resample_stages(t, v * factor, cfg)
+            _rows, stats, metrics = resample_stages(t, v, cfg)
         except (TypeError, ValueError):
             return {"ok": False, "_message": "params 字段类型非法（整数字段须为 int，浮点字段须为数值）。"}
         report = [

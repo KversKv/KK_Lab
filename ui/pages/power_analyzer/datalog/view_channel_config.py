@@ -231,7 +231,7 @@ class ChannelConfigViewMixin:
                     btn.setStyleSheet(self._ch_toggle_style(ch_color, False))
                     btn.toggled.connect(lambda checked, b=btn: self._on_ch_toggle(b, checked))
 
-                    base_unit = {"V": "mV", "I": "mA", "P": "mW"}.get(prefix, "mA")
+                    base_unit = {"V": "V", "I": "A", "P": "W"}.get(prefix, "A")
 
                     scale_edit = ScaleOffsetEdit(default_scale)
                     scale_edit.setMinimumWidth(38)
@@ -537,7 +537,7 @@ class ChannelConfigViewMixin:
                     btn.setStyleSheet(self._ch_toggle_style(ch_color, False))
                     btn.toggled.connect(lambda checked, b=btn: self._on_ch_toggle(b, checked))
 
-                    base_unit = {"V": "mV", "I": "mA", "P": "mW"}.get(prefix, "mA")
+                    base_unit = {"V": "V", "I": "A", "P": "W"}.get(prefix, "A")
 
                     scale_edit = ScaleOffsetEdit(default_scale)
                     scale_edit.setMinimumWidth(38)
@@ -994,7 +994,7 @@ class ChannelConfigViewMixin:
                                     v_vals = self.datalog_data[v_key_int]["values"]
                                     i_vals = self.datalog_data[i_key_int]["values"]
                                     t = self.datalog_data[v_key_int]["time"]
-                                    p_vals = [v * i / 1000.0 for v, i in zip(v_vals, i_vals)]
+                                    p_vals = [v * i for v, i in zip(v_vals, i_vals)]
                                     self.datalog_data[p_key] = {"time": t, "values": p_vals}
                         else:
                             p_key = None

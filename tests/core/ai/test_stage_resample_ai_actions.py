@@ -18,12 +18,12 @@ DT = 20.48e-6
 
 
 def _fake_data(n=2000):
-    y = np.full(n, 5000.0)  # mA
-    y[470:479] = 199000.0
-    y[1000:1004] = 87000.0
-    y += np.random.default_rng(7).normal(0, 300, n)
+    y = np.full(n, 5.0)  # A (SI)
+    y[470:479] = 199.0
+    y[1000:1004] = 87.0
+    y += np.random.default_rng(7).normal(0, 0.3, n)
     return {"CH1 I": {"time": list(np.arange(n) * DT), "values": list(y)},
-            "CH1 V": {"time": list(np.arange(n) * DT), "values": [3300.0] * n}}
+            "CH1 V": {"time": list(np.arange(n) * DT), "values": [3.3] * n}}
 
 
 def _query_handlers(data=None):
@@ -45,9 +45,9 @@ def test_default_channel_and_si_unit():
 def test_params_override_changes_segmentation():
     # 小幅台阶（5A→6A）：默认 beta 切开，大 beta 惩罚超过台阶收益则合并
     n = 2000
-    y = np.full(n, 5000.0)
-    y[1000:] = 6000.0
-    y += np.random.default_rng(3).normal(0, 300, n)
+    y = np.full(n, 5.0)
+    y[1000:] = 6.0
+    y += np.random.default_rng(3).normal(0, 0.3, n)
     data = {"CH1 I": {"time": list(np.arange(n) * DT), "values": list(y)}}
     h = _query_handlers(data=data)
     base = h["resample_waveform_stages"]({"params": {"abs_tol": 0.5}})
@@ -84,7 +84,7 @@ def test_unknown_label_and_no_data():
 
 def test_point_cap_guard():
     n = 60001
-    data = {"CH1 I": {"time": [i * DT for i in range(n)], "values": [5000.0] * n}}
+    data = {"CH1 I": {"time": [i * DT for i in range(n)], "values": [5.0] * n}}
     h = _query_handlers(data=data)
     res = h["resample_waveform_stages"]({})
     assert not res["ok"] and "点数过多" in res["_message"]
@@ -93,7 +93,7 @@ def test_point_cap_guard():
 def test_point_cap_guard_respects_jump():
     # 保护按评估网格点数 n/jump 计：jump 足够大时放行（全波形提取路径）
     n = 60001
-    data = {"CH1 I": {"time": [i * DT for i in range(n)], "values": [5000.0] * n}}
+    data = {"CH1 I": {"time": [i * DT for i in range(n)], "values": [5.0] * n}}
     h = _query_handlers(data=data)
     res = h["resample_waveform_stages"]({"params": {"jump": 2}})
     assert res["ok"] and res["n_points"] == n

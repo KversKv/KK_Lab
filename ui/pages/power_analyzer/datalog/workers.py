@@ -432,11 +432,11 @@ class _DatalogWorker(QObject):
                 if ch in volt_channels and v_list:
                     series = elog_data[f"{ulabel} CH{ch} V".strip()]
                     series["time"].extend(times[:len(v_list)])
-                    series["values"].extend(v * 1000.0 for v in v_list)
+                    series["values"].extend(v for v in v_list)
                 if ch in curr_channels and i_list:
                     series = elog_data[f"{ulabel} CH{ch} I".strip()]
                     series["time"].extend(times[:len(i_list)])
-                    series["values"].extend(i * 1000.0 for i in i_list)
+                    series["values"].extend(i for i in i_list)
                 counters[key] = start_idx + n
 
     def _finalize_elog_units(self, elog_units, elog_data, counters, periods):
@@ -471,22 +471,22 @@ class _DatalogWorker(QObject):
                 t_now = max(0.0, time.time() - capture_start)
                 if ch in volt_channels:
                     try:
-                        value_mv = float(instance.measure_voltage(ch)) * 1000.0
+                        value_v = float(instance.measure_voltage(ch))
                     except Exception as e:
                         self._log_sample_failure(ulabel, ch, "V", e)
                     else:
                         series = all_data[f"{ulabel} CH{ch} V".strip()]
                         series["time"].append(t_now)
-                        series["values"].append(value_mv)
+                        series["values"].append(value_v)
                 if ch in curr_channels:
                     try:
-                        value_ma = float(instance.measure_current(ch)) * 1000.0
+                        value_a = float(instance.measure_current(ch))
                     except Exception as e:
                         self._log_sample_failure(ulabel, ch, "I", e)
                     else:
                         series = all_data[f"{ulabel} CH{ch} I".strip()]
                         series["time"].append(t_now)
-                        series["values"].append(value_ma)
+                        series["values"].append(value_a)
 
     def _log_sample_failure(self, ulabel, ch, kind, err):
         """软件采样逐点容错：输出 OFF / 单次超时只跳过该点，不终止整次录制。"""
@@ -639,11 +639,11 @@ class _DatalogWorker(QObject):
                 if ch in volt_channels:
                     label = f"{ulabel} CH{ch} V".strip()
                     t = [i * sample_period_s for i in range(total_points)]
-                    base_mV = 1200 + ch_global_idx * 600
+                    base_v = 1.2 + ch_global_idx * 0.6
                     values = [
-                        base_mV
-                        + 5 * math.sin(2 * math.pi * 0.3 * ti)
-                        + rng.gauss(0, 3)
+                        base_v
+                        + 0.005 * math.sin(2 * math.pi * 0.3 * ti)
+                        + rng.gauss(0, 0.003)
                         for ti in t
                     ]
                     all_data[label] = {"time": t, "values": values}
@@ -652,11 +652,11 @@ class _DatalogWorker(QObject):
                 if ch in curr_channels:
                     label = f"{ulabel} CH{ch} I".strip()
                     t = [i * sample_period_s for i in range(total_points)]
-                    base_mA = 1780 + ch_global_idx * 120
-                    noise_std = 15 + ch_global_idx * 5
+                    base_a = 1.78 + ch_global_idx * 0.12
+                    noise_std = 0.015 + ch_global_idx * 0.005
                     values = [
-                        base_mA
-                        + 8 * math.sin(2 * math.pi * 0.5 * ti)
+                        base_a
+                        + 0.008 * math.sin(2 * math.pi * 0.5 * ti)
                         + rng.gauss(0, noise_std)
                         for ti in t
                     ]

@@ -216,35 +216,40 @@ def _parse_value_with_unit(text, base_unit=None):
     num = float(m.group(1))
     raw_unit = m.group(2).strip()
 
-    if not raw_unit and base_unit:
-        raw_unit = base_unit
+    if not raw_unit:
+        # 无单位输入沿用旧 UI 习惯：电流/电压/功率默认按 mA/mV/mW 解释
+        if base_unit in ("A", "V", "W"):
+            return num * 1e-3
+        return num
 
     unit = raw_unit.lower().replace('\u00b5', 'u').replace('\u03bc', 'u')
 
     if unit in ("ua", "uv", "uw", "u"):
-        return num * 1e-3
+        return num * 1e-6
     elif unit in ("ma", "mv", "mw", "m"):
-        return num
+        return num * 1e-3
     elif unit in ("a", "v", "w"):
+        return num
+    elif unit in ("ka", "kv", "kw", "k"):
         return num * 1e3
     return num
 
 
 def _unit_for_label(label):
     unit = unit_for_label(label)
-    return unit or "mA"
+    return unit or "A"
 
 
-def _format_value(value_mA):
-    abs_v = abs(value_mA)
-    if abs_v >= 1000:
-        return f"{value_mA / 1000:.3f} A"
-    elif abs_v >= 1:
-        return f"{value_mA:.2f} mA"
+def _format_value(value_a):
+    abs_v = abs(value_a)
+    if abs_v >= 1:
+        return f"{value_a:.3f} A"
+    elif abs_v >= 1e-3:
+        return f"{value_a * 1000:.2f} mA"
     elif abs_v > 0:
-        return f"{value_mA * 1000:.2f} \u00B5A"
+        return f"{value_a * 1e6:.2f} \u00B5A"
     else:
-        return f"0.00 mA"
+        return "0.00 mA"
 
 
 def _format_time(seconds):
@@ -259,6 +264,26 @@ def _format_time(seconds):
 
 
 def _auto_format(value, base_unit):
+    # SI 标准单位输入（V/A/W/Ah/Wh）按量级自适应换算到 µ/m/基准单位
+    SI_UNIT_MAP = {
+        "A": (1e-6, 1e-3, 1.0, "\u00B5A", "mA", "A"),
+        "V": (1e-6, 1e-3, 1.0, "\u00B5V", "mV", "V"),
+        "W": (1e-6, 1e-3, 1.0, "\u00B5W", "mW", "W"),
+        "Ah": (1e-6, 1e-3, 1.0, "\u00B5Ah", "mAh", "Ah"),
+        "Wh": (1e-6, 1e-3, 1.0, "\u00B5Wh", "mWh", "Wh"),
+    }
+    if base_unit in SI_UNIT_MAP:
+        micro, milli, one, u_micro, u_milli, u_base = SI_UNIT_MAP[base_unit]
+        abs_v = abs(value)
+        if abs_v >= one:
+            return f"{value:.4f} {u_base}"
+        elif abs_v >= milli:
+            return f"{value / milli:.4f} {u_milli}"
+        elif abs_v > 0:
+            return f"{value / micro:.4f} {u_micro}"
+        else:
+            return f"0.0000 {u_milli}"
+
     UNIT_MAP = {
         "mA": ("\u00B5A", "mA", "A"),
         "mV": ("\u00B5V", "mV", "V"),
@@ -291,6 +316,13 @@ def _auto_format(value, base_unit):
             return f"0.0000 {units[1]}"
 
 
+def _format_in_unit(value, unit):
+    """格式化已换算到指定展示单位（如 AI 摘要 stat.unit）的数值。"""
+    if unit in ("mA", "mV", "mW", "mAh", "mWh", "C", "J"):
+        return _auto_format(value, unit)
+    return f"{value:.4f} {unit}"
+
+
 def _summary_fmt_time(seconds):
     """摘要图时间/时长紧凑格式化（区别于 _format_time 的 6 位小数）。"""
     abs_v = abs(seconds)
@@ -306,14 +338,14 @@ def _summary_fmt_time(seconds):
 
 
 def _summary_unit_factor(unit):
-    """AI 摘要展示单位 → 内存值（mA/mV/mW）换算到展示值的倍率（与 _pick_scale 互逆）。"""
+    """AI 摘要展示单位 → SI 内存值（V/A/W）换算到展示值的倍率（与 _pick_scale 互逆）。"""
     if not unit:
         return 1.0
     base = unit[-1]
     if base not in "AVW":
         return 1.0
-    threshold = {"m": 1e-3, "u": 1e-6, "n": 1e-9}.get(unit[0], 1.0)
-    return 1.0 / (1000.0 * threshold)
+    threshold = {"m": 1e-3, "u": 1e-6, "\u00b5": 1e-6, "n": 1e-9}.get(unit[0], 1.0)
+    return 1.0 / threshold
 
 
 def _build_summary_stages(times, values, stat, max_stages=None):
@@ -321,8 +353,10 @@ def _build_summary_stages(times, values, stat, max_stages=None):
     if not times or not values:
         return []
     settings = AISettings.load()
+    # 算法阈值/参数按 mX 量纲设计，解析层先把 SI 原始值归一化到 mX
+    work_values = [float(v) * 1000.0 for v in values]
     result = detect_event_result(
-        list(times), list(values),
+        list(times), work_values,
         algo=settings.waveform_event_algo,
         algo_params=settings.waveform_algo_params.get(
             settings.waveform_event_algo, {}
@@ -331,7 +365,7 @@ def _build_summary_stages(times, values, stat, max_stages=None):
     events = result.events
     if max_stages is not None:
         events = events[:max(1, int(max_stages))]
-    factor = _summary_unit_factor(getattr(stat, "unit", ""))
+    factor = _summary_unit_factor(getattr(stat, "unit", "")) / 1000.0
     if not events:
         return [{
             "start": float(times[0]), "end": float(times[-1]),

@@ -233,12 +233,12 @@ class ScaleOffsetEdit(QLineEdit):
             event.accept()
             return
         factor = 1.1 if delta > 0 else 0.9
-        current = _parse_value_with_unit(self.text())
+        base_unit = self.property("base_unit") or "A"
+        current = _parse_value_with_unit(self.text(), base_unit)
         if current is None:
             event.accept()
             return
         new_val = current * factor
-        base_unit = self.property("base_unit") or "mA"
         self.setText(_auto_format(new_val, base_unit))
         self.wheel_adjusted.emit()
         event.accept()

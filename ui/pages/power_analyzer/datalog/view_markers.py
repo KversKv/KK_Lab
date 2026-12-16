@@ -539,7 +539,7 @@ class MarkersViewMixin:
             ch_num, mtype, _ = _parse_ch_label(key)
             ch_is_current = (mtype == "I") if mtype else is_current
             ch_is_power = (mtype == "P") if mtype else False
-            val_unit = "mW" if ch_is_power else ("mA" if ch_is_current else "mV")
+            val_unit = "W" if ch_is_power else ("A" if ch_is_current else "V")
             color_hex = self._color_for_data_label(key)
             parts.append(f"<br><span style='color:{color_hex};'>{_display_label(key)} avg={_auto_format(seg_avg, val_unit)}</span>")
         return "".join(parts)
@@ -952,7 +952,7 @@ class MarkersViewMixin:
             ch_num, mtype, _ = _parse_ch_label(label)
             ch_is_current = (mtype == "I") if mtype else is_current
             ch_is_power = (mtype == "P") if mtype else False
-            val_unit = "mW" if ch_is_power else ("mA" if ch_is_current else "mV")
+            val_unit = "W" if ch_is_power else ("A" if ch_is_current else "V")
 
             values = ch_data["values"]
             if values:
@@ -1046,7 +1046,7 @@ class MarkersViewMixin:
             ch_num, mtype, _ = _parse_ch_label(label)
             ch_is_current = (mtype == "I") if mtype else is_current
             ch_is_power = (mtype == "P") if mtype else False
-            val_unit = "mW" if ch_is_power else ("mA" if ch_is_current else "mV")
+            val_unit = "W" if ch_is_power else ("A" if ch_is_current else "V")
 
             times = ch_data["time"]
             values = ch_data["values"]
@@ -1090,10 +1090,10 @@ class MarkersViewMixin:
                     val_str = _auto_format(seg_max - seg_min, val_unit)
                 elif metric_key == "charge_ah":
                     c = seg_avg * dt / 3600.0
-                    val_str = _auto_format(c, "mWh" if ch_is_power else ("mAh" if ch_is_current else "mWh"))
+                    val_str = _auto_format(c, "Ah" if ch_is_current else "Wh")
                 elif metric_key == "charge_c":
-                    c = seg_avg * dt / 1000.0
-                    val_str = _auto_format(c, "J" if ch_is_power else ("C" if ch_is_current else "J"))
+                    c = seg_avg * dt
+                    val_str = _auto_format(c, "C" if ch_is_current else "J")
                 else:
                     val_str = ""
                 if metric_key == "avg":

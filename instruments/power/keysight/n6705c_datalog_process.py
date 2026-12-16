@@ -6,7 +6,7 @@ from log_config import get_logger
 logger = get_logger(__name__)
 
 
-_MEAS_TYPE_TO_UNIT = {"I": "mA", "V": "mV", "P": "mW"}
+_MEAS_TYPE_TO_UNIT = {"I": "A", "V": "V", "P": "W"}
 _MEAS_TYPE_TO_BASE_UNIT = {"I": "A", "V": "V", "P": "W"}
 
 
@@ -43,10 +43,10 @@ def parse_channel_label(label):
 
 
 def unit_for_label(label):
-    """返回通道显示单位（mA/mV/mW）。
+    """返回通道标准单位（A/V/W）。
 
-    内存值统一为 mA/mV/mW 量纲（电流/电压 ×1000、CSV 导出即工程值），
-    与 Datalog Viewer 显示语义一致。无法识别时返回空串。
+    内存值统一为 SI 标准量纲（V/A/W/s），显示层按量级自适应换算。
+    无法识别时返回空串。
     """
     _, mtype, _ = parse_channel_label(label)
     return _MEAS_TYPE_TO_UNIT.get(mtype, "")
@@ -109,7 +109,7 @@ def parse_csv_text(csv_text, curr_channels, volt_channels, ulabel, sample_period
         logger.info("[Datalog] %s: %d points", label, len(samples))
         if samples:
             t = [idx * sample_period_s for idx, _ in samples]
-            values = [value * 1000.0 for _, value in samples]
+            values = [value for _, value in samples]
             all_data[label] = {"time": t, "values": values}
 
     return all_data
@@ -186,7 +186,7 @@ def parse_dlog_binary(raw_data, curr_channels, volt_channels, ulabel, sample_per
             except ValueError:
                 continue
 
-            values = [values_all[i * num_traces + col_idx] * 1000.0
+            values = [values_all[i * num_traces + col_idx]
                       for i in range(num_samples)]
 
             suffix = "I" if meas_type == "curr" else "V"
@@ -238,7 +238,7 @@ def calc_power_for_ch(all_data, ch, unit_prefix, key_prefix=""):
     if v_label in all_data and i_label in all_data:
         v_samples = paired_samples(all_data[v_label])
         i_vals = dict(paired_samples(all_data[i_label]))
-        p_samples = [(t, v * i_vals[t] / 1000.0) for t, v in v_samples if t in i_vals]
+        p_samples = [(t, v * i_vals[t]) for t, v in v_samples if t in i_vals]
         if p_samples:
             all_data[p_label] = {
                 "time": [t for t, _ in p_samples],
@@ -570,7 +570,7 @@ def import_edlg_file(path):
 
     all_data = {}
     for col_idx, (meas_type, ch) in enumerate(dlog_col_order):
-        values = [values_all[i * num_traces + col_idx] * 1000.0
+        values = [values_all[i * num_traces + col_idx]
                   for i in range(num_samples)]
         suffix = "I" if meas_type == "curr" else "V"
         label = f"CH{ch} {suffix}"
@@ -585,7 +585,7 @@ def import_edlg_file(path):
             if v_label in all_data and i_label in all_data:
                 v_samples = paired_samples(all_data[v_label])
                 i_vals = dict(paired_samples(all_data[i_label]))
-                p_samples = [(t, v * i_vals[t] / 1000.0) for t, v in v_samples if t in i_vals]
+                p_samples = [(t, v * i_vals[t]) for t, v in v_samples if t in i_vals]
                 if p_samples:
                     all_data[f"CH{ch_id} P"] = {
                         "time": [t for t, _ in p_samples],
@@ -661,7 +661,7 @@ def build_marker_dlog_bytes(unit_channels, lo, hi):
     for i in range(num_samples):
         for t_idx, (_, _, info) in enumerate(traces):
             src_idx = window_samples[t_idx][i]
-            flat.append(info["values"][src_idx] / 1000.0)
+            flat.append(info["values"][src_idx])
     out.extend(struct.pack(f">{num_traces * num_samples}f", *flat))
     return bytes(out)
 
@@ -709,7 +709,7 @@ def import_dlog_file(path):
 
     all_data = {}
     for col_idx, (meas_type, ch) in enumerate(dlog_col_order):
-        values = [values_all[i * num_traces + col_idx] * 1000.0
+        values = [values_all[i * num_traces + col_idx]
                   for i in range(num_samples)]
         suffix = "I" if meas_type == "curr" else "V"
         label = f"CH{ch} {suffix}"
@@ -723,7 +723,7 @@ def import_dlog_file(path):
         if v_label in all_data and i_label in all_data:
             v_samples = paired_samples(all_data[v_label])
             i_vals = dict(paired_samples(all_data[i_label]))
-            p_samples = [(t, v * i_vals[t] / 1000.0) for t, v in v_samples if t in i_vals]
+            p_samples = [(t, v * i_vals[t]) for t, v in v_samples if t in i_vals]
             if p_samples:
                 all_data[f"CH{ch_id} P"] = {
                     "time": [t for t, _ in p_samples],

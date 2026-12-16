@@ -49,6 +49,7 @@ from ui.styles import SCROLL_AREA_STYLE
 from ui.widgets.button import SpinningSearchButton
 from ui.pages.power_analyzer.datalog.helpers import (
     _auto_format,
+    _format_in_unit,
     _build_summary_stages,
     _display_label,
     _make_svg_icon,
@@ -1087,8 +1088,8 @@ class LayoutViewMixin:
             curve = plot.plot(times, values, pen=pg.mkPen(color=color, width=1.8))
             curve.setClipToView(True)
             range_text = (
-                f"{_auto_format(raw_min, stat.unit)} ~ "
-                f"{_auto_format(raw_max, stat.unit)}"
+                f"{_format_in_unit(raw_min, stat.unit)} ~ "
+                f"{_format_in_unit(raw_max, stat.unit)}"
             )
             y_center = (band_top + band_bottom) / 2.0
             text_item = pg.TextItem(

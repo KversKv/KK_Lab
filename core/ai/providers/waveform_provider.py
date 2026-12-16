@@ -50,12 +50,23 @@ def _infer_base_unit(label: str) -> str:
     return base_unit_for_label(label)
 
 
+def _to_work_scale(values: list[float], base_unit: str) -> list[float]:
+    """把 SI 内存值（V/A/W）归一化到算法/摘要惯用的 mX 量纲（×1000）。
+
+    算法阈值/参数（如 sleep_floor=0.4mA、PELT 噪声下限）与摘要选档均以
+    mX 量纲为基准；解析层在此统一归一化，保证事件判定与摘要输出前后不变。
+    """
+    if base_unit in ("A", "V", "W"):
+        return [v * 1000.0 for v in values]
+    return values
+
+
 def _pick_scale(values: list[float], base_unit: str) -> tuple[float, str]:
     """按通道整体量级选档，返回 (倍率, 单位字符串)。
 
-    Datalog 内存值统一为「真实值 × 1000」（电流 mA / 电压 mV / 功率 mW）。
-    先把代表幅值（最大绝对值）还原为基本单位下的真实值，再按 SI 前缀选档，
-    使整条通道的所有标量共用同一量纲（避免 avg 用 mA、max 用 A 的混乱）。
+    入参 values 已由 _to_work_scale 归一化为「真实值 × 1000」
+    （电流 mA / 电压 mV / 功率 mW）。先还原为基本单位下的真实值，
+    再按 SI 前缀选档，使整条通道的所有标量共用同一量纲。
     无法识别单位（如时间轴）时不换算。
     """
     if not base_unit:
@@ -343,18 +354,20 @@ def _channel_stat(
     algo: str = "pelt",
     algo_params: dict | None = None,
 ) -> WaveformStat | None:
-    values = channel.get("values") or []
+    raw_values = channel.get("values") or []
     times = channel.get("time") or []
-    if not values:
+    if not raw_values:
         return None
-    if len(times) != len(values):
-        times = list(range(len(values)))
+    if len(times) != len(raw_values):
+        times = list(range(len(raw_values)))
+    base_unit = _infer_base_unit(label)
+    values = _to_work_scale(raw_values, base_unit)
     vmin, vmax, avg, std = _statistics(values)
     sample_period = 0.0
     if len(times) >= 2:
         sample_period = abs(times[1] - times[0])
 
-    factor, unit = _pick_scale(values, _infer_base_unit(label))
+    factor, unit = _pick_scale(values, base_unit)
 
     anomalies = _detect_anomalies(times, values, avg, std, anomaly_sigma)
     gap_s = max(sample_period * 5.0, 5e-4) if sample_period > 0 else 5e-4
@@ -441,19 +454,21 @@ def build_digest(
         if include_downsampled:
             times = channel.get("time") or list(range(stat.point_count))
             values = channel.get("values") or []
-            factor, _ = _pick_scale(values, _infer_base_unit(str(label)))
+            base_unit = _infer_base_unit(str(label))
+            work_values = _to_work_scale(list(values), base_unit)
+            factor, _ = _pick_scale(work_values, base_unit)
             if event_aware:
                 events = detect_event_ranges(
-                    list(times), list(values), algo=algo, algo_params=algo_params,
+                    list(times), work_values, algo=algo, algo_params=algo_params,
                     include_baseline=False,
                 )
                 ds_t, ds_v, density = adaptive_downsample(
-                    list(times), list(values), events, base_points=max_points
+                    list(times), work_values, events, base_points=max_points
                 )
                 stat.density_map = density
             else:
                 ds_t, ds_v = lttb_downsample(
-                    list(times), list(values), max_points
+                    list(times), work_values, max_points
                 )
             downsampled[str(label)] = {
                 "time": [round(x, 6) for x in ds_t],
@@ -528,7 +543,7 @@ def slice_window(
 ) -> dict:
     """第 3 层按需放大：截取 [t0, t1] 时间窗的高分辨率片段。
 
-    返回 {"time": [...], "values": [...]}；超过 max_points 仍做 LTTB 压缩。
+    返回 {"time": [...], "values": [...]}（values 为 SI 标准单位 A/V/W）；超过 max_points 仍做 LTTB 压缩。
     """
     channel = (all_data or {}).get(label)
     if not isinstance(channel, dict):
@@ -566,15 +581,18 @@ def analyze_window_segments(
         return {"label": label, "t0": t0, "t1": t1, "segments": []}
     if len(sel_v) > max_n:
         sel_t, sel_v = lttb_downsample(sel_t, sel_v, max_n)
-    factor, _ = _pick_scale(values, _infer_base_unit(str(label)))
-    _, _, avg, std = _statistics(sel_v)
-    cps = detect_segments_pelt(sel_v, pen=pen, max_n=max_n)
-    bounds = [0] + cps + [len(sel_v)]
+    base_unit = _infer_base_unit(str(label))
+    work_all = _to_work_scale(list(values), base_unit)
+    work_sel = _to_work_scale(sel_v, base_unit)
+    factor, _ = _pick_scale(work_all, base_unit)
+    _, _, avg, std = _statistics(work_sel)
+    cps = detect_segments_pelt(work_sel, pen=pen, max_n=max_n)
+    bounds = [0] + cps + [len(work_sel)]
     seg_ranges = [
         (bounds[i], bounds[i + 1] - 1) for i in range(len(bounds) - 1)
     ]
     segments = segment_features(
-        sel_t, sel_v, seg_ranges, factor=factor, baseline=avg, std=std,
+        sel_t, work_sel, seg_ranges, factor=factor, baseline=avg, std=std,
         max_report=40,
     )
     return {
@@ -657,8 +675,10 @@ def marker_segment_stats(all_data: dict, a: float, b: float) -> dict | None:
         _, sel_v = slice_channel_fast(list(times), list(values), lo, hi)
         if not sel_v:
             continue
-        vmin, vmax, avg, _ = _statistics(sel_v)
-        factor, unit = _pick_scale(sel_v, _infer_base_unit(str(label)))
+        base_unit = _infer_base_unit(str(label))
+        work_sel = _to_work_scale(sel_v, base_unit)
+        vmin, vmax, avg, _ = _statistics(work_sel)
+        factor, unit = _pick_scale(work_sel, base_unit)
         per_channel.append(
             {
                 "label": str(label),

@@ -26,7 +26,7 @@ from instruments.power.keysight.n6705c_datalog_process import (
     paired_samples,
 )
 from ui.pages.power_analyzer import datalog_style as dss
-from ui.pages.power_analyzer.datalog.helpers import _display_label, _parse_ch_label, _sort_key_for_label, _unit_for_label
+from ui.pages.power_analyzer.datalog.helpers import _display_label, _parse_ch_label, _sort_key_for_label
 from ui.pages.power_analyzer.datalog.workers import _StageResampleWorker, _WaveformDigestWorker
 from ui.pages.power_analyzer.power_analyzer_settings_dialog import stage_resample_params
 from ui.widgets.toast_notification import ToastNotification
@@ -437,13 +437,11 @@ class ImportExportViewMixin:
             ch = data.get(label)
             if not ch or not ch.get("time"):
                 continue
-            unit = _unit_for_label(label)
-            factor = 1e-3 if unit in ("mA", "mV", "mW") else 1.0
             channels.append({
                 "label": label,
                 "display": _display_label(label),
                 "time": np.asarray(ch["time"], dtype=float),
-                "values": np.asarray(ch["values"], dtype=float) * factor,
+                "values": np.asarray(ch["values"], dtype=float),
             })
         return channels
 

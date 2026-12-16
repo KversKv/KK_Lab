@@ -260,7 +260,7 @@ class DatalogGuardTests(unittest.TestCase):
             20e-6,
         )
         self.assertEqual(data["CH1 I"]["time"], [0.0, 1.0])
-        self.assertEqual(data["CH1 I"]["values"], [1.0, 3.0])
+        self.assertEqual(data["CH1 I"]["values"], [0.001, 0.003])
 
     def test_empty_csv_import_fails(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -332,19 +332,22 @@ class DatalogGuardTests(unittest.TestCase):
 
     def test_power_channel_time_and_values_stay_equal(self):
         data = {
-            "CH1 V": {"time": [0], "values": [2.0, 3.0]},
-            "CH1 I": {"time": [0, 1], "values": [4.0, 5.0]},
+            "CH1 V": {"time": [0], "values": [0.002, 0.003]},
+            "CH1 I": {"time": [0, 1], "values": [0.004, 0.005]},
         }
         calc_power_for_ch(data, 1, "")
-        self.assertEqual(data["CH1 P"], {"time": [0], "values": [0.008]})
+        self.assertEqual(data["CH1 P"]["time"], [0])
+        self.assertAlmostEqual(data["CH1 P"]["values"][0], 8e-6)
 
     def test_power_channel_pairs_samples_by_timestamp(self):
         data = {
-            "CH1 V": {"time": [0, 1, 2], "values": [2.0, 3.0, 4.0]},
-            "CH1 I": {"time": [1, 2], "values": [5.0, 6.0]},
+            "CH1 V": {"time": [0, 1, 2], "values": [0.002, 0.003, 0.004]},
+            "CH1 I": {"time": [1, 2], "values": [0.005, 0.006]},
         }
         calc_power_for_ch(data, 1, "")
-        self.assertEqual(data["CH1 P"], {"time": [1, 2], "values": [0.015, 0.024]})
+        self.assertEqual(data["CH1 P"]["time"], [1, 2])
+        self.assertAlmostEqual(data["CH1 P"]["values"][0], 1.5e-5)
+        self.assertAlmostEqual(data["CH1 P"]["values"][1], 2.4e-5)
 
 
 if __name__ == "__main__":

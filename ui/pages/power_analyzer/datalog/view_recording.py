@@ -374,12 +374,12 @@ class RecordingViewMixin:
                         v_min = min(values)
                         v_max = max(values)
                         v_range = v_max - v_min
-                        if v_range < 1e-9:
-                            v_range = abs(v_max) * 0.1 if abs(v_max) > 1e-9 else 1.0
+                        if v_range < 1e-12:
+                            v_range = abs(v_max) * 0.1 if abs(v_max) > 1e-12 else 1e-3
                         scale_val = v_range
                         offset_val = (v_max + v_min) / 2.0
 
-                        unit = "mA" if mtype == "I" else ("mW" if mtype == "P" else "mV")
+                        unit = "A" if mtype == "I" else ("W" if mtype == "P" else "V")
                         scale_str = _auto_format(scale_val, unit)
                         offset_str = _auto_format(offset_val, unit)
 

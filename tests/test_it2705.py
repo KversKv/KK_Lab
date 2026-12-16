@@ -451,10 +451,10 @@ def test_datalog_worker_samples_it2705_in_real_units():
     assert finished == [True]
     assert raw_results == [[]]
     data = results[0]
-    assert data["CH1 V"]["values"] == [1500.0]
-    assert data["CH8 V"]["values"] == [8500.0]
-    assert data["CH1 I"]["values"] == [1.0]
-    assert data["CH8 I"]["values"] == [8.0]
+    assert data["CH1 V"]["values"] == [1.5]
+    assert data["CH8 V"]["values"] == [8.5]
+    assert data["CH1 I"]["values"] == [0.001]
+    assert data["CH8 I"]["values"] == [0.008]
     assert all(series["time"][0] >= 0 for series in data.values())
 
 
@@ -512,5 +512,5 @@ def test_datalog_worker_mixes_native_and_software_units(monkeypatch):
     assert raw_results == [[b"native-dlog"]]
     data = results[0]
     assert set(data) == {"A CH1 I", "B CH8 V", "B CH8 I"}
-    assert data["B CH8 V"]["values"] == [3300.0]
-    assert data["B CH8 I"]["values"] == [25.0]
+    assert data["B CH8 V"]["values"] == [3.3]
+    assert data["B CH8 I"]["values"] == [0.025]
