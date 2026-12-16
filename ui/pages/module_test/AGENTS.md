@@ -30,7 +30,7 @@
 
 - **子页懒加载（2026-11，03 §45）**：`QStackedWidget` 占位页 + `_ensure_subpage` 首次选中才构建（初始默认建 LDO）；替换期间 `blockSignals` 防 `currentChanged` 误绑占位页；未构建子页属性为 `None`，外部直引前先 `set_current_test`。
 - **BES LDO / BES DCDC 同名测试项双向同步（硬规则）**：更改任一侧测试项时，必须评估另一侧同名项（共用 `_common.py` 助手的尤其）的流程/参数/判定是否需同步；不同步须说明理由。两侧改动须在同次变更内完成（或明确豁免），并同步更新本文件。
-- Single 页 AI 配置：`item_catalog` 只读；`selected_items` 全量勾选，`item_overrides` / `judge_criteria` 按项替换，校验通过后经 `_store.restore` 回填。
+- Single 页 AI 配置：`item_catalog` 只读；`selected_items` 全量勾选，`item_overrides` / `judge_criteria` 按项替换，`volt_method` 仅允许 `n6705c` / `scope`，校验通过后经 `_store.restore` 回填。
 - **测试条件长短分离**：`DutConfigPanel` 保存完整原文、输入框仅显示 `compact_test_condition()` 摘要；配置与报告保留原文，Runner/聚合目录仅用 48 字符摘要，禁止把完整 AI 条件直接拼入路径。
 - **Single 独立演进**：Single LDO / Single DCDC 各自持有独立 UI 类、Runner、items 注册表与 `single_*` item key，配置和结果按 `single_ldo` / `single_dcdc` 隔离；后续修改 Single 或 BES 具体测试项互不强制同步，仅共享通用框架。两页 `IIC_ENABLED=False`，不创建 I2C 分组 / Module Config 与 Vout Scan；quiescent 直测 Vbat 输入电流，Force CH 隐藏（Single DCDC 同时隐藏 Vin CH）。
 - **单项测试分组**：LDO `ldo_dropout`/`ldo_current_limit` 在 `ldo_test_ui.STANDALONE_ITEMS`（「单项测试」组；「全选」只作用「自动测试序列」组，runner 按 `selected_items` 执行不变）；DCDC 侧豁免（用户指令限定 LDO，且无 dropout 项）。

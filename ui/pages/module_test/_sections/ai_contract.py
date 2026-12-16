@@ -18,7 +18,9 @@ from core.ai.page_contract import (
     CAP_APPLY_CONFIG, CAP_GET_CONFIG, CAP_GET_RESULT, CAP_START_TEST, CAP_STOP_TEST,
 )
 from core.ai.ui_action_registry import UIActionSpec
-from core.module_test._common import validate_selected_items
+from core.module_test._common import (
+    VOLT_METHOD_N6705C, VOLT_METHOD_SCOPE, validate_selected_items,
+)
 from core.module_test.judge import JUDGE_METRICS, JUDGE_OPS
 from core.module_test.param_spec import ParamSpec
 from log_config import get_logger
@@ -153,7 +155,7 @@ class ModuleTestAIContract:
         if self.MODULE_TYPE == "single_ldo":
             numeric["vin_v"] = dut.vin_bias_spin
         unknown = payload.keys() - text_keys - numeric.keys() - {
-            "selected_items", "item_overrides", "judge_criteria", "judge_enabled"}
+            "volt_method", "selected_items", "item_overrides", "judge_criteria", "judge_enabled"}
         if unknown or not payload:
             return False, f"空草案或不可写字段：{sorted(unknown)}"
         before = self.get_test_config()
@@ -164,6 +166,9 @@ class ModuleTestAIContract:
                     raise ValueError(f"{key} 必须是文本")
             if "chip_name" in patch:
                 patch.setdefault("chip_version", before["chip_version"])
+            if ("volt_method" in patch and patch["volt_method"]
+                    not in (VOLT_METHOD_N6705C, VOLT_METHOD_SCOPE)):
+                raise ValueError("volt_method 仅支持 n6705c 或 scope")
             for key in numeric.keys() & patch.keys():
                 value = patch[key]
                 if (not _number(value) or not 0 < value <= numeric[key].maximum()

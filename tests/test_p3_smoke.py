@@ -231,7 +231,7 @@ def test_single_ai_spec_draft_roundtrip(page_cls):
     assert "item_catalog" in get_profile(active)["system_prompt"]
     sweep = {"iload_start_ma": 30, "iload_end_ma": 300, "iload_step_ma": 30}
     changes = {"chip_name": "Demo", "vout_nominal_mv": 1800, "max_iload_ma": 300,
-               "selected_items": [load, line], "judge_enabled": True,
+               "volt_method": "scope", "selected_items": [load, line], "judge_enabled": True,
                "item_overrides": {load: sweep, line: {"vin_start_v": 3, "vin_end_v": 4.2, "vin_step_v": 0.6}},
                "judge_criteria": {line: {"rules": [{"metric": "line_reg_pct", "op": "<=", "v1": 0.5}]}}}
     if prefix == "single_ldo":
@@ -250,11 +250,16 @@ def test_single_ai_spec_draft_roundtrip(page_cls):
     assert page.ai_apply_config({"item_overrides": {line: {"vin_start_v": 3.1}}})[0]
     cfg = read({})
     assert cfg["selected_items"] == [load, line]
+    assert cfg["volt_method"] == "scope"
+    assert page.ai_apply_config({"volt_method": "n6705c"})[0]
+    assert read({})["volt_method"] == "n6705c"
+    cfg = read({})
     assert cfg["item_overrides"][load] == sweep
     assert cfg["max_iload_ma"] == 300 and cfg["vout_nominal_mv"] == 1800
     assert cfg.get("vin_v", sweep.get("vin_v")) == 3.6
     assert evaluate_item(line, cfg["judge_criteria"][line], {"line_reg_pct": 0.6})[0] is False
     for bad in ({"selected_items": ["ldo_load_reg"]}, {"vout_nominal_mv": 6001},
+                {"volt_method": "power"},
                 {"item_overrides": {load: {"iload_step_ma": 0}}},
                 {"item_overrides": {load: {"iload_end_ma": 301}}},
                 {"item_overrides": {line: {"iload_ma": 10}}},
