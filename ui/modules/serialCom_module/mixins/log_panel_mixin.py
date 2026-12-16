@@ -301,7 +301,6 @@ class LogPanelMixin:
         win = _IndependentSerialWindow(
             panel_info,
             parent=None,
-            history=self._sc_send_history,
             display_settings=self._sc_display_settings(),
         )
         win.display_font_zoomed.connect(self._sc_on_display_font_zoomed)
@@ -762,10 +761,13 @@ class LogPanelMixin:
             self._sc_extra_panel_do_disconnect(panel)
 
         panel["config"] = new_config
+        panel["frame"].show_timestamp = bool(new_config.get("show_timestamp", True))
         panel["title_label"].setText(new_config.get("title", "Serial Log"))
         panel["baud_label"].setText(f"Baud rate: {new_config.get('baudrate', '-')}")
         panel["port_label"].setText(f"Port: {new_config.get('port', 'Unconnected')}")
         panel["port_label"].setStyleSheet(status_label_style("error", compact=True))
+        if self._sc_active_extra_panel() is panel:
+            self._sc_sidebar_load_focus()
 
         self._sc_extra_panel_append_log(
             panel,

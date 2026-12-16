@@ -39,14 +39,20 @@ from ui.modules.serialCom_module.file_dialog_memory import last_dir, remember_di
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
     ("2026-12-16", [
-        "Independent windows now inherit HEX, Line by Line, Line Ending, and Show Sent Data settings, and share the 50-command history with the main console.",
+        "Panel Settings is now capped at 500 px with scrollable content and fixed action buttons for smaller screens.",
+        "Panel Settings now includes RX/TX Format, timestamp, line ending, sent-data visibility, and line-by-line controls for extra panels and independent windows.",
+        "Independent window port and baud rate selectors are more compact; Always on Top now switches without flicker or disabling the window close button.",
+        "Independent windows now inherit HEX, Line by Line, Line Ending, and Show Sent Data settings, and keep their own 50-command history across restarts.",
         "Log font, size, word wrap, buffer limit, and default auto-scroll now stay synchronized across all panels and windows; Ctrl zoom in any window updates all and is remembered.",
         "Manual Save now behaves consistently across the main panel, extra panels, and independent windows.",
         "Independent serial windows now provide interactive port and baud rate selectors, full serial Settings, correctly styled Connect/Disconnect buttons, and an Always on Top toggle.",
         "Changing the port or baud rate in a connected independent window now reconnects with the new settings; Always on Top is restored with the window layout.",
         "Independent windows now use the main panel's Port/RX/TX status bar and Send button styling, keep sent text, show full baud rates, and align the Connect button with the selectors.",
     ], [
-        "独立浮窗现在继承 HEX、Line by Line、Line Ending 和 Show Sent Data 设置，并与主控制台共享 50 条指令历史。",
+        "Panel Settings 高度限制为 500px，内容支持滚动，底部操作按钮固定显示，适配小屏幕。",
+        "Panel Settings 新增 RX/TX Format、时间戳、Line Ending、Show Sent Data 和 Line by Line 配置，适用于额外面板与独立浮窗。",
+        "独立浮窗的端口和波特率下拉框更加紧凑；Always on Top 切换不再闪烁，窗口关闭按钮也不会被禁用。",
+        "独立浮窗现在继承 HEX、Line by Line、Line Ending 和 Show Sent Data 设置，并独立保存 50 条指令历史，重开后仍可恢复。",
         "日志字体、字号、自动换行、缓冲行数和默认自动滚动在所有面板与浮窗间保持同步；任一浮窗 Ctrl 缩放会更新全部并持久保存。",
         "主面板、额外面板和独立浮窗的手动 Save 行为现已统一。",
         "独立串口浮窗新增可交互的端口和波特率下拉框、完整串口 Settings、正确样式的 Connect/Disconnect 按钮及窗口置顶开关。",

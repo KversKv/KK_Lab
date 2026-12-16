@@ -41,10 +41,11 @@
 10. **文件对话框目录记忆统一走 `file_dialog_memory.py`**：打开前用 `last_dir(key, default)` / `initial_save_path(key, 默认文件名)` 取初始位置，选中后 `remember_dir/remember_path(key, ...)` 记忆；普通偏好值（如导出格式）用 `last_value/remember_value`；新增文件操作须分配独立 key，禁止自写默认目录逻辑。
 11. **搜索历史记忆**：`SerialLogPanel.filter_history` 类级共享（主/额外/浮窗），`apply_filter` 时记录（去重+50 条封顶）；下拉经 `_FilterHistoryComboBox.showPopup` 同步项（保留当前输入），↑/↓ 导航走组件 eventFilter；持久化键 `filter_history`（persistence_mixin 默认/采集/恢复/重置四处齐备）。
 12. **模态对话框输入时序**：鼠标/键盘输入槽禁止直接同步 `exec()`；整个打开入口经 `QTimer.singleShot(0, self, bound_method)` 投递，防 Windows COM `0x8001010d`（03§48）。
-13. **独立浮窗连接控件**：顶部 Port/Baudrate 下拉在连接态变更须完整断开重连；右键 Settings 复用 `_PanelSettingsDialog`；`always_on_top` 随浮窗 config 持久化，切换 `WindowStaysOnTopHint` 后保存 geometry 并重新 show；状态栏用 `primary`，Send 样式与主面板一致且发送后保留输入。
+13. **独立浮窗连接控件**：顶部 Port/Baudrate 下拉在连接态变更须完整断开重连；右键 Settings 复用 `_PanelSettingsDialog`；`always_on_top` 随浮窗 config 持久化，Windows 运行期切换用 `SetWindowPos` 避免原生窗口重建闪烁，禁直接位取反（会误清 `WindowCloseButtonHint`），非 Windows 回退 `setWindowFlag()`；状态栏用 `primary`，Send 样式与主面板一致且发送后保留输入。
 14. **主窗口 / Independent Window 同步维护**：修改发送区、状态栏、显示/保存、过滤/菜单、串口参数/热插拔或持久化时，必须同时核对主面板、额外内嵌面板和独立浮窗并补回归；同名能力优先下沉 `SerialLogPanel`、共享控件或控制器，禁止只改主窗口导致行为漂移。
-15. **三端共享契约**：发送区/编码与同一 50 条 MRU 走 `controls/send_area.py`（浮窗打开时继承主面板 TX 配置）；手动 Save 走 `SerialSaveController`（主面板保留 temp-file 优先缓冲回调）；本体及日志菜单 QSS 统一 `serial_menu_style()`。禁止恢复浮窗平行实现。
+15. **三端共享契约**：发送区/编码走 `controls/send_area.py`；主面板与各浮窗分别持有 50 条 MRU，浮窗经 config 的 `send_history` 独立持久化（浮窗打开时仅继承主面板 TX 配置）；手动 Save 走 `SerialSaveController`（主面板保留 temp-file 优先缓冲回调）；本体及日志菜单 QSS 统一 `serial_menu_style()`。禁止恢复浮窗平行实现。
 16. **浮窗明确精简项**：Quick Commands、Scripts、Chart、Auto-Baud、NTP、全局焦点路由及主窗口自动/临时保存不要求默认同步；新增例外须在此注明，避免把合理精简误作缺陷。
+17. **Panel Settings RX/TX**：仅放面板级 RX/TX Format、Show Time、Line Ending、Show Sent Data、Line by Line；Auto Flush/System Log 为主面板专属，Show Raw HEX 为全局共享，禁止改成浮窗独立配置。应用后须同步浮窗时间戳与聚焦侧栏。完整设置固定 500px 高、内容滚动且 Apply/Cancel 固定；`name_only` 保持紧凑。
 
 ## 本地文档（按需读）
 

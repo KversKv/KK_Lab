@@ -129,6 +129,7 @@ def test_independent_window_serial_controls_settings_and_pin():
         assert win._baud_combo.currentText() == "921600"
         baud_edit = win._baud_combo.lineEdit()
         assert baud_edit.width() >= baud_edit.fontMetrics().horizontalAdvance("921600"), "波特率首字符会被截断"
+        assert win._port_combo.width() == 92 and win._baud_combo.width() == 124
         assert win._port_combo.height() == win._baud_combo.height() == win._connect_btn.height()
         assert win._panel._toolbar.itemAt(0).widget() is win._port_combo
         assert win._panel._toolbar.itemAt(1).widget() is win._baud_combo
@@ -175,6 +176,8 @@ def test_independent_window_serial_controls_settings_and_pin():
                     "title": "Updated", "port": "COM12", "baudrate": 57600,
                     "databit": 7, "stopbit": "2", "parity": "Even",
                     "flow": "RTS/CTS", "auto_connect": True,
+                    "rx_hex": True, "show_timestamp": False, "tx_hex": True,
+                    "line_ending": "\n", "show_send": False, "line_by_line": True,
                 }
 
         panel_dialogs._PanelSettingsDialog = _FakeSettingsDialog
@@ -185,23 +188,85 @@ def test_independent_window_serial_controls_settings_and_pin():
         assert win._config["databit"] == 7
         assert win._config["parity"] == "Even"
         assert win.is_connected(), "Settings 应用后未按选项重连"
+        assert win._panel.show_timestamp is False
+        win._on_data_received(b"\x01A")
+        win._panel.flush_pending()
+        assert win._panel.all_logs[-1][0] == "[RX] 01 41"
 
+        native_calls = []
+        win._set_native_always_on_top = lambda checked: native_calls.append(checked) or True
+        window_id = int(win.winId())
+
+        def _unexpected_window_flag(*_args):
+            raise AssertionError("运行期置顶切换不应重建原生窗口")
+
+        win.setWindowFlag = _unexpected_window_flag
         geometry = win.geometry()
         win._pin_btn.click()
         app.processEvents()
         assert win._config["always_on_top"] is True
-        assert bool(win.windowFlags() & Qt.WindowStaysOnTopHint)
+        assert native_calls == [True]
+        assert int(win.winId()) == window_id
         assert win.isVisible() and win.geometry() == geometry
         win._pin_btn.click()
         app.processEvents()
         assert win._config["always_on_top"] is False
-        assert not bool(win.windowFlags() & Qt.WindowStaysOnTopHint)
+        assert native_calls == [True, False]
+        assert int(win.winId()) == window_id
+        assert win.isVisible() and win.geometry() == geometry
+        assert bool(win.windowFlags() & Qt.WindowCloseButtonHint), "取消置顶后关闭按钮被禁用"
+        assert win.close() and not win.isVisible()
     finally:
         win.close()
         win.deleteLater()
         panel_dialogs._PanelSettingsDialog = old_dialog
         isw.DEBUG_MOCK = old_mock
         app.processEvents()
+
+
+def test_panel_settings_rx_tx_config():
+    from ui.modules.serialCom_module.dialogs.panel_dialogs import _PanelSettingsDialog
+
+    app = _ensure_app()
+    parent = QWidget()
+    dlg = _PanelSettingsDialog({
+        "title": "RX TX", "port": "COM7", "baudrate": 115200,
+        "rx_hex": True, "show_timestamp": False, "tx_hex": True,
+        "line_ending": "\n", "show_send": False, "line_by_line": True,
+    }, parent=parent)
+    assert dlg._rx_hex_toggle.value() == "HEX"
+    assert not dlg._show_time_cb.isChecked()
+    assert dlg._tx_hex_toggle.value() == "HEX"
+    assert dlg._ending_combo.currentData() == "\n"
+    assert not dlg._show_send_cb.isChecked()
+    assert dlg._line_by_line_cb.isChecked()
+    assert dlg.height() == 500
+    assert dlg._settings_scroll is not None
+    dlg.show()
+    app.processEvents()
+    assert dlg._settings_scroll.widget().sizeHint().height() > dlg._settings_scroll.viewport().height()
+
+    dlg._rx_hex_toggle.set_value("ASCII")
+    dlg._show_time_cb.setChecked(True)
+    dlg._tx_hex_toggle.set_value("ASCII")
+    dlg._ending_combo.setCurrentIndex(dlg._ending_combo.findData("\r"))
+    dlg._show_send_cb.setChecked(True)
+    dlg._line_by_line_cb.setChecked(False)
+    cfg = dlg.get_config()
+    assert cfg["rx_hex"] is False and cfg["show_timestamp"] is True
+    assert cfg["tx_hex"] is False and cfg["line_ending"] == "\r"
+    assert cfg["show_send"] is True and cfg["line_by_line"] is False
+
+    name_only = _PanelSettingsDialog({"title": "Primary"}, parent=parent, name_only=True)
+    assert not hasattr(name_only, "_rx_hex_toggle")
+    assert name_only._settings_scroll is None
+    name_only.adjustSize()
+    assert name_only.height() < 500
+    assert name_only.get_config()["title"] == "Primary"
+    dlg.deleteLater()
+    name_only.deleteLater()
+    parent.deleteLater()
+    app.processEvents()
 
 
 def test_top_controls_follow_focus():
@@ -412,6 +477,7 @@ def test_multipanel_layout_persist_restore():
         "title": "W1", "port": "COM7", "baudrate": 921600,
         "databit": 8, "stopbit": "1", "parity": "None", "flow": "None",
         "auto_connect": False, "independent_window": True, "always_on_top": True,
+        "send_history": ["W1_ONLY"],
     }
     w1._sc_open_independent_window(cfg_win)
     win1 = w1._sc_independent_windows[-1]
@@ -437,6 +503,7 @@ def test_multipanel_layout_persist_restore():
     assert geo and (geo["x"], geo["y"], geo["width"], geo["height"]) == (gx, gy, gw, gh), "浮窗几何采集错误"
     assert state["independent_windows"][0]["connected"] is True, "浮窗连接态采集错误"
     assert state["independent_windows"][0]["always_on_top"] is True, "浮窗置顶状态未采集"
+    assert state["independent_windows"][0]["send_history"] == ["W1_ONLY"], "浮窗独立发送历史未采集"
 
     w1.close_serial()
     for win in list(w1._sc_independent_windows):
@@ -474,6 +541,8 @@ def test_multipanel_layout_persist_restore():
     assert rw._config.get("auto_connect") is False, "浮窗不应在构造时自行连接"
     assert not rw.is_connected(), "恢复浮窗不应自动回连"
     assert rw._config.get("always_on_top") is True, "浮窗置顶状态未恢复"
+    assert rw._send_area.history == ["W1_ONLY"], "浮窗独立发送历史未恢复"
+    assert rw._send_area.history is not w2._sc_send_history, "浮窗不应引用主窗口发送历史"
     assert bool(rw.windowFlags() & Qt.WindowStaysOnTopHint), "恢复浮窗未应用窗口置顶标志"
 
     for win in list(w2._sc_independent_windows):
@@ -670,18 +739,23 @@ def test_shared_send_encoding_history_and_show_send():
     old_mock = isw.DEBUG_MOCK
     isw.DEBUG_MOCK = True
     app = _ensure_app()
-    history = []
-    win = isw._IndependentSerialWindow({
+    main_history = ["MAIN_ONLY"]
+    config = {
         "title": "Send", "port": "COM1", "baudrate": 115200,
         "tx_hex": True, "line_by_line": True, "show_send": False,
-    }, history=history)
+        "send_history": ["WINDOW_OLD"],
+    }
+    win = isw._IndependentSerialWindow(config)
     try:
+        assert win._send_area.history == ["WINDOW_OLD"]
+        assert win._send_area.history is not main_history
         win._send_input.setText("01 02\\nAA")
         win._on_send()
         assert win._panel.tx_bytes == 3
         assert not any("[TX]" in raw for raw, _html, _no in win._panel.all_logs)
-        assert history == ["01 02\\nAA"]
-        assert win._send_area.history is history
+        assert main_history == ["MAIN_ONLY"]
+        assert win._send_area.history == ["01 02\\nAA", "WINDOW_OLD"]
+        assert config["send_history"] == win._send_area.history
 
         win._config.update(tx_hex=False, line_by_line=False, show_send=True, line_ending="\n")
         win._send_input.setText("AT")
@@ -692,8 +766,8 @@ def test_shared_send_encoding_history_and_show_send():
 
         for index in range(60):
             win._send_area.record_history(f"CMD{index}")
-        assert len(history) == 50
-        assert history[0] == "CMD59" and history[-1] == "CMD10"
+        assert len(win._send_area.history) == 50
+        assert win._send_area.history[0] == "CMD59" and win._send_area.history[-1] == "CMD10"
     finally:
         win.close()
         win.deleteLater()
@@ -828,6 +902,7 @@ def _run_standalone():
     for name, fn in [
         ("test_independent_window_buttons_and_autoscroll", test_independent_window_buttons_and_autoscroll),
         ("test_independent_window_serial_controls_settings_and_pin", test_independent_window_serial_controls_settings_and_pin),
+        ("test_panel_settings_rx_tx_config", test_panel_settings_rx_tx_config),
         ("test_top_controls_follow_focus", test_top_controls_follow_focus),
         ("test_multipanel_layout_persist_restore", test_multipanel_layout_persist_restore),
         ("test_filter_incremental_updates_and_fast_restore", test_filter_incremental_updates_and_fast_restore),

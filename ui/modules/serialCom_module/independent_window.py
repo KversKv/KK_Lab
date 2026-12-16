@@ -1,9 +1,12 @@
 # -*- coding: utf-8 -*-
 """_IndependentSerialWindow — 独立串口浮窗（原 serialCom_module_frame.py 拆出）。"""
 
+import ctypes
 import os
 import re
+import sys
 
+from ctypes import wintypes
 from datetime import datetime
 from PySide6.QtWidgets import (
     QDialog,
@@ -33,6 +36,7 @@ from ui.modules.serialCom_module.serial_style import (
     _CLR_BORDER,
     _CLR_BORDER_HOVER,
     _CLR_INPUT_TEXT,
+    _CLR_RX,
     _CLR_TEXT_BTN_LOG,
     _UI_FONT,
     SerialDarkComboBox,
@@ -52,7 +56,7 @@ class _IndependentSerialWindow(QWidget):
     connection_changed = Signal()
     display_font_zoomed = Signal(int)
 
-    def __init__(self, config: dict, parent=None, history=None, display_settings=None):
+    def __init__(self, config: dict, parent=None, display_settings=None):
         super().__init__(parent)
         self._config = config
         self._conn = None
@@ -78,6 +82,7 @@ class _IndependentSerialWindow(QWidget):
             show_save_button=True,
             status_bar="primary",
             max_lines=5000,
+            show_timestamp=bool(config.get("show_timestamp", True)),
             notify_on_copy_export=True,
         )
         self._save_handle = None
@@ -88,7 +93,7 @@ class _IndependentSerialWindow(QWidget):
 
         self._port_combo = SerialDarkComboBox()
         self._port_combo.setEditable(True)
-        self._port_combo.setFixedSize(116, 28)
+        self._port_combo.setFixedSize(92, 28)
         self._port_combo.setToolTip("Serial port")
         self._reload_port_list()
         self._port_combo.activated.connect(self._on_connection_controls_changed)
@@ -97,7 +102,7 @@ class _IndependentSerialWindow(QWidget):
 
         self._baud_combo = SerialDarkComboBox()
         self._baud_combo.setEditable(True)
-        self._baud_combo.setFixedSize(148, 28)
+        self._baud_combo.setFixedSize(124, 28)
         self._baud_combo.setToolTip("Baud rate")
         for baud in (
             "9600", "19200", "38400", "57600", "115200", "230400",
@@ -108,6 +113,17 @@ class _IndependentSerialWindow(QWidget):
         self._baud_combo.activated.connect(self._on_connection_controls_changed)
         self._baud_combo.lineEdit().editingFinished.connect(self._on_connection_controls_changed)
         self._panel.add_toolbar_leading(self._baud_combo)
+
+        for combo, name in (
+            (self._port_combo, "independentPortCombo"),
+            (self._baud_combo, "independentBaudCombo"),
+        ):
+            combo.setObjectName(name)
+            combo.setStyleSheet(combo.styleSheet() + f"""
+                QComboBox#{name} {{ padding: 4px 16px 4px 4px; font-size: 12px; }}
+                QComboBox#{name}::drop-down {{ width: 16px; }}
+                QComboBox#{name} QLineEdit {{ font-size: 12px; }}
+            """)
 
         self._connect_btn = QPushButton("Connect")
         self._connect_btn.setCursor(Qt.PointingHandCursor)
@@ -135,7 +151,10 @@ class _IndependentSerialWindow(QWidget):
 
         from ui.modules.serialCom_module.controls.send_area import SerialSendArea
 
-        self._send_area = SerialSendArea(history=history)
+        history = config.get("send_history", [])
+        if not isinstance(history, list):
+            history = []
+        self._send_area = SerialSendArea(history=[str(item) for item in history][:50])
         self._send_input = self._send_area.send_input
         self._send_input.setFixedHeight(34)
         self._send_btn = self._send_area.send_btn
@@ -236,6 +255,7 @@ class _IndependentSerialWindow(QWidget):
         self._config.update(new_config)
         self._config["independent_window"] = True
         self._sync_config_controls()
+        self._panel.show_timestamp = bool(self._config.get("show_timestamp", True))
         self.setWindowTitle(f"Serial Console - {self._config.get('title', 'Serial Log')}")
         self._append_system(
             f"[INFO] Settings updated: {self._config.get('port', 'N/A')} @ "
@@ -249,20 +269,38 @@ class _IndependentSerialWindow(QWidget):
         icon_path = os.path.join(get_resource_base(), "resources", "icons_svg", "window", "pin.svg")
         self._pin_btn.setIcon(tinted_svg_icon(icon_path, color, 14))
 
+    def _set_native_always_on_top(self, enabled: bool) -> bool:
+        try:
+            user32 = ctypes.WinDLL("user32", use_last_error=True)
+            set_window_pos = user32.SetWindowPos
+            set_window_pos.argtypes = [
+                wintypes.HWND, wintypes.HWND, ctypes.c_int, ctypes.c_int,
+                ctypes.c_int, ctypes.c_int, wintypes.UINT,
+            ]
+            set_window_pos.restype = wintypes.BOOL
+            inserted_after = wintypes.HWND(-1 if enabled else -2)
+            result = set_window_pos(
+                wintypes.HWND(int(self.winId())), inserted_after,
+                0, 0, 0, 0, 0x0001 | 0x0002 | 0x0010,
+            )
+            if not result:
+                raise ctypes.WinError(ctypes.get_last_error())
+            return True
+        except OSError:
+            logger.warning("Failed to change independent window topmost state", exc_info=True)
+            return False
+
     def _on_pin_toggled(self, checked):
         self._config["always_on_top"] = bool(checked)
         self._update_pin_icon()
-        flags = self.windowFlags()
-        if checked:
-            flags |= Qt.WindowStaysOnTopHint
-        else:
-            flags &= ~Qt.WindowStaysOnTopHint
-        if flags == self.windowFlags():
+        if sys.platform == "win32" and self._set_native_always_on_top(bool(checked)):
+            return
+        if bool(self.windowFlags() & Qt.WindowStaysOnTopHint) == bool(checked):
             return
         geometry = self.geometry()
         was_visible = self.isVisible()
         was_maximized = self.isMaximized()
-        self.setWindowFlags(flags)
+        self.setWindowFlag(Qt.WindowStaysOnTopHint, checked)
         self.setGeometry(geometry)
         if was_visible:
             if was_maximized:
@@ -391,6 +429,7 @@ class _IndependentSerialWindow(QWidget):
             except Exception as e:
                 self._append_system(f"[ERROR] Send failed: {e}")
         self._send_area.record_history(text)
+        self._config["send_history"] = list(self._send_area.history)
 
     def apply_display_settings(self, settings):
         if "display_font" in settings or "display_font_size" in settings:
@@ -427,7 +466,13 @@ class _IndependentSerialWindow(QWidget):
         return stopped
 
     def _on_data_received(self, data: bytes):
-        self._panel.append_rx_data(data)
+        if self._config.get("rx_hex", False):
+            self._panel.add_rx_bytes(len(data))
+            display = data.hex(" ")
+            if display:
+                self._panel.append_log(f"[RX] {display}", _CLR_RX)
+        else:
+            self._panel.append_rx_data(data)
 
     # --- 保存到文件（与主面板语义一致：先写已有缓冲，再持续追加） ---
 

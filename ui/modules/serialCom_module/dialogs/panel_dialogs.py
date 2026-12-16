@@ -3,22 +3,30 @@
 
 from PySide6.QtWidgets import (
     QCheckBox,
+    QFrame,
     QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
 )
 from PySide6.QtCore import Qt
 from debug_config import DEBUG_MOCK
 from core.serial_io.serial_backend import list_serial_ports
 from ui.modules.serialCom_module.serial_style import (
+    SERIAL_SCROLLBAR_STYLE,
     SerialDarkComboBox,
     _DLG_STYLE,
     add_serial_port_item,
     dialog_line_edit_style,
+    section_card_style,
+    transparent_scroll_area_style,
 )
 from ui.modules.serialCom_module.widgets import _FramelessChromeDialog
+from ui.modules.serialCom_module.controls.mini_slide_toggle import _MiniSlideToggle
 
 class _AddLogPanelDialog(_FramelessChromeDialog):
 
@@ -172,6 +180,21 @@ class _PanelSettingsDialog(_FramelessChromeDialog):
 
         root = self._content
         root.setSpacing(12)
+        self._settings_scroll = None
+        if not name_only:
+            scroll = QScrollArea()
+            scroll.setWidgetResizable(True)
+            scroll.setFrameShape(QFrame.NoFrame)
+            scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+            scroll.setStyleSheet(transparent_scroll_area_style() + SERIAL_SCROLLBAR_STYLE)
+            settings_host = QWidget()
+            settings_layout = QVBoxLayout(settings_host)
+            settings_layout.setContentsMargins(0, 0, 4, 0)
+            settings_layout.setSpacing(12)
+            scroll.setWidget(settings_host)
+            root.addWidget(scroll, 1)
+            root = settings_layout
+            self._settings_scroll = scroll
 
         title = QLabel("Rename Panel" if name_only else "Serial Port Settings")
         title.setObjectName("dlgSectionTitle")
@@ -286,6 +309,75 @@ class _PanelSettingsDialog(_FramelessChromeDialog):
         self._auto_connect_cb.setVisible(not name_only)
         root.addWidget(self._auto_connect_cb)
 
+        if not name_only:
+            rx_section = QFrame()
+            rx_section.setObjectName("scSectionCard")
+            rx_section.setStyleSheet(section_card_style())
+            rx_layout = QVBoxLayout(rx_section)
+            rx_layout.setContentsMargins(12, 10, 12, 12)
+            rx_layout.setSpacing(8)
+            rx_title = QLabel("RX CONFIG")
+            rx_title.setObjectName("dlgSectionTitle")
+            rx_layout.addWidget(rx_title)
+
+            rx_format_row = QHBoxLayout()
+            rx_format_row.addWidget(QLabel("Format"))
+            rx_format_row.addStretch()
+            self._rx_hex_toggle = _MiniSlideToggle("ASCII", "HEX")
+            self._rx_hex_toggle.set_value("HEX" if current_config.get("rx_hex", False) else "ASCII")
+            rx_format_row.addWidget(self._rx_hex_toggle)
+            rx_layout.addLayout(rx_format_row)
+
+            self._show_time_cb = QCheckBox("Show Time (ms)")
+            self._show_time_cb.setChecked(bool(current_config.get("show_timestamp", True)))
+            rx_layout.addWidget(self._show_time_cb)
+            root.addWidget(rx_section)
+
+            tx_section = QFrame()
+            tx_section.setObjectName("scSectionCard")
+            tx_section.setStyleSheet(section_card_style())
+            tx_layout = QVBoxLayout(tx_section)
+            tx_layout.setContentsMargins(12, 10, 12, 12)
+            tx_layout.setSpacing(8)
+            tx_title = QLabel("TX CONFIG")
+            tx_title.setObjectName("dlgSectionTitle")
+            tx_layout.addWidget(tx_title)
+
+            tx_format_row = QHBoxLayout()
+            tx_format_row.addWidget(QLabel("Format"))
+            tx_format_row.addStretch()
+            self._tx_hex_toggle = _MiniSlideToggle("ASCII", "HEX")
+            self._tx_hex_toggle.set_value("HEX" if current_config.get("tx_hex", False) else "ASCII")
+            tx_format_row.addWidget(self._tx_hex_toggle)
+            tx_layout.addLayout(tx_format_row)
+
+            ending_row = QHBoxLayout()
+            ending_row.addWidget(QLabel("Line Ending"))
+            ending_row.addStretch()
+            self._ending_combo = SerialDarkComboBox()
+            self._ending_combo.setFixedSize(92, 26)
+            for label, value in (
+                ("\\r\\n", "\r\n"), ("\\n", "\n"), ("\\r", "\r"),
+                ("\\n\\r", "\n\r"), ("None", ""),
+            ):
+                self._ending_combo.addItem(label, value)
+            line_ending = current_config.get("line_ending", "\r\n")
+            for i in range(self._ending_combo.count()):
+                if (self._ending_combo.itemData(i) or "") == line_ending:
+                    self._ending_combo.setCurrentIndex(i)
+                    break
+            ending_row.addWidget(self._ending_combo)
+            tx_layout.addLayout(ending_row)
+
+            self._show_send_cb = QCheckBox("Show Sent Data")
+            self._show_send_cb.setChecked(bool(current_config.get("show_send", True)))
+            tx_layout.addWidget(self._show_send_cb)
+            self._line_by_line_cb = QCheckBox("Line by Line")
+            self._line_by_line_cb.setChecked(bool(current_config.get("line_by_line", False)))
+            tx_layout.addWidget(self._line_by_line_cb)
+            root.addWidget(tx_section)
+
+        root = self._content
         root.addSpacing(4)
 
         btn_row = QHBoxLayout()
@@ -308,6 +400,8 @@ class _PanelSettingsDialog(_FramelessChromeDialog):
         root.addLayout(btn_row)
 
         self.setFixedWidth(508)
+        if not name_only:
+            self.setFixedHeight(500)
 
     def get_config(self):
         port_text = self._port_combo.currentText()
@@ -316,7 +410,7 @@ class _PanelSettingsDialog(_FramelessChromeDialog):
             baudrate = int(self._baud_combo.currentText().strip())
         except ValueError:
             baudrate = 115200
-        return {
+        config = {
             "title": self._title_edit.text().strip() or "Serial Log",
             "port": port,
             "baudrate": baudrate,
@@ -326,3 +420,13 @@ class _PanelSettingsDialog(_FramelessChromeDialog):
             "flow": self._flow_combo.currentText(),
             "auto_connect": self._auto_connect_cb.isChecked(),
         }
+        if hasattr(self, "_rx_hex_toggle"):
+            config.update({
+                "rx_hex": self._rx_hex_toggle.value() == "HEX",
+                "show_timestamp": self._show_time_cb.isChecked(),
+                "tx_hex": self._tx_hex_toggle.value() == "HEX",
+                "line_ending": self._ending_combo.currentData() or "",
+                "show_send": self._show_send_cb.isChecked(),
+                "line_by_line": self._line_by_line_cb.isChecked(),
+            })
+        return config
