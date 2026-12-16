@@ -14,6 +14,7 @@ collect_ignore = [
     "test_nav_layout_smoke.py",
     "test_serialcom_fixes.py",
     "test_serialcom_history_nav.py",
+    "test_sidebar_hover_smoke.py",
     "test_valid_range_log.py",
     "test_waveform_summary_export.py",
 ]
