@@ -33,7 +33,8 @@ assert mw._compact_view is True
 assert page._compact_view_active is True
 assert mw._compact_active_page is page
 assert mw.top_bar.compact_page_nav.isVisible()
-assert not mw.top_bar._title_label.isVisible()
+assert mw.top_bar._icon_label.isVisible()
+assert mw.top_bar._title_label.isVisible()
 assert mw.top_bar.compact_page_buttons["oscilloscope"].isChecked()
 
 

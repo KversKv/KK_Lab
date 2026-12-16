@@ -31,6 +31,19 @@ def main():
         compact_btn = win.top_bar.compact_view_button
         assert compact_btn.isVisible(), "analyser tab 下 compact 按钮应可见"
 
+        compact_btn.setChecked(True)
+        app.processEvents()
+        assert win.top_bar._icon_label.isVisible()
+        assert win.top_bar._title_label.isVisible()
+        assert not suite._title_bar.isVisible()
+        assert not suite._title_bar_separator.isVisible()
+        compact_btn.setChecked(False)
+        app.processEvents()
+        assert win.top_bar._icon_label.isVisible()
+        assert win.top_bar._title_label.isVisible()
+        assert suite._title_bar.isVisible()
+        assert suite._title_bar_separator.isVisible()
+
         # 切到 datalog tab
         suite.switch_page("datalog")
         assert win.current_instrument_ui == "datalog", win.current_instrument_ui

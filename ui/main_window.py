@@ -1239,6 +1239,9 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         else:
             btn.setToolTip("最小视图（仅 Quick Setup）")
         if self._compact_view and supported:
+            suite = getattr(self, "n6705c_suite_ui", None)
+            if suite is not None:
+                suite.set_compact_mode(key == "power_analyser")
             top_bar.set_current_compact_page(key)
             page = self._get_compact_page()
             if page is not None and page is not self._compact_active_page:
@@ -1296,6 +1299,9 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         if checked == self._compact_view:
             return
         self._compact_view = checked
+        suite = getattr(self, "n6705c_suite_ui", None)
+        if suite is not None:
+            suite.set_compact_mode(checked and self.current_instrument_ui == "power_analyser")
         if checked:
             page = self._get_compact_page()
             self._compact_active_page = page

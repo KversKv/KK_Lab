@@ -578,10 +578,10 @@ class N6705CSuiteWindow(QWidget):
         self._title_bar.capture_button.clicked.connect(self._on_capture_current_page)
         root_layout.addWidget(self._title_bar)
 
-        title_bar_separator = QFrame(self)
-        title_bar_separator.setObjectName("suiteTitleBarBottomSeparator")
-        title_bar_separator.setFixedHeight(1)
-        title_bar_separator.setStyleSheet("""
+        self._title_bar_separator = QFrame(self)
+        self._title_bar_separator.setObjectName("suiteTitleBarBottomSeparator")
+        self._title_bar_separator.setFixedHeight(1)
+        self._title_bar_separator.setStyleSheet("""
             QFrame#suiteTitleBarBottomSeparator {
                 background-color: rgba(255, 255, 255, 15);
                 border: none;
@@ -590,7 +590,7 @@ class N6705CSuiteWindow(QWidget):
                 padding: 0px;
             }
         """)
-        root_layout.addWidget(title_bar_separator)
+        root_layout.addWidget(self._title_bar_separator)
 
         self._stack = QStackedWidget(self)
         self._stack.setObjectName("suiteContentStack")
@@ -672,6 +672,10 @@ class N6705CSuiteWindow(QWidget):
             if page is self._stack.currentWidget():
                 return key
         return None
+
+    def set_compact_mode(self, compact):
+        self._title_bar.setVisible(not compact)
+        self._title_bar_separator.setVisible(not compact)
 
     # ---- 一键截图：当前页 get_capture_pixmap() → 系统剪贴板 ----
     def get_capture_pixmap(self):

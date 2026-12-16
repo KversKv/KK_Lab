@@ -37,6 +37,10 @@ def check_full_view(win):
     check("页面完整：Quick Setup", page.batch_tools_panel.isVisible())
     check("页面完整：consumption 区", page.consumption_test_panel.isVisible())
     check("左导航可见", win.left_nav.isVisible())
+    check("主顶栏图标可见", win.top_bar._icon_label.isVisible())
+    check("主顶栏 KK LAB 可见", win.top_bar._title_label.isVisible())
+    check("套件切换栏可见", win.n6705c_suite_ui._title_bar.isVisible())
+    check("套件切换栏分割线可见", win.n6705c_suite_ui._title_bar_separator.isVisible())
 
 
 def check_compact_view(win):
@@ -61,6 +65,10 @@ def check_compact_view(win):
         check("Quick Setup 未连接时保持折叠", page.batch_collapsed)
     check("页面仅 Quick Setup：consumption 区隐藏", not page.consumption_test_panel.isVisible())
     check("左导航隐藏", not win.left_nav.isVisible())
+    check("主顶栏图标保留", win.top_bar._icon_label.isVisible())
+    check("主顶栏 KK LAB 保留", win.top_bar._title_label.isVisible())
+    check("套件 Analyser/Datalog 切换栏隐藏", not win.n6705c_suite_ui._title_bar.isVisible())
+    check("套件切换栏分割线隐藏", not win.n6705c_suite_ui._title_bar_separator.isVisible())
 
 
 def run(win):

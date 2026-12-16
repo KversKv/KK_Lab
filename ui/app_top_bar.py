@@ -324,8 +324,8 @@ class AppTopBar(QWidget):
         ]
 
     def set_compact_mode(self, compact, current_page):
-        self._icon_label.setVisible(not compact)
-        self._title_label.setVisible(not compact)
+        self._icon_label.setVisible(True)
+        self._title_label.setVisible(True)
         self.compact_page_nav.setVisible(compact)
         if compact:
             self.set_current_compact_page(current_page)
