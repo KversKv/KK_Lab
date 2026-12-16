@@ -7,12 +7,12 @@
     WaveformAlgorithm   算法抽象基类（name/kind/params_cls + run()）。
 
 注册表（registry）：get("名字") 取算法，available(kind) 列同类做参数对照。
-导入本包即触发各算法 @register（swed/stalta/pelt）。
+导入本包即触发各算法 @register（pelt/swed/stalta）。
 
 已注册算法：
     swed   （event）   Sliding-Window Event Detection（睡眠门限 + 相对回落）。
     stalta （event）   STA-LTA 能量比 + MAD 闸门（迁移自 waveform_provider）。
-    pelt   （segment） PELT 均值变点 + 段形态分类（迁移自 waveform_provider）。
+    pelt   （event）   LTTB 保形降采样 + PELT 均值变点 + 段形态分类。
 
 降采样（downsample）：LTTB / adaptive_downsample（函数式，非算法对象）。
 """

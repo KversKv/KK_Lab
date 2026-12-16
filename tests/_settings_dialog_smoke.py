@@ -26,8 +26,12 @@ def test_settings_roundtrip():
 
 
 def test_waveform_params():
-    p = m.waveform_summary_params()
-    assert p["max_stages"] >= 1 and p["lttb_threshold"] >= 100 and p["pelt_max_n"] >= 100
+    from core.ai.algorithms import PeltParams
+    from core.ai.config import AISettings
+
+    p = PeltParams()
+    assert AISettings().waveform_event_algo == "pelt"
+    assert p.max_report == 40 and p.lttb_threshold == 3000 and p.max_n == 4000
     print("waveform params OK:", p)
 
 
@@ -65,6 +69,13 @@ def test_dialog_construction():
     edit._on_save()
     dev = edit.result_device()
     assert dev["visa_resource"] == "TCPIP0::10.0.0.5::hislip0::INSTR"
+    # 波形算法局部重置：恢复 pelt 与默认参数，不影响其它页设置
+    dialog._wave_param_editors["lttb_threshold"].setValue(1234)
+    dialog._wave_reset_defaults_btn.click()
+    assert dialog._wave_algo_combo.currentData() == "pelt"
+    assert dialog._wave_param_editors["lttb_threshold"].value() == 3000
+    assert dialog._wave_param_editors["max_n"].value() == 4000
+    assert dialog._wave_param_editors["max_report"].value() == 40
     # 应用（无主页面联动，应正常落盘）
     assert dialog._apply_all()
     dialog.deleteLater()

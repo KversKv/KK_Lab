@@ -10,16 +10,19 @@ C3：segment_features 对每段算 均值/峰值/峰均比/宽度/上升/积分�
 from __future__ import annotations
 
 import math
+from bisect import bisect_left
 from dataclasses import dataclass
 
 from core.ai.algorithms.base import (
+    Event,
+    EventResult,
     Segment,
-    SegmentResult,
     Signal,
     WaveformAlgorithm,
     statistics,
     trapezoid,
 )
+from core.ai.algorithms.downsample import lttb_downsample
 from core.ai.algorithms.registry import register
 
 try:
@@ -33,8 +36,9 @@ except ImportError:  # pragma: no cover
 
 @dataclass
 class PeltParams:
-    """PELT 参数。"""
+    """LTTB + PELT 参数，默认值与原 Waveform Summary 一致。"""
 
+    lttb_threshold: int = 3000
     pen: float = 6.0
     min_size: int = 3
     max_n: int = 4000
@@ -178,34 +182,107 @@ def segment_features(
 @register
 class PeltAlgorithm(WaveformAlgorithm):
     name = "pelt"
-    kind = "segment"
+    kind = "event"
     params_cls = PeltParams
 
-    def run(self, signal: Signal, params: PeltParams | None = None) -> SegmentResult:
+    def run(self, signal: Signal, params: PeltParams | None = None) -> EventResult:
         params = params or PeltParams()
-        times = signal.times
-        values = signal.values
+        times = list(signal.times)
+        values = list(signal.values)
         if not values:
-            return SegmentResult(segments=[], info={"algorithm": self.name})
+            return EventResult(events=[], info={"algorithm": self.name})
+
+        if len(values) > params.lttb_threshold:
+            ds_t, ds_v = lttb_downsample(times, values, params.lttb_threshold)
+        else:
+            ds_t, ds_v = times, values
         _, _, avg, std = statistics(values)
-        cps = detect_change_points(
-            values,
-            pen=params.pen,
-            min_size=params.min_size,
-            max_n=params.max_n,
-            auto_scale=params.auto_scale,
-        )
-        bounds = [0] + cps + [len(values)]
-        seg_ranges = [
-            (bounds[i], bounds[i + 1] - 1) for i in range(len(bounds) - 1)
+        cps = [
+            c for c in detect_change_points(
+                ds_v,
+                pen=params.pen,
+                min_size=params.min_size,
+                max_n=params.max_n,
+                auto_scale=params.auto_scale,
+            )
+            if 0 < c < len(ds_v) - 1
         ]
+
+        def _source_index(ds_index: int) -> int:
+            return min(max(bisect_left(times, ds_t[ds_index]), 0), len(values) - 1)
+
+        if not cps:
+            event = Event(
+                start=times[0],
+                end=times[-1],
+                type="level",
+                trigger=self.name,
+                avg=avg,
+                peak=max(values, key=abs),
+                minimum=min(values),
+                duration_ms=abs(times[-1] - times[0]) * 1e3,
+                i0=0,
+                i1=len(values) - 1,
+                extra={"label": "baseline", "baseline": True},
+            )
+            return EventResult(
+                events=[event],
+                info={
+                    "algorithm": self.name,
+                    "change_points": 0,
+                    "segments": 1,
+                    "downsampled_points": len(ds_v),
+                },
+            )
+
+        bounds = [0] + cps + [len(ds_v) - 1]
+        ranges = [(bounds[i], bounds[i + 1]) for i in range(len(bounds) - 1)]
         segments = segment_features(
-            times, values, seg_ranges, baseline=avg, std=std,
+            ds_t, ds_v, ranges, baseline=avg, std=std,
             max_report=params.max_report,
         )
-        info = {
-            "algorithm": self.name,
-            "change_points": len(cps),
-            "segments": len(segments),
-        }
-        return SegmentResult(segments=segments, info=info)
+        events: list[Event] = []
+        for (ds_i0, ds_i1), seg in zip(ranges, segments):
+            i0 = _source_index(ds_i0)
+            i1 = max(i0, _source_index(ds_i1))
+            raw = values[i0:i1 + 1]
+            raw_avg = sum(raw) / len(raw) if raw else seg.mean
+            label = seg.label
+            events.append(
+                Event(
+                    start=seg.start,
+                    end=seg.end,
+                    type=(
+                        "spike" if label == "spike"
+                        else "dip" if label == "valley"
+                        else "level"
+                    ),
+                    trigger=self.name,
+                    avg=raw_avg,
+                    peak=max(raw, key=abs) if raw else seg.peak,
+                    minimum=min(raw) if raw else seg.mean,
+                    duration_ms=seg.width_ms,
+                    i0=i0,
+                    i1=i1,
+                    extra={"label": label, "baseline": False},
+                )
+            )
+
+        if events:
+            means = [event.avg for event in events]
+            lo, hi = min(means), max(means)
+            band = max((hi - lo) * 0.08, abs(avg) * 0.02, 1e-12)
+            for event in events:
+                if event.avg <= lo + band:
+                    event.type = "level"
+                    event.extra["label"] = "baseline"
+                    event.extra["baseline"] = True
+        return EventResult(
+            events=events,
+            info={
+                "algorithm": self.name,
+                "change_points": len(cps),
+                "segments": len(events),
+                "downsampled_points": len(ds_v),
+            },
+        )

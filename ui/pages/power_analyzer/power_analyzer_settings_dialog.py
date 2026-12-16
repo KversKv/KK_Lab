@@ -5,7 +5,7 @@
 1. Instruments      —— 默认仪器管理（新增/修改/删除 + 自动连接，与仪器连接面板联动）
 2. Network Scan     —— 跨网段主动扫描 CIDR 配置（discovery.json extra_subnets）
 3. DLog Save        —— 录制完成后自动保存 .dlog（开关/目录/命名模板/序号递增）
-4. Waveform Summary —— 波形摘要事件算法与分段参数（AISettings + 本模块设置）
+4. Waveform Summary —— 波形摘要事件算法与参数（统一 AISettings）
 5. Stage Resample   —— 按阶段重采样导出参数（datalog_settings.json stage_resample）
 6. Update Log       —— 按日期分组的改动要点（EN/中文切换，只读可复制）
 7. About            —— 版本信息 / 配置目录 / RESET JSON 还原默认配置
@@ -62,10 +62,14 @@ logger = get_logger(__name__)
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
     ("2026-12-16", [
+        "Added Reset to Defaults to Waveform Summary and AI Assistant waveform settings, restoring only the default event algorithm and parameters without changing other settings.",
+        "Unified Waveform Summary and AI Assistant event detection: pelt (LTTB + PELT) is now an event algorithm and the default, sharing one algorithm and parameter configuration.",
         "Added Extraction Preview: use the configured Stage Resample algorithm to preview extracted stage waveforms below the Datalog Viewer without writing files.",
         "Aligned the preview and main plot areas with linked horizontal axes and in-plot preview labels, preserving the original left edge.",
         "Added an × SVG button to the Extraction Preview title bar for hiding the preview without affecting the main plot.",
     ], [
+        "Waveform Summary 与 AI Assistant 波形算法设置新增 Reset to Defaults，仅恢复默认事件算法和参数，不影响其他设置。",
+        "统一 Waveform Summary 与 AI Assistant 的事件检测：pelt（LTTB + PELT）现已注册为事件算法并设为默认，两处共用同一算法与参数配置。",
         "新增 Extraction Preview：按 Stage Resample 设置提取可见通道，并在 Datalog Viewer 下方预览阶段波形，全程不写入文件。",
         "预览标签移至绘图区内部，两张图保留原始左边界，横轴刻度、平移和缩放保持同步。",
         "Extraction Preview 标题栏新增 × SVG 关闭按钮，可随时隐藏预览并保留主图数据。",
@@ -205,11 +209,6 @@ _DEFAULT_SETTINGS = {
         "auto_increment": False,
         "next_seq": 1,
     },
-    "waveform_summary": {
-        "max_stages": 40,
-        "lttb_threshold": 3000,
-        "pelt_max_n": 4000,
-    },
     "stage_resample": {
         "min_size": 3,
         "beta": 10.0,
@@ -260,28 +259,6 @@ def save_datalog_app_settings(cfg: dict) -> bool:
     except OSError:
         logger.error("写入 datalog_settings.json 失败: %s", path, exc_info=True)
         return False
-
-
-def waveform_summary_params() -> dict:
-    """波形摘要渲染参数（_build_summary_stages 用）：max_stages/lttb_threshold/pelt_max_n。"""
-    cfg = load_datalog_app_settings().get("waveform_summary", {})
-    try:
-        max_stages = max(1, int(cfg.get("max_stages", 40)))
-    except (TypeError, ValueError):
-        max_stages = 40
-    try:
-        lttb = max(100, int(cfg.get("lttb_threshold", 3000)))
-    except (TypeError, ValueError):
-        lttb = 3000
-    try:
-        pelt_max_n = max(100, int(cfg.get("pelt_max_n", 4000)))
-    except (TypeError, ValueError):
-        pelt_max_n = 4000
-    return {
-        "max_stages": max_stages,
-        "lttb_threshold": lttb,
-        "pelt_max_n": pelt_max_n,
-    }
 
 
 def stage_resample_params() -> dict:
@@ -1181,35 +1158,18 @@ class N6705CSettingsDialog(QDialog):
         param_box.setLayout(self._wave_param_form)
         layout.addWidget(param_box)
 
-        sep_hint = QLabel("—— 摘要分段渲染参数 ——")
-        sep_hint.setStyleSheet(dss.HINT_TEXT_STYLE)
-        layout.addWidget(sep_hint)
+        reset_row = QHBoxLayout()
+        reset_row.addStretch(1)
+        self._wave_reset_defaults_btn = QPushButton("Reset to Defaults")
+        self._wave_reset_defaults_btn.setToolTip(
+            "Restore the default event algorithm and parameters. Apply to persist."
+        )
+        self._wave_reset_defaults_btn.setAutoDefault(False)
+        self._wave_reset_defaults_btn.setDefault(False)
+        self._wave_reset_defaults_btn.clicked.connect(self._reset_waveform_defaults)
+        reset_row.addWidget(self._wave_reset_defaults_btn)
+        layout.addLayout(reset_row)
 
-        ws_cfg = self._settings.get("waveform_summary", {})
-        summary_form = QFormLayout()
-        summary_form.setSpacing(8)
-
-        self._max_stages_spin = QSpinBox()
-        self._max_stages_spin.setRange(1, 500)
-        self._max_stages_spin.setValue(int(ws_cfg.get("max_stages", 40)))
-        self._max_stages_spin.setToolTip("每通道最多输出的阶段（段）数量，超出部分被合并截断")
-        summary_form.addRow("Max Stages", self._max_stages_spin)
-
-        self._lttb_spin = QSpinBox()
-        self._lttb_spin.setRange(100, 100000)
-        self._lttb_spin.setSingleStep(100)
-        self._lttb_spin.setValue(int(ws_cfg.get("lttb_threshold", 3000)))
-        self._lttb_spin.setToolTip("原始波形先经 LTTB 保形降采样到该点数以内再分段")
-        summary_form.addRow("LTTB Threshold (points)", self._lttb_spin)
-
-        self._pelt_max_n_spin = QSpinBox()
-        self._pelt_max_n_spin.setRange(100, 100000)
-        self._pelt_max_n_spin.setSingleStep(100)
-        self._pelt_max_n_spin.setValue(int(ws_cfg.get("pelt_max_n", 4000)))
-        self._pelt_max_n_spin.setToolTip("PELT 变点检测允许的最大输入点数（性能保护上限）")
-        summary_form.addRow("PELT Max Points (points)", self._pelt_max_n_spin)
-
-        layout.addLayout(summary_form)
         layout.addStretch(1)
 
         self._wave_param_editors: dict = {}
@@ -1218,8 +1178,18 @@ class N6705CSettingsDialog(QDialog):
         self._rebuild_wave_params()
         return tab
 
-    def _rebuild_wave_params(self):
-        """按当前所选算法的 params_cls 重建参数控件，回填已保存覆盖值。"""
+    def _reset_waveform_defaults(self) -> None:
+        """恢复默认算法与参数界面状态，由 Apply 统一落盘。"""
+        default_algo = AISettings().waveform_event_algo
+        idx = self._wave_algo_combo.findData(default_algo)
+        if idx >= 0:
+            self._wave_algo_combo.setCurrentIndex(idx)
+        self._rebuild_wave_params(use_defaults=True)
+
+    def _rebuild_wave_params(
+        self, _index: int | None = None, *, use_defaults: bool = False
+    ) -> None:
+        """按当前所选算法重建参数控件，可忽略已保存覆盖值回填默认值。"""
         while self._wave_param_form.rowCount() > 0:
             self._wave_param_form.removeRow(0)
         self._wave_param_editors = {}
@@ -1235,10 +1205,16 @@ class N6705CSettingsDialog(QDialog):
         if params_cls is None:
             return
 
-        saved = self._ai_settings.waveform_algo_params.get(algo_name, {})
+        saved = (
+            {} if use_defaults
+            else self._ai_settings.waveform_algo_params.get(algo_name, {})
+        )
         for fld in dataclasses.fields(params_cls):
             default = saved.get(fld.name, fld.default)
-            if fld.type in ("int", int):
+            if fld.type in ("bool", bool):
+                editor = QCheckBox()
+                editor.setChecked(bool(default))
+            elif fld.type in ("int", int):
                 editor = QSpinBox()
                 editor.setRange(0, 10_000_000)
                 editor.setValue(int(default))
@@ -1524,7 +1500,7 @@ class N6705CSettingsDialog(QDialog):
             "2. 清空跨网段扫描配置（discovery.json）\n"
             "3. 重置本页设置（datalog_settings.json，含 DLog 保存 / 摘要 / 阶段重采样参数）\n"
             "4. 清除窗口位置记忆（window_geometry.json）\n"
-            "5. 波形摘要算法恢复默认（stalta，清空参数覆盖）\n\n"
+            "5. 波形摘要算法恢复默认（pelt，清空参数覆盖）\n\n"
             "已连接的仪器不会断开。是否继续？",
             QMessageBox.Yes | QMessageBox.No,
             QMessageBox.No,
@@ -1550,7 +1526,7 @@ class N6705CSettingsDialog(QDialog):
                 logger.error("删除 %s 失败", path, exc_info=True)
                 errors.append(filename)
 
-        self._ai_settings.waveform_event_algo = "stalta"
+        self._ai_settings.waveform_event_algo = "pelt"
         self._ai_settings.waveform_algo_params = {}
         if not self._ai_settings.save():
             errors.append("ai/config.json")
@@ -1569,12 +1545,8 @@ class N6705CSettingsDialog(QDialog):
         self._name_template_edit.setText(dlog_cfg.get("name_template", "dlog_{datetime}"))
         self._auto_increment_cb.setChecked(bool(dlog_cfg.get("auto_increment", False)))
         self._next_seq_spin.setValue(int(dlog_cfg.get("next_seq", 1)))
-        ws_cfg = self._settings.get("waveform_summary", {})
-        self._max_stages_spin.setValue(int(ws_cfg.get("max_stages", 40)))
-        self._lttb_spin.setValue(int(ws_cfg.get("lttb_threshold", 3000)))
-        self._pelt_max_n_spin.setValue(int(ws_cfg.get("pelt_max_n", 4000)))
         self._reload_stage_resample_controls()
-        idx = self._wave_algo_combo.findData("stalta")
+        idx = self._wave_algo_combo.findData("pelt")
         if idx >= 0:
             self._wave_algo_combo.setCurrentIndex(idx)
         self._rebuild_wave_params()
@@ -1634,12 +1606,6 @@ class N6705CSettingsDialog(QDialog):
             "next_seq": self._next_seq_spin.value(),
         }
 
-        # 4) Waveform Summary
-        self._settings["waveform_summary"] = {
-            "max_stages": self._max_stages_spin.value(),
-            "lttb_threshold": self._lttb_spin.value(),
-            "pelt_max_n": self._pelt_max_n_spin.value(),
-        }
         self._apply_waveform_algo_settings()
 
         # 5) Stage Resample
@@ -1685,7 +1651,10 @@ class N6705CSettingsDialog(QDialog):
             editor = self._wave_param_editors.get(fld.name)
             if editor is None:
                 continue
-            value = editor.value()
+            value = (
+                editor.isChecked() if isinstance(editor, QCheckBox)
+                else editor.value()
+            )
             if value != fld.default:
                 overrides[fld.name] = value
         params_map = dict(self._ai_settings.waveform_algo_params)

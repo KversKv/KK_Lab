@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (
 )
 
 from core.ai.ai_service import AIService
+from core.ai.config import AISettings
 from log_config import get_logger
 
 from ui.ai.dialog_theme import AIComboBox, apply_ai_dialog_theme
@@ -368,16 +369,40 @@ class AISettingsDialog(QDialog):
         param_box = QWidget()
         param_box.setLayout(self._wave_param_form)
         layout.addWidget(param_box)
+
+        reset_row = QHBoxLayout()
+        reset_row.addStretch(1)
+        self._wave_reset_defaults_btn = QPushButton("Reset to Defaults")
+        self._wave_reset_defaults_btn.setToolTip(
+            "Restore the default event algorithm and parameters. Save to persist."
+        )
+        self._wave_reset_defaults_btn.setAutoDefault(False)
+        self._wave_reset_defaults_btn.setDefault(False)
+        self._wave_reset_defaults_btn.clicked.connect(self._reset_waveform_defaults)
+        reset_row.addWidget(self._wave_reset_defaults_btn)
+        layout.addLayout(reset_row)
         layout.addStretch(1)
 
-        self._wave_param_editors: dict[str, QDoubleSpinBox | QSpinBox] = {}
+        self._wave_param_editors: dict[
+            str, QDoubleSpinBox | QSpinBox | QCheckBox
+        ] = {}
         self._wave_get_algo = get
         self._wave_algo_combo.currentIndexChanged.connect(self._rebuild_wave_params)
         self._rebuild_wave_params()
         return tab
 
-    def _rebuild_wave_params(self) -> None:
-        """按当前所选算法的 params_cls 重建参数控件，回填已保存覆盖值。"""
+    def _reset_waveform_defaults(self) -> None:
+        """恢复默认算法与参数界面状态，由 Save 统一写回并落盘。"""
+        default_algo = AISettings().waveform_event_algo
+        idx = self._wave_algo_combo.findData(default_algo)
+        if idx >= 0:
+            self._wave_algo_combo.setCurrentIndex(idx)
+        self._rebuild_wave_params(use_defaults=True)
+
+    def _rebuild_wave_params(
+        self, _index: int | None = None, *, use_defaults: bool = False
+    ) -> None:
+        """按当前所选算法重建参数控件，可忽略已保存覆盖值回填默认值。"""
         import dataclasses
 
         while self._wave_param_form.rowCount() > 0:
@@ -395,10 +420,16 @@ class AISettingsDialog(QDialog):
         if params_cls is None:
             return
 
-        saved = self._settings.waveform_algo_params.get(algo_name, {})
+        saved = (
+            {} if use_defaults
+            else self._settings.waveform_algo_params.get(algo_name, {})
+        )
         for fld in dataclasses.fields(params_cls):
             default = saved.get(fld.name, fld.default)
-            if fld.type in ("int", int):
+            if fld.type in ("bool", bool):
+                editor = QCheckBox()
+                editor.setChecked(bool(default))
+            elif fld.type in ("int", int):
                 editor = QSpinBox()
                 editor.setRange(0, 10_000_000)
                 editor.setValue(int(default))
@@ -780,11 +811,14 @@ class AISettingsDialog(QDialog):
             params_cls = getattr(instance, "params_cls", None)
         except KeyError:
             params_cls = None
-        overrides: dict[str, float] = {}
+        overrides: dict[str, object] = {}
         if params_cls is not None:
             defaults = {f.name: f.default for f in dataclasses.fields(params_cls)}
             for name, editor in self._wave_param_editors.items():
-                value = editor.value()
+                value = (
+                    editor.isChecked() if isinstance(editor, QCheckBox)
+                    else editor.value()
+                )
                 if name in defaults and value != defaults[name]:
                     overrides[name] = value
         params_map = dict(self._settings.waveform_algo_params)

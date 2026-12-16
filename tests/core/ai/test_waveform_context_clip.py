@@ -11,8 +11,14 @@ from pathlib import Path
 import pytest
 
 from core.ai import context_budget
+from core.ai.algorithms import PeltParams, available
+from core.ai.config import AISettings
 from core.ai.prompt_manager import format_waveform_digest
-from core.ai.providers.waveform_provider import build_digest
+from core.ai.providers.waveform_provider import (
+    build_digest,
+    detect_event_ranges,
+    detect_event_result,
+)
 
 
 def test_clip_skips_oversized_line_keeps_summary():
@@ -35,6 +41,39 @@ def test_clip_skips_oversized_line_keeps_summary():
 def test_clip_small_text_unchanged():
     text = "[波形数据摘要]\n- 通道 CH1 I：avg=1 mA"
     assert context_budget.clip_context_block(text, 2000) == text
+
+
+def test_pelt_is_default_event_algorithm():
+    params = PeltParams()
+    assert AISettings().waveform_event_algo == "pelt"
+    assert "pelt" in available("event")
+    assert params.lttb_threshold == 3000
+    assert params.max_n == 4000
+    assert params.max_report == 40
+
+
+def test_pelt_lttb_events_cover_source_waveform():
+    n = 1200
+    times = [i * 1e-3 for i in range(n)]
+    values = [
+        5.0 if i < 300 or i >= 900 else 50.0 if i < 600 else 120.0
+        for i in range(n)
+    ]
+    params = {"lttb_threshold": 300, "max_n": 400, "max_report": 40}
+    result = detect_event_result(times, values, algo="pelt", algo_params=params)
+
+    assert result.info["downsampled_points"] == 300
+    assert len(result.events) >= 3
+    assert result.events[0].i0 == 0
+    assert result.events[-1].i1 == n - 1
+    assert any(event.extra.get("baseline") for event in result.events)
+
+    all_ranges = detect_event_ranges(times, values, algo="pelt", algo_params=params)
+    active_ranges = detect_event_ranges(
+        times, values, algo="pelt", algo_params=params, include_baseline=False
+    )
+    assert all_ranges == [(event.i0, event.i1) for event in result.events]
+    assert 0 < len(active_ranges) < len(all_ranges)
 
 
 def test_digest_shape_points_capped():

@@ -22,6 +22,7 @@
 - 动作链路固定：`Registry → JSON Schema 校验 → PermissionChecker → 必要时 ActionConfirmDialog → Dispatcher → AuditLog`。
 - 风险四级：`low` / `medium` / `high`（确认） / `critical`（默认禁）。
 - 本机可写 AI 配置一律走 `get_user_data_dir()` 下的 `.local` 文件，禁止写 `resources/`。
+- 波形事件算法默认 `pelt`（LTTB+PELT）；Datalog 摘要图与 AI 摘要统一经 `detect_event_result()` 消费 `AISettings`，禁止另设算法参数副本；事件感知降采样须以 `include_baseline=False` 排除 PELT 基线段。
 
 ## 局部约定
 

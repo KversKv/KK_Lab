@@ -14,9 +14,9 @@ from PySide6.QtGui import (
     QPixmap,
 )
 from PySide6.QtSvg import QSvgRenderer
-from bisect import bisect_left, bisect_right
+from core.ai.config import AISettings
+from core.ai.providers.waveform_provider import detect_event_result
 from instruments.power.keysight.n6705c_datalog_process import parse_channel_label, unit_for_label
-from ui.pages.power_analyzer.power_analyzer_settings_dialog import waveform_summary_params
 from resource_path import get_resource_base
 from ui.pages.power_analyzer.widgets import IT2705_CHANNEL_ACCENTS, is_it2705_instrument
 
@@ -317,65 +317,38 @@ def _summary_unit_factor(unit):
 
 
 def _build_summary_stages(times, values, stat, max_stages=None):
-    """把单通道波形压成全程覆盖的平直线段阶段序列。
-
-    分段算法与 AI 摘要同源（core.ai PELT 均值变点 + classify_segment 形态标注）：
-    先 LTTB 降采样再跑 PELT 变点（PELT 仅限 max_n 内），
-    段均值用原始数据在该时间窗内的真实均值（换算 stat.unit 展示单位）。
-    max_stages / LTTB 阈值 / PELT max_n 默认取设置对话框 Waveform Summary 页参数。
-    """
+    """按当前事件算法生成平直线段，均值统一换算为 stat.unit 展示单位。"""
     if not times or not values:
         return []
-    from core.ai.algorithms import detect_change_points, lttb_downsample
-    from core.ai.providers.waveform_provider import segment_features
-
-    ws_params = waveform_summary_params()
-    if max_stages is None:
-        max_stages = ws_params["max_stages"]
-    lttb_threshold = ws_params["lttb_threshold"]
-    pelt_max_n = ws_params["pelt_max_n"]
-
+    settings = AISettings.load()
+    result = detect_event_result(
+        list(times), list(values),
+        algo=settings.waveform_event_algo,
+        algo_params=settings.waveform_algo_params.get(
+            settings.waveform_event_algo, {}
+        ),
+    )
+    events = result.events
+    if max_stages is not None:
+        events = events[:max(1, int(max_stages))]
     factor = _summary_unit_factor(getattr(stat, "unit", ""))
-    fallback_mean = getattr(stat, "average", 0.0)
-
-    def _window_mean(a, b):
-        i0 = bisect_left(times, a)
-        i1 = bisect_right(times, b)
-        if i1 <= i0:
-            return fallback_mean
-        return (sum(values[i0:i1]) / (i1 - i0)) * factor
-
-    if len(values) > lttb_threshold:
-        ds_t, ds_v = lttb_downsample(list(times), list(values), lttb_threshold)
-    else:
-        ds_t, ds_v = list(times), list(values)
-    cps = [c for c in detect_change_points(ds_v, max_n=pelt_max_n) if 0 < c < len(ds_v) - 1]
-    if not cps:
+    if not events:
         return [{
             "start": float(times[0]), "end": float(times[-1]),
-            "mean": _window_mean(times[0], times[-1]), "label": "baseline",
+            "mean": float(getattr(stat, "average", 0.0)), "label": "baseline",
         }]
-    bounds = [0] + cps + [len(ds_v) - 1]
-    ranges = [(bounds[i], bounds[i + 1]) for i in range(len(bounds) - 1)]
     stages = []
-    for seg in segment_features(ds_t, ds_v, ranges, factor=factor, max_report=max_stages):
-        s = float(seg.get("start", times[0]))
-        e = float(seg.get("end", times[-1]))
-        if e <= s:
+    for event in events:
+        start = float(event.start)
+        end = float(event.end)
+        if end <= start:
             continue
         stages.append({
-            "start": s, "end": e,
-            "mean": _window_mean(s, e),
-            "label": str(seg.get("label", "ramp")),
+            "start": start,
+            "end": end,
+            "mean": event.avg * factor,
+            "label": str(event.extra.get("label") or event.type),
         })
-    # 静息层级命名后处理：最低电平带内的段归为基线（数值不变，仅阶段命名）
-    if stages:
-        means = [st["mean"] for st in stages]
-        lo, hi = min(means), max(means)
-        band = max((hi - lo) * 0.08, abs(fallback_mean) * 0.02, 1e-12)
-        for st in stages:
-            if st["mean"] <= lo + band:
-                st["label"] = "baseline"
     return stages
 
 

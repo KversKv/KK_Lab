@@ -8,12 +8,14 @@
 import os
 import sys
 import random
+from unittest.mock import patch
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), os.pardir)))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication
 
+from core.ai.config import AISettings
 from core.ai.providers.waveform_provider import build_digest
 from ui.pages.power_analyzer.datalog.helpers import (
     _build_summary_stages,
@@ -49,13 +51,17 @@ def main():
     times, values = _synth_current()
     digest = build_digest(
         {"CH1 I": {"time": times, "values": values}},
-        event_aware=True, algo="stalta",
+        event_aware=True, algo="pelt",
     )
     assert digest.stats, "digest 无统计结果"
     stat = digest.stats[0]
     print(f"unit={stat.unit} avg={stat.average} segments={len(stat.segments)}")
 
-    stages = _build_summary_stages(times, values, stat)
+    with patch(
+        "ui.pages.power_analyzer.datalog.helpers.AISettings.load",
+        return_value=AISettings(waveform_event_algo="pelt"),
+    ):
+        stages = _build_summary_stages(times, values, stat)
     assert stages, "阶段构建为空"
     names = {"baseline": "基线", "plateau": "平台", "spike": "尖峰",
              "valley": "低谷", "ramp": "缓变"}

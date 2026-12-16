@@ -1672,7 +1672,7 @@ class LayoutViewMixin:
             {
                 "target": None,
                 "title": "引导完成",
-                "text": "你已经掌握了 Datalog 的基础流程！\n\n· 底部齿轮按钮：打开设置对话框（默认仪器 / 网段 / 自动保存 / 摘要算法）\n· 底部问号按钮：随时重新打开帮助手册与一键引导",
+                "text": "你已经掌握了 Datalog 的基础流程！\n\n· 底部齿轮按钮：打开设置对话框（默认仪器 / 网段 / 自动保存 / 摘要算法）；Waveform Summary 默认使用 pelt（LTTB + PELT），并与 AI Assistant 共用算法和参数；Reset to Defaults 可局部恢复默认算法与参数\n· 底部问号按钮：随时重新打开帮助手册与一键引导",
             },
         ]
         tour = GuideTourOverlay(self.window(), steps)

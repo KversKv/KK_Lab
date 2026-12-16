@@ -51,7 +51,7 @@ _DEFAULTS: dict[str, Any] = {
         "deepseekv4flash": 1048576,
     },
     "default_context_window": 131072,
-    "waveform_event_algo": "stalta",
+    "waveform_event_algo": "pelt",
     "waveform_algo_params": {},
     "reserve_output_tokens": 4096,
     "soft_budget_ratio": 0.5,
@@ -106,7 +106,7 @@ class AISettings:
         }
     )
     default_context_window: int = 131072
-    waveform_event_algo: str = "stalta"
+    waveform_event_algo: str = "pelt"
     waveform_algo_params: dict[str, dict[str, Any]] = field(default_factory=dict)
     reserve_output_tokens: int = 4096
     soft_budget_ratio: float = 0.5

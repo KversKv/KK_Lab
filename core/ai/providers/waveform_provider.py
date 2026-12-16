@@ -17,6 +17,7 @@ import bisect
 import math
 
 from core.ai.algorithms import (
+    EventResult,
     Signal,
     adaptive_downsample,
     detect_change_points,
@@ -186,31 +187,51 @@ def detect_events_stalta(
     return detect_ranges_stalta(times, values, params)
 
 
+def detect_event_result(
+    times: list[float],
+    values: list[float],
+    *,
+    algo: str = "pelt",
+    algo_params: dict | None = None,
+) -> EventResult:
+    """按注册名执行事件检测算法，保留事件元信息供摘要等调用方使用。"""
+    try:
+        instance = get_algorithm(algo)
+    except KeyError:
+        logger.warning("未知波形事件算法 %r，回退 pelt", algo)
+        instance = get_algorithm("pelt")
+    if getattr(instance, "kind", "event") != "event":
+        logger.warning("算法 %r 非事件类，回退 pelt", algo)
+        instance = get_algorithm("pelt")
+    overrides = _sanitize_algo_params(instance, algo_params)
+    params = instance.make_params(**overrides)
+    return instance.run(Signal(times=list(times), values=list(values)), params)
+
+
 def detect_event_ranges(
     times: list[float],
     values: list[float],
     *,
-    algo: str = "stalta",
+    algo: str = "pelt",
     algo_params: dict | None = None,
+    include_baseline: bool = True,
 ) -> list[tuple[int, int]]:
     """按注册名取事件检测算法，返回索引区间 [(i0, i1), ...]（可切换入口）。
 
-    algo：注册表中 kind=="event" 的算法名（如 "stalta" / "swed"）；
+    algo：注册表中 kind=="event" 的算法名（如 "pelt" / "stalta" / "swed"）；
     algo_params：覆盖该算法默认参数的字段字典（仅取合法字段）。
-    取算法失败或非事件类时回退 STA-LTA，保证调用方不中断。
+    include_baseline=False 时排除 PELT 标记的基线段，供事件感知降采样使用。
+    取算法失败或非事件类时回退 LTTB + PELT，保证调用方不中断。
     """
-    try:
-        instance = get_algorithm(algo)
-    except KeyError:
-        logger.warning("未知波形事件算法 %r，回退 stalta", algo)
-        instance = get_algorithm("stalta")
-    if getattr(instance, "kind", "event") != "event":
-        logger.warning("算法 %r 非事件类，回退 stalta", algo)
-        instance = get_algorithm("stalta")
-    overrides = _sanitize_algo_params(instance, algo_params)
-    params = instance.make_params(**overrides)
-    result = instance.run(Signal(times=list(times), values=list(values)), params)
-    return result.to_index_ranges()
+    result = detect_event_result(
+        times, values, algo=algo, algo_params=algo_params
+    )
+    return [
+        (event.i0, event.i1)
+        for event in result.events
+        if event.i0 >= 0 and event.i1 >= event.i0
+        and (include_baseline or not event.extra.get("baseline", False))
+    ]
 
 
 def _sanitize_algo_params(instance, algo_params: dict | None) -> dict:
@@ -319,7 +340,7 @@ def _channel_stat(
     anomaly_sigma: float,
     *,
     event_aware: bool = False,
-    algo: str = "stalta",
+    algo: str = "pelt",
     algo_params: dict | None = None,
 ) -> WaveformStat | None:
     values = channel.get("values") or []
@@ -385,7 +406,7 @@ def build_digest(
     anomaly_sigma: float = 3.0,
     include_downsampled: bool = True,
     event_aware: bool = False,
-    algo: str = "stalta",
+    algo: str = "pelt",
     algo_params: dict | None = None,
 ) -> WaveformDigest:
     """把 all_data 压成 WaveformDigest（统计摘要 + 可选 LTTB 降采样）。
@@ -423,7 +444,8 @@ def build_digest(
             factor, _ = _pick_scale(values, _infer_base_unit(str(label)))
             if event_aware:
                 events = detect_event_ranges(
-                    list(times), list(values), algo=algo, algo_params=algo_params
+                    list(times), list(values), algo=algo, algo_params=algo_params,
+                    include_baseline=False,
                 )
                 ds_t, ds_v, density = adaptive_downsample(
                     list(times), list(values), events, base_points=max_points
@@ -573,7 +595,7 @@ def build_window_digest(
     anomaly_sigma: float = 3.0,
     include_downsampled: bool = True,
     event_aware: bool = False,
-    algo: str = "stalta",
+    algo: str = "pelt",
     algo_params: dict | None = None,
 ) -> WaveformDigest:
     """按可见窗口 [x0, x1] 快速切片后构建摘要（不重新采数）。
