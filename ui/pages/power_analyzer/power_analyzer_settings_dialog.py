@@ -61,6 +61,13 @@ logger = get_logger(__name__)
 
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
+    ("2026-12-16", [
+        "Added Extraction Preview: use the configured Stage Resample algorithm to preview extracted stage waveforms below the Datalog Viewer without writing files.",
+        "Aligned the preview and main plot areas with linked horizontal axes and in-plot preview labels, preserving the original left edge.",
+    ], [
+        "新增 Extraction Preview：按 Stage Resample 设置提取可见通道，并在 Datalog Viewer 下方预览阶段波形，全程不写入文件。",
+        "预览标签移至绘图区内部，两张图保留原始左边界，横轴刻度、平移和缩放保持同步。",
+    ]),
     ("2026-12-14", [
         "Add Instrument Manually now includes Auto Connect, keeping the device card and saved default instrument settings in sync.",
         "Instrument cards now provide Edit in the right-click menu, updating both the card and its saved default configuration.",

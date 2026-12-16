@@ -415,6 +415,105 @@ def test_module_whitelist_hides_channels_across_both_pages(monkeypatch):
     app.processEvents()
 
 
+@pytest.mark.qt
+def test_datalog_waveform_extraction_preview(monkeypatch):
+    import numpy as np
+    import pyqtgraph as pg
+    from PySide6.QtCore import QEventLoop
+
+    from core.n6705c import datalog_resample
+    from ui.pages.power_analyzer.datalog import view_import_export
+    from ui.pages.power_analyzer.datalog.datalog_ui import N6705CDatalogUI
+
+    monkeypatch.setattr(
+        N6705CDatalogUI, "_auto_connect_enabled_cards", lambda self: None
+    )
+    monkeypatch.setattr(
+        view_import_export, "stage_resample_params", lambda: {"stage_log": [0.05]}
+    )
+
+    def unexpected_write(*args, **kwargs):
+        raise AssertionError("Waveform preview must not write output files")
+
+    monkeypatch.setattr(datalog_resample, "write_stage_files", unexpected_write)
+    app = QApplication.instance() or QApplication([])
+    page = N6705CDatalogUI()
+    try:
+        page.resize(1200, 800)
+        page.show()
+        app.processEvents()
+        monkeypatch.setattr(page, "_show_stage_toast", lambda *args: None)
+        time = np.arange(100, dtype=float) * 0.001
+        values = np.concatenate((np.full(50, 10.0), np.full(50, 30.0)))
+        monkeypatch.setattr(page, "_get_visible_keys", lambda: ["A-I1"])
+        monkeypatch.setattr(
+            page, "_ai_waveform_data",
+            lambda: {"A-I1": {"time": time.tolist(), "values": values.tolist()}},
+        )
+
+        bottom_layout = page.bottom_bar.layout()
+        preview_index = bottom_layout.indexOf(page.bottom_preview_btn)
+        assert preview_index >= 0
+        assert bottom_layout.indexOf(page.bottom_settings_btn) == preview_index + 1
+        assert page.waveform_preview_host.isHidden()
+
+        page.bottom_preview_btn.click()
+        assert not page.bottom_preview_btn.isEnabled()
+        thread = page._stage_resample_thread
+        assert thread is not None
+        wait_loop = QEventLoop()
+        poll = QTimer()
+        poll.timeout.connect(
+            lambda: wait_loop.quit() if page._stage_resample_thread is None else None
+        )
+        timeout = QTimer()
+        timeout.setSingleShot(True)
+        timeout.timeout.connect(wait_loop.quit)
+        poll.start(10)
+        timeout.start(5000)
+        if page._stage_resample_thread is not None:
+            wait_loop.exec()
+        app.processEvents()
+
+        assert page._stage_resample_thread is None
+        assert page.bottom_preview_btn.isEnabled()
+        assert not page.waveform_preview_host.isHidden()
+        assert page.waveform_preview_summary.text() == "1 channels / 2 stages"
+        assert len(page._waveform_preview_label_items) == 1
+        curves = [
+            item for item in page.waveform_preview_plot.getPlotItem().listDataItems()
+            if isinstance(item, pg.PlotDataItem)
+        ]
+        assert len(curves) == 1
+        x_data, y_data = curves[0].getData()
+        assert x_data.tolist() == pytest.approx([0.0, 0.05, 0.05, 0.1])
+        assert y_data[0] == pytest.approx(y_data[1])
+        assert y_data[2] == pytest.approx(y_data[3])
+        assert y_data[2] > y_data[0]
+
+        app.processEvents()
+        main_vb = page.plot_widget.getPlotItem().getViewBox()
+        preview_vb = page.waveform_preview_plot.getPlotItem().getViewBox()
+        assert main_vb.viewRange()[0] == pytest.approx(preview_vb.viewRange()[0])
+        assert main_vb.sceneBoundingRect().left() == pytest.approx(
+            preview_vb.sceneBoundingRect().left(), abs=1.0
+        )
+        assert main_vb.sceneBoundingRect().right() == pytest.approx(
+            preview_vb.sceneBoundingRect().right(), abs=1.0
+        )
+        assert main_vb.sceneBoundingRect().left() < 10
+        assert preview_vb.sceneBoundingRect().left() < 10
+
+        page.plot_widget.setXRange(0.02, 0.08, padding=0)
+        app.processEvents()
+        assert preview_vb.viewRange()[0] == pytest.approx([0.02, 0.08])
+        assert page._waveform_preview_label_items[0].pos().x() == pytest.approx(0.02)
+    finally:
+        page.close()
+        page.deleteLater()
+        app.processEvents()
+
+
 def main():
     app = QApplication(sys.argv)
 

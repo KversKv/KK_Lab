@@ -667,7 +667,7 @@ class _DatalogWorker(QObject):
 
 
 class _StageResampleWorker(QObject):
-    """按阶段重采样导出：stage_log 读取 / 计算 / 写盘全在工作线程（UI 禁阻塞 IO）。"""
+    """按阶段重采样：stage_log 读取 / 计算 / 可选写盘全在工作线程（UI 禁阻塞 IO）。"""
     result_ready = Signal(object)
     finished = Signal()
     error = Signal(str)
@@ -698,23 +698,27 @@ class _StageResampleWorker(QObject):
                     logger.warning("阶段日志为空，回退自动检测: %s", self._stage_log_path)
             cfg = config_from_dict(params)
             multi = len(self._channels) > 1
-            base, _ext = os.path.splitext(self._base_path)
+            base = os.path.splitext(self._base_path)[0] if self._base_path else ""
             files, summaries = [], []
             for ch in self._channels:
                 if self._abort:
                     break
                 disp = ch["display"]
-                suffix = ("_" + re.sub(r'[<>:"/\\|?*\s]', "_", disp)) if multi else ""
-                out = base + suffix + ".txt"
                 rows, stats, metrics = resample_stages(ch["time"], ch["values"], cfg)
-                p1, p2 = write_stage_files(
-                    out, rows, stats, f"Time_{disp}(s)", disp, cfg)
-                files.extend([p1, p2])
-                summaries.append({"label": ch["label"], "display": disp, "metrics": metrics})
+                if self._base_path:
+                    suffix = ("_" + re.sub(r'[<>:"/\\|?*\s]', "_", disp)) if multi else ""
+                    out = base + suffix + ".txt"
+                    p1, p2 = write_stage_files(
+                        out, rows, stats, f"Time_{disp}(s)", disp, cfg)
+                    files.extend([p1, p2])
+                summaries.append({
+                    "label": ch["label"], "display": disp,
+                    "rows": rows, "stats": stats, "metrics": metrics,
+                })
             self.result_ready.emit(
                 {"files": files, "channels": summaries, "stopped": self._abort})
         except Exception as e:
-            logger.error("Stage resample export failed", exc_info=True)
+            logger.error("Stage resample failed", exc_info=True)
             self.error.emit(str(e))
         finally:
             self.finished.emit()

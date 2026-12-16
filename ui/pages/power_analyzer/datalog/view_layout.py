@@ -3,6 +3,7 @@
 
 import json
 import os
+import numpy as np
 import pyqtgraph as pg
 from PySide6.QtCore import (
     QByteArray,
@@ -10,6 +11,7 @@ from PySide6.QtCore import (
     QRect,
     QSize,
     Qt,
+    QTimer,
 )
 from PySide6.QtGui import QColor, QFont, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
@@ -45,7 +47,13 @@ from ui.pages.power_analyzer.widgets import SelectAllLineEdit
 from resource_path import get_resource_base
 from ui.styles import SCROLL_AREA_STYLE
 from ui.widgets.button import SpinningSearchButton
-from ui.pages.power_analyzer.datalog.helpers import _build_summary_stages, _make_svg_icon, _render_waveform_summary_image
+from ui.pages.power_analyzer.datalog.helpers import (
+    _auto_format,
+    _build_summary_stages,
+    _make_svg_icon,
+    _render_waveform_summary_image,
+    _unit_for_label,
+)
 from ui.pages.power_analyzer.datalog.widgets import CardFrame, ChannelConfigTabBar, ClickableHeader, FixedPopupComboBox, MeasResizeHandle
 from log_config import get_logger
 
@@ -815,6 +823,10 @@ class LayoutViewMixin:
 
         chart_and_meas_layout.addWidget(self.chart_frame, 1)
 
+        self._build_waveform_preview_host()
+        chart_and_meas_layout.addWidget(self.waveform_preview_host, 1)
+        self.waveform_preview_host.hide()
+
         self.meas_resize_handle = MeasResizeHandle()
         self.meas_resize_handle.drag_delta.connect(self._on_meas_resize_drag)
         chart_and_meas_layout.addWidget(self.meas_resize_handle)
@@ -866,6 +878,12 @@ class LayoutViewMixin:
         bottom_bar_layout.addWidget(self.import_btn)
 
         bottom_bar_layout.addStretch()
+
+        self.bottom_preview_btn = QPushButton()
+        self.bottom_preview_btn.setObjectName("bottomSettingsBtn")
+        self.bottom_preview_btn.setIcon(_make_svg_icon("activity.svg", "#8eb0e3", 16))
+        self.bottom_preview_btn.setToolTip("Preview Extracted Waveform")
+        bottom_bar_layout.addWidget(self.bottom_preview_btn)
 
         self.bottom_settings_btn = QPushButton()
         self.bottom_settings_btn.setObjectName("bottomSettingsBtn")
@@ -973,6 +991,132 @@ class LayoutViewMixin:
         self.analysis_hint_label.setAlignment(Qt.AlignCenter)
         self.analysis_hint_label.setWordWrap(True)
         layout.addWidget(self.analysis_hint_label)
+
+    def _build_waveform_preview_host(self):
+        self.waveform_preview_host = QWidget()
+        self.waveform_preview_host.setMinimumHeight(160)
+        host_layout = QVBoxLayout(self.waveform_preview_host)
+        host_layout.setContentsMargins(0, 6, 0, 0)
+        host_layout.setSpacing(0)
+
+        self.waveform_preview_frame = QFrame()
+        self.waveform_preview_frame.setObjectName("chartFrame")
+        frame_layout = QVBoxLayout(self.waveform_preview_frame)
+        frame_layout.setContentsMargins(12, 3, 12, 10)
+        frame_layout.setSpacing(8)
+
+        header = QHBoxLayout()
+        header.addWidget(self._svg_icon_label("sparkles.svg", "#d4a514", 16))
+        title = QLabel("Extraction Preview")
+        title.setStyleSheet(dss.CHART_TITLE_STYLE)
+        header.addWidget(title)
+        header.addStretch()
+        self.waveform_preview_summary = QLabel("")
+        self.waveform_preview_summary.setObjectName("analysisDelta")
+        header.addWidget(self.waveform_preview_summary)
+        frame_layout.addLayout(header)
+
+        self.waveform_preview_plot = pg.PlotWidget()
+        self.waveform_preview_plot.setBackground("#071127")
+        self.waveform_preview_plot.showGrid(x=True, y=True, alpha=0.2)
+        self.waveform_preview_plot.setLabel("bottom", "Time (s)", color="#8eb0e3")
+        self.waveform_preview_plot.setYRange(-0.02, 1.02, padding=0)
+        plot_item = self.waveform_preview_plot.getPlotItem()
+        plot_item.setXLink(self.plot_widget.getPlotItem())
+        plot_item.getViewBox().setMouseEnabled(x=True, y=False)
+        plot_item.getViewBox().setMenuEnabled(False)
+        for axis_name in ("bottom", "left"):
+            axis = plot_item.getAxis(axis_name)
+            axis.setPen(pg.mkPen(color="#2a4272", width=1))
+            axis.setTextPen(pg.mkPen("#8eb0e3"))
+            axis.setStyle(tickLength=-5)
+        plot_item.getAxis("left").setWidth(0)
+        plot_item.getAxis("left").setTicks([])
+        self._waveform_preview_label_items = []
+        plot_item.getViewBox().sigRangeChanged.connect(
+            self._update_waveform_preview_label_positions
+        )
+        frame_layout.addWidget(self.waveform_preview_plot, 1)
+        host_layout.addWidget(self.waveform_preview_frame)
+
+    def _render_waveform_preview(self, summaries):
+        summaries = [s for s in summaries if s.get("stats")]
+        if not summaries:
+            self.waveform_preview_host.hide()
+            self.plot_widget.getPlotItem().getAxis("left").setWidth(0)
+            return False
+
+        plot = self.waveform_preview_plot
+        plot.clear()
+        self._waveform_preview_label_items.clear()
+        band_edges = self._compute_band_edges(len(summaries))
+        x_lo = min(s["stats"][0]["t_start"] for s in summaries)
+        x_hi = max(s["stats"][-1]["t_end"] for s in summaries)
+
+        for idx, summary in enumerate(summaries):
+            stats = summary["stats"]
+            label = summary["label"]
+            unit = _unit_for_label(label)
+            factor = 1000.0 if unit in ("mA", "mV", "mW") else 1.0
+            means = np.asarray([s["mean"] for s in stats], dtype=float) * factor
+            raw_min = float(means.min())
+            raw_max = float(means.max())
+            raw_range = raw_max - raw_min
+            band_top, band_bottom = band_edges[idx]
+            margin = (band_top - band_bottom) * 0.08
+            plot_top = band_top - margin
+            plot_bottom = band_bottom + margin
+            if raw_range > 0:
+                norm_vals = plot_bottom + (means - raw_min) * ((plot_top - plot_bottom) / raw_range)
+            else:
+                norm_vals = np.full(len(means), (plot_top + plot_bottom) / 2.0)
+
+            times = np.empty(len(stats) * 2, dtype=float)
+            values = np.empty(len(stats) * 2, dtype=float)
+            times[0::2] = [s["t_start"] for s in stats]
+            times[1::2] = [s["t_end"] for s in stats]
+            values[0::2] = norm_vals
+            values[1::2] = norm_vals
+            color = self._color_for_data_label(label)
+            curve = plot.plot(times, values, pen=pg.mkPen(color=color, width=1.8))
+            curve.setClipToView(True)
+            range_text = f"{_auto_format(raw_min, unit)} ~ {_auto_format(raw_max, unit)}"
+            y_center = (band_top + band_bottom) / 2.0
+            text_item = pg.TextItem(
+                html=f"<div style='background:#071127; padding:1px 6px 1px 2px; border-radius:1px;'>"
+                     f"<span style='color:{color}; font-size:11px; font-weight:700;'>"
+                     f"{summary['display']}</span><br>"
+                     f"<span style='color:#8eb0e3; font-size:9px;'>{range_text}</span></div>",
+                anchor=(0, 0.5),
+            )
+            text_item.setZValue(200)
+            text_item.setProperty("y_center", y_center)
+            plot.addItem(text_item, ignoreBounds=True)
+            self._waveform_preview_label_items.append(text_item)
+
+        total_stages = sum(len(s["stats"]) for s in summaries)
+        self.waveform_preview_summary.setText(f"{len(summaries)} channels / {total_stages} stages")
+        if x_hi <= x_lo:
+            x_hi = x_lo + 1.0
+        x_span = x_hi - x_lo
+        plot.getPlotItem().getViewBox().setLimits(xMin=x_lo, xMax=x_hi, maxXRange=x_span)
+        self.waveform_preview_host.show()
+        plot.setXRange(x_lo, x_hi, padding=0)
+        plot.setYRange(-0.02, 1.02, padding=0)
+        self._update_waveform_preview_label_positions()
+        QTimer.singleShot(0, self._sync_waveform_preview_x_range)
+        return True
+
+    def _update_waveform_preview_label_positions(self, *args):
+        x_min = self.waveform_preview_plot.getPlotItem().getViewBox().viewRange()[0][0]
+        for item in self._waveform_preview_label_items:
+            item.setPos(x_min, item.property("y_center"))
+
+    def _sync_waveform_preview_x_range(self):
+        if self.waveform_preview_host.isHidden():
+            return
+        x_lo, x_hi = self.waveform_preview_plot.getPlotItem().getViewBox().viewRange()[0]
+        self.plot_widget.setXRange(x_lo, x_hi, padding=0)
 
     def _apply_meas_table_height(self):
         """MEASUREMENT 表高度：内容需求 _meas_content_h 与可用空间取小。
@@ -1508,8 +1652,13 @@ class LayoutViewMixin:
                 "text": "测量表实时显示各通道的统计值（第 4 步勾选的指标）；放置 Marker A / B 后，统计范围自动限定在标记区间内。\n表格高度随窗口自适应，也可拖动波形与表格之间的透明拖拽条手动调整。",
             },
             {
+                "target": self.bottom_preview_btn,
+                "title": "第 9 步：预览提取波形",
+                "text": "点击右下角 Preview Extracted Waveform，按 Settings → Stage Resample 中的算法参数提取可见通道。\n提取完成后，Datalog Viewer 下方会显示 Extraction Preview，以阶梯波形绘制各阶段均值；横轴与顶部波形对齐并同步缩放，预览不会生成文件。",
+            },
+            {
                 "target": self.export_btn,
-                "title": "第 9 步：导出数据",
+                "title": "第 10 步：导出数据",
                 "text": "点击 Export Datalog 将数据导出为 CSV、DLOG 或 Stage Resample（阶段边界时间 + 阶段均值）文件；旁边的 Import 按钮可导入外部数据文件进行对比分析。\nDLOG 原始导出仅适用于已有 N6705C 原始数据的情况。",
             },
             {

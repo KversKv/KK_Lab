@@ -429,20 +429,8 @@ class ImportExportViewMixin:
             return None
         return result["mode"], result["stage_log"]
 
-    def _export_stage_resample(self, stage_log_path=""):
-        """按阶段重采样导出：可见通道 → SI 单位 → QThread worker 计算 + 写盘。"""
-        if getattr(self, "_stage_resample_thread", None) is not None:
-            self._show_stage_toast(
-                "Stage resample export already running", ToastNotification.TYPE_INFO)
-            return
+    def _stage_resample_channels(self):
         visible = sorted(self._get_visible_keys(), key=_sort_key_for_label)
-        if not visible:
-            return
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Export Stage Resample", "stages.txt",
-            "Text Files (*.txt);;All Files (*)")
-        if not path:
-            return
         data = self._ai_waveform_data()
         channels = []
         for label in visible:
@@ -457,6 +445,20 @@ class ImportExportViewMixin:
                 "time": np.asarray(ch["time"], dtype=float),
                 "values": np.asarray(ch["values"], dtype=float) * factor,
             })
+        return channels
+
+    def _export_stage_resample(self, stage_log_path=""):
+        """按阶段重采样导出：可见通道 → SI 单位 → QThread worker 计算 + 写盘。"""
+        if getattr(self, "_stage_resample_thread", None) is not None:
+            self._show_stage_toast(
+                "Stage resample export already running", ToastNotification.TYPE_INFO)
+            return
+        path, _ = QFileDialog.getSaveFileName(
+            self, "Export Stage Resample", "stages.txt",
+            "Text Files (*.txt);;All Files (*)")
+        if not path:
+            return
+        channels = self._stage_resample_channels()
         if not channels:
             return
         params = stage_resample_params()
@@ -472,6 +474,52 @@ class ImportExportViewMixin:
         self._stage_resample_thread.finished.connect(self._stage_resample_thread.deleteLater)
         self._stage_resample_thread.finished.connect(self._on_stage_resample_finished)
         self._stage_resample_thread.start()
+
+    def _on_waveform_preview(self):
+        if getattr(self, "_stage_resample_thread", None) is not None:
+            self._show_stage_toast(
+                "Stage resample is already running", ToastNotification.TYPE_INFO)
+            return
+        channels = self._stage_resample_channels()
+        if not channels:
+            self._show_stage_toast(
+                "No visible waveform data to preview", ToastNotification.TYPE_INFO)
+            return
+        self.bottom_preview_btn.setEnabled(False)
+        self.bottom_preview_btn.setToolTip("Extracting waveform...")
+        self._stage_resample_thread = QThread()
+        self._stage_resample_worker = _StageResampleWorker(
+            channels, "", stage_resample_params())
+        self._stage_resample_worker.moveToThread(self._stage_resample_thread)
+        self._stage_resample_thread.started.connect(self._stage_resample_worker.run)
+        self._stage_resample_worker.result_ready.connect(self._on_waveform_preview_result)
+        self._stage_resample_worker.error.connect(self._on_waveform_preview_error)
+        self._stage_resample_worker.finished.connect(self._stage_resample_thread.quit)
+        self._stage_resample_thread.finished.connect(self._stage_resample_worker.deleteLater)
+        self._stage_resample_thread.finished.connect(self._stage_resample_thread.deleteLater)
+        self._stage_resample_thread.finished.connect(self._on_stage_resample_finished)
+        self._stage_resample_thread.start()
+
+    def _on_waveform_preview_result(self, payload):
+        if payload.get("stopped"):
+            return
+        summaries = payload.get("channels", [])
+        if self._render_waveform_preview(summaries):
+            total_stages = sum(s["metrics"].get("n_stages", 0) for s in summaries)
+            logger.info(
+                "Waveform extraction preview updated: %d channels, %d stages",
+                len(summaries), total_stages,
+            )
+            self._show_stage_toast(
+                "Waveform extraction preview updated", ToastNotification.TYPE_SUCCESS)
+        else:
+            self._show_stage_toast(
+                "Waveform extraction produced no stages", ToastNotification.TYPE_INFO)
+
+    def _on_waveform_preview_error(self, msg):
+        logger.error("Waveform extraction preview failed: %s", msg)
+        self._show_stage_toast(
+            "Waveform extraction preview failed, see log", ToastNotification.TYPE_ERROR)
 
     def _on_stage_resample_result(self, payload):
         summaries = payload.get("channels", [])
@@ -500,6 +548,8 @@ class ImportExportViewMixin:
     def _on_stage_resample_finished(self):
         self._stage_resample_worker = None
         self._stage_resample_thread = None
+        self.bottom_preview_btn.setEnabled(True)
+        self.bottom_preview_btn.setToolTip("Preview Extracted Waveform")
 
     def _show_stage_toast(self, message, toast_type):
         if not hasattr(self, "_stage_toast"):
