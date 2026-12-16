@@ -382,8 +382,8 @@ class SerialLogPanel(QFrame):
         self._toolbar.addWidget(btn)
 
     def add_toolbar_leading(self, widget):
-        """在标准按钮组之前插入自定义控件（如独立浮窗的状态标签/Connect 按钮）。"""
-        self._toolbar.insertWidget(self._buttons_anchor, widget)
+        """在标题之后、弹性拉伸项之前插入自定义前导控件。"""
+        self._toolbar.insertWidget(self._buttons_anchor - 1, widget)
         self._buttons_anchor += 1
 
     def _build_filter_row(self, layout):

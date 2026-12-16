@@ -28,7 +28,7 @@ if _ROOT not in sys.path:
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtWidgets import QApplication, QVBoxLayout, QWidget
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 
 
 def _ensure_app():
@@ -99,6 +99,109 @@ def test_independent_window_buttons_and_autoscroll():
     win.close()
     win.deleteLater()
     app.processEvents()
+
+
+def test_independent_window_serial_controls_settings_and_pin():
+    from PySide6.QtCore import Qt
+    from PySide6.QtWidgets import QDialog
+
+    import ui.modules.serialCom_module.independent_window as isw
+    import ui.modules.serialCom_module.dialogs.panel_dialogs as panel_dialogs
+    from ui.modules.serialCom_module.serial_style import (
+        _serial_connect_style,
+        _serial_disconnect_style,
+        send_button_style,
+    )
+
+    old_mock = isw.DEBUG_MOCK
+    old_dialog = panel_dialogs._PanelSettingsDialog
+    isw.DEBUG_MOCK = True
+    app = _ensure_app()
+    win = isw._IndependentSerialWindow({
+        "title": "Controls", "port": "COM4", "baudrate": 921600,
+        "databit": 8, "stopbit": "1", "parity": "None", "flow": "None",
+        "auto_connect": False,
+    })
+    try:
+        win.show()
+        app.processEvents()
+        assert win._port_combo.currentText() == "COM4"
+        assert win._baud_combo.currentText() == "921600"
+        baud_edit = win._baud_combo.lineEdit()
+        assert baud_edit.width() >= baud_edit.fontMetrics().horizontalAdvance("921600"), "波特率首字符会被截断"
+        assert win._port_combo.height() == win._baud_combo.height() == win._connect_btn.height()
+        assert win._panel._toolbar.itemAt(0).widget() is win._port_combo
+        assert win._panel._toolbar.itemAt(1).widget() is win._baud_combo
+        assert win._connect_btn.styleSheet() == _serial_connect_style()
+        assert win._panel.status_bar.height() == 32
+        assert win._panel.status_port_label.text() == "\u2022 Port: Unconnected"
+        assert win._panel.status_baud_label.text() == "Baud rate (bps): -"
+        assert win._panel.status_rx_label is not None and win._panel.status_tx_label is not None
+        assert send_button_style() in win._send_btn.styleSheet()
+        assert win._send_btn.height() == win._send_input.height() == 34
+
+        menu = win._new_context_menu()
+        win._fill_context_menu(menu)
+        assert "Settings..." in [action.text() for action in menu.actions()]
+        menu.deleteLater()
+
+        win._do_connect()
+        assert win.is_connected()
+        assert win._connect_btn.styleSheet() == _serial_disconnect_style()
+        assert win._panel.status_port_label.text() == "\u2022 Port: COM4"
+        assert win._panel.status_baud_label.text() == "Baud rate (bps): 921600"
+        win._send_input.setText("AT+KEEP")
+        win._send_btn.click()
+        assert win._send_input.text() == "AT+KEEP", "独立浮窗发送后不应清空输入"
+        win._port_combo.setEditText("COM8")
+        win._baud_combo.setEditText("115200")
+        win._on_connection_controls_changed()
+        assert win._config["port"] == "COM8"
+        assert win._config["baudrate"] == 115200
+        assert win.is_connected(), "连接中切换参数后未自动重连"
+        assert win._panel.status_port_label.text() == "\u2022 Port: COM8"
+        assert win._panel.status_baud_label.text() == "Baud rate (bps): 115200"
+
+        class _FakeSettingsDialog:
+            def __init__(self, current_config, parent=None):
+                assert parent is win
+                assert current_config["port"] == "COM8"
+
+            def exec(self):
+                return QDialog.Accepted
+
+            def get_config(self):
+                return {
+                    "title": "Updated", "port": "COM12", "baudrate": 57600,
+                    "databit": 7, "stopbit": "2", "parity": "Even",
+                    "flow": "RTS/CTS", "auto_connect": True,
+                }
+
+        panel_dialogs._PanelSettingsDialog = _FakeSettingsDialog
+        win._open_settings()
+        assert win.windowTitle() == "Serial Console - Updated"
+        assert win._port_combo.currentText() == "COM12"
+        assert win._baud_combo.currentText() == "57600"
+        assert win._config["databit"] == 7
+        assert win._config["parity"] == "Even"
+        assert win.is_connected(), "Settings 应用后未按选项重连"
+
+        geometry = win.geometry()
+        win._pin_btn.click()
+        app.processEvents()
+        assert win._config["always_on_top"] is True
+        assert bool(win.windowFlags() & Qt.WindowStaysOnTopHint)
+        assert win.isVisible() and win.geometry() == geometry
+        win._pin_btn.click()
+        app.processEvents()
+        assert win._config["always_on_top"] is False
+        assert not bool(win.windowFlags() & Qt.WindowStaysOnTopHint)
+    finally:
+        win.close()
+        win.deleteLater()
+        panel_dialogs._PanelSettingsDialog = old_dialog
+        isw.DEBUG_MOCK = old_mock
+        app.processEvents()
 
 
 def test_top_controls_follow_focus():
@@ -308,7 +411,7 @@ def test_multipanel_layout_persist_restore():
     cfg_win = {
         "title": "W1", "port": "COM7", "baudrate": 921600,
         "databit": 8, "stopbit": "1", "parity": "None", "flow": "None",
-        "auto_connect": False, "independent_window": True,
+        "auto_connect": False, "independent_window": True, "always_on_top": True,
     }
     w1._sc_open_independent_window(cfg_win)
     win1 = w1._sc_independent_windows[-1]
@@ -333,6 +436,7 @@ def test_multipanel_layout_persist_restore():
     geo = state["independent_windows"][0].get("geometry")
     assert geo and (geo["x"], geo["y"], geo["width"], geo["height"]) == (gx, gy, gw, gh), "浮窗几何采集错误"
     assert state["independent_windows"][0]["connected"] is True, "浮窗连接态采集错误"
+    assert state["independent_windows"][0]["always_on_top"] is True, "浮窗置顶状态未采集"
 
     w1.close_serial()
     for win in list(w1._sc_independent_windows):
@@ -369,6 +473,8 @@ def test_multipanel_layout_persist_restore():
     )
     assert rw._config.get("auto_connect") is False, "浮窗不应在构造时自行连接"
     assert not rw.is_connected(), "恢复浮窗不应自动回连"
+    assert rw._config.get("always_on_top") is True, "浮窗置顶状态未恢复"
+    assert bool(rw.windowFlags() & Qt.WindowStaysOnTopHint), "恢复浮窗未应用窗口置顶标志"
 
     for win in list(w2._sc_independent_windows):
         win.close()
@@ -556,6 +662,7 @@ def _run_standalone():
     failed = False
     for name, fn in [
         ("test_independent_window_buttons_and_autoscroll", test_independent_window_buttons_and_autoscroll),
+        ("test_independent_window_serial_controls_settings_and_pin", test_independent_window_serial_controls_settings_and_pin),
         ("test_top_controls_follow_focus", test_top_controls_follow_focus),
         ("test_multipanel_layout_persist_restore", test_multipanel_layout_persist_restore),
         ("test_filter_incremental_updates_and_fast_restore", test_filter_incremental_updates_and_fast_restore),

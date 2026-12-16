@@ -205,8 +205,10 @@ class _PanelSettingsDialog(_FramelessChromeDialog):
                 self._port_combo.addItem("No serial ports found")
         cur_port = current_config.get("port", "")
         if cur_port:
+            cur_device = cur_port.split(" - ")[0].split()[0]
             for i in range(self._port_combo.count()):
-                if self._port_combo.itemText(i).startswith(cur_port):
+                item_device = self._port_combo.itemText(i).split(" - ")[0].split()[0]
+                if item_device == cur_device:
                     self._port_combo.setCurrentIndex(i)
                     break
             else:

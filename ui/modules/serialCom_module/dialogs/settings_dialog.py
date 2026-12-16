@@ -38,6 +38,15 @@ from ui.modules.serialCom_module.file_dialog_memory import last_dir, remember_di
 
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
+    ("2026-12-16", [
+        "Independent serial windows now provide interactive port and baud rate selectors, full serial Settings, correctly styled Connect/Disconnect buttons, and an Always on Top toggle.",
+        "Changing the port or baud rate in a connected independent window now reconnects with the new settings; Always on Top is restored with the window layout.",
+        "Independent windows now use the main panel's Port/RX/TX status bar and Send button styling, keep sent text, show full baud rates, and align the Connect button with the selectors.",
+    ], [
+        "独立串口浮窗新增可交互的端口和波特率下拉框、完整串口 Settings、正确样式的 Connect/Disconnect 按钮及窗口置顶开关。",
+        "已连接的独立浮窗切换端口或波特率后会按新参数重连；窗口置顶状态随布局保存和恢复。",
+        "独立浮窗现在使用与主面板一致的 Port/RX/TX 状态栏和 Send 按钮样式，发送后保留内容，完整显示波特率，并对齐 Connect 按钮与下拉框高度。",
+    ]),
     ("2026-12-15", [
         "Filter now preserves the configured log font and size.",
         "Removing Filter now restores the previous log reading position.",
