@@ -508,6 +508,13 @@ def test_datalog_waveform_extraction_preview(monkeypatch):
         app.processEvents()
         assert preview_vb.viewRange()[0] == pytest.approx([0.02, 0.08])
         assert page._waveform_preview_label_items[0].pos().x() == pytest.approx(0.02)
+
+        assert not page.waveform_preview_close_btn.icon().isNull()
+        page.waveform_preview_close_btn.click()
+        app.processEvents()
+        assert page.waveform_preview_host.isHidden()
+        assert not page.plot_widget.isHidden()
+        assert page.bottom_preview_btn.isEnabled()
     finally:
         page.close()
         page.deleteLater()

@@ -64,9 +64,11 @@ _UPDATE_LOG_ENTRIES = [
     ("2026-12-16", [
         "Added Extraction Preview: use the configured Stage Resample algorithm to preview extracted stage waveforms below the Datalog Viewer without writing files.",
         "Aligned the preview and main plot areas with linked horizontal axes and in-plot preview labels, preserving the original left edge.",
+        "Added an × SVG button to the Extraction Preview title bar for hiding the preview without affecting the main plot.",
     ], [
         "新增 Extraction Preview：按 Stage Resample 设置提取可见通道，并在 Datalog Viewer 下方预览阶段波形，全程不写入文件。",
         "预览标签移至绘图区内部，两张图保留原始左边界，横轴刻度、平移和缩放保持同步。",
+        "Extraction Preview 标题栏新增 × SVG 关闭按钮，可随时隐藏预览并保留主图数据。",
     ]),
     ("2026-12-14", [
         "Add Instrument Manually now includes Auto Connect, keeping the device card and saved default instrument settings in sync.",

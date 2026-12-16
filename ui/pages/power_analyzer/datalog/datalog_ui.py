@@ -193,6 +193,7 @@ class N6705CDatalogUI(QWidget, ConnectionViewMixin, LayoutViewMixin, ChannelConf
         self.export_btn.clicked.connect(self._on_export)
         self.import_btn.clicked.connect(self._on_import)
         self.bottom_preview_btn.clicked.connect(self._on_waveform_preview)
+        self.waveform_preview_close_btn.clicked.connect(self._hide_waveform_preview)
 
         self.box_zoom_btn.clicked.connect(self._toggle_box_zoom)
         self.reset_view_btn.clicked.connect(self._reset_view)

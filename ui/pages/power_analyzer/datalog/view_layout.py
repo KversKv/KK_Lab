@@ -1014,6 +1014,11 @@ class LayoutViewMixin:
         self.waveform_preview_summary = QLabel("")
         self.waveform_preview_summary.setObjectName("analysisDelta")
         header.addWidget(self.waveform_preview_summary)
+        self.waveform_preview_close_btn = QPushButton()
+        self.waveform_preview_close_btn.setObjectName("chartIconBtn")
+        self.waveform_preview_close_btn.setIcon(_make_svg_icon("x-close.svg", "#8eb0e3", 14))
+        self.waveform_preview_close_btn.setToolTip("Close Extraction Preview")
+        header.addWidget(self.waveform_preview_close_btn)
         frame_layout.addLayout(header)
 
         self.waveform_preview_plot = pg.PlotWidget()
@@ -1038,6 +1043,9 @@ class LayoutViewMixin:
         )
         frame_layout.addWidget(self.waveform_preview_plot, 1)
         host_layout.addWidget(self.waveform_preview_frame)
+
+    def _hide_waveform_preview(self):
+        self.waveform_preview_host.hide()
 
     def _render_waveform_preview(self, summaries):
         summaries = [s for s in summaries if s.get("stats")]
@@ -1654,7 +1662,7 @@ class LayoutViewMixin:
             {
                 "target": self.bottom_preview_btn,
                 "title": "第 9 步：预览提取波形",
-                "text": "点击右下角 Preview Extracted Waveform，按 Settings → Stage Resample 中的算法参数提取可见通道。\n提取完成后，Datalog Viewer 下方会显示 Extraction Preview，以阶梯波形绘制各阶段均值；横轴与顶部波形对齐并同步缩放，预览不会生成文件。",
+                "text": "点击右下角 Preview Extracted Waveform，按 Settings → Stage Resample 中的算法参数提取可见通道。\n提取完成后，Datalog Viewer 下方会显示 Extraction Preview，以阶梯波形绘制各阶段均值；横轴与顶部波形对齐并同步缩放，预览不会生成文件。点击标题栏右上角的 × SVG 按钮可关闭预览。",
             },
             {
                 "target": self.export_btn,
