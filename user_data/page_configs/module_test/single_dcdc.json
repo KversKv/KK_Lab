@@ -5,7 +5,6 @@
       "single_dcdc_efficiency",
       "single_dcdc_load_reg",
       "single_dcdc_line_reg",
-      "single_dcdc_quiescent",
       "single_dcdc_ripple",
       "single_dcdc_switching_freq",
       "single_dcdc_load_transient",
