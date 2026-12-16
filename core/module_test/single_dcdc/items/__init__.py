@@ -601,9 +601,6 @@ SINGLE_DCDC_ITEMS: dict[str, tuple[str, object, bool, bool, tuple[ParamSpec, ...
         *vin_sweep(3.2, 4.2, 0.2),
         average_cnt(), settle_time(),
     )),
-    "single_dcdc_quiescent": ("Quiescent Current", quiescent, False, True, (
-        vin_bias(), average_cnt(1), settle_time(),
-    )),
     "single_dcdc_ripple": ("Load Capability&Ripple", ripple, True, True, (
         vin_bias(),
         *load_sweep(0.0, 200.0, 20.0),
@@ -647,5 +644,8 @@ SINGLE_DCDC_ITEMS: dict[str, tuple[str, object, bool, bool, tuple[ParamSpec, ...
     "single_dcdc_topology": ("Topology", topology, False, True, (
         ParamSpec("topology", "拓扑", "text", "Buck", "", hint="如 Buck / Boost / Buck-Boost"),
         vin_bias(), settle_time(),
+    )),
+    "single_dcdc_quiescent": ("Quiescent Current", quiescent, False, True, (
+        vin_bias(), average_cnt(1), settle_time(),
     )),
 }

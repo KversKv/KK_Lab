@@ -66,7 +66,7 @@ class CommandBar(QFrame):
         self.config_name_label = QLabel("（未加载）")
         self.config_name_label.setObjectName("configNameChip")
         self.config_name_label.setToolTip("当前生效的完整配置（设置 + 测试项）")
-        lay.addWidget(self.config_name_label)
+        lay.addWidget(self.config_name_label, 0, Qt.AlignVCenter)
 
         self.open_btn = self._make_btn("打开", "按芯片分类浏览并加载已保存的配置（Ctrl+O）",
                                        self.openConfigRequested,
@@ -87,7 +87,7 @@ class CommandBar(QFrame):
         self.pill_scope = StatusPill("示波器", "idle")
         self.pill_chamber = StatusPill("温箱", "idle")
         for pill in (self.pill_n6705c, self.pill_scope, self.pill_chamber):
-            lay.addWidget(pill)
+            lay.addWidget(pill, 0, Qt.AlignVCenter)
 
         self.conn_btn = self._make_btn("连接设置", "滚动到仪器连接区",
                                        self.connectionSettingsRequested,

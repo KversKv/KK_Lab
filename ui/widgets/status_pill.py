@@ -42,8 +42,8 @@ class StatusPill(QWidget):
         self._dot.setObjectName("pillDot")
         self._text = QLabel(text)
         self._text.setObjectName("pillText")
-        lay.addWidget(self._dot)
-        lay.addWidget(self._text)
+        lay.addWidget(self._dot, 0, Qt.AlignVCenter)
+        lay.addWidget(self._text, 0, Qt.AlignVCenter)
 
         self.set_state(state)
         if tooltip:

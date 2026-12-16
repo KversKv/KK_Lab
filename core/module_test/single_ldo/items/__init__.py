@@ -895,9 +895,6 @@ SINGLE_LDO_ITEMS: dict[str, tuple[str, object, bool, bool, tuple[ParamSpec, ...]
         ParamSpec("ilim_step_ma", "限流步进", "float", 20.0, "mA", minimum=0.1, maximum=100000.0),
         vout_tol(), settle_time(), average_cnt(),
     )),
-    "single_ldo_quiescent": ("Quiescent Current", quiescent, False, False, (
-        average_cnt(1), settle_time(),
-    )),
     "single_ldo_psrr": ("PSRR", psrr, True, False, (
         ParamSpec("psrr_freqs", "PSRR 频点", "text", "1kHz, 10kHz, 100kHz", "",
                   hint="逗号分隔"),
@@ -922,5 +919,8 @@ SINGLE_LDO_ITEMS: dict[str, tuple[str, object, bool, bool, tuple[ParamSpec, ...]
     "single_ldo_protection": ("Protection", protection, False, False, (
         ParamSpec("protection_checks", "检查项", "text", "OCP, SCP, OTP, REVERSE", "",
                   hint="逗号分隔"),
+    )),
+    "single_ldo_quiescent": ("Quiescent Current", quiescent, False, False, (
+        average_cnt(1), settle_time(),
     )),
 }

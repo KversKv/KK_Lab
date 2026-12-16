@@ -24,6 +24,8 @@
 
 ## 局部约定
 
+- **CommandBar 子控件垂直居中**：带背景的 `configNameChip` / `StatusPill` 加入 QHBoxLayout 必须 `addWidget(w, 0, Qt.AlignVCenter)`，否则交叉轴默认拉伸顶满 48px 标题栏；StatusPill 内部 dot/text 同理。
+
 > 共享 `_common.py` 助手的测试项 LDO/DCDC 两侧天然同步；以下各条不再重复标注同步状态。
 
 - **子页懒加载（2026-11，03 §45）**：`QStackedWidget` 占位页 + `_ensure_subpage` 首次选中才构建（初始默认建 LDO）；替换期间 `blockSignals` 防 `currentChanged` 误绑占位页；未构建子页属性为 `None`，外部直引前先 `set_current_test`。
