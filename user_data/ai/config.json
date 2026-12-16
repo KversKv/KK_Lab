@@ -25,7 +25,7 @@
       "hs-glm5.4": 1000000
     },
     "default_context_window": 131072,
-    "waveform_event_algo": "stalta",
+    "waveform_event_algo": "swed",
     "waveform_algo_params": {
       "swed": {
         "T": 0.002
