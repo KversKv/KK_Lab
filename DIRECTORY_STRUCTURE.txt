@@ -924,7 +924,7 @@ presets/
     ├── sample_n6705c_voltage_sweep.json
     └── sample_uart_send_receive.json
 
-Temp_Docs/                    # 唯一临时资料区（Git 不跟踪）：docs/user、tests、ui 保持原相对路径；quality、smoke_runs、archive 按类型归类
+Temp_Docs/                    # 唯一临时资料区（Git 不跟踪）：docs/user、ui 保持原相对路径；tests、quality、smoke_runs 按需生成；archive 按类型归类
 
 ================================================================================
   分层与规则速查

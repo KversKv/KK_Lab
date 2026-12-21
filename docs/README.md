@@ -22,7 +22,7 @@
 | `Temp_Docs/quality/` | 质量门禁结果 |
 | `Temp_Docs/smoke_runs/` | 打包或启动冒烟验证产物 |
 | `Temp_Docs/archive/` | 已结束的临时资料，按 `diffs/`、`issue_artifacts/`、`reference_materials/`、`notes/`、`logs/`、`scripts/`、`test_outputs/`、`config_snapshots/`、`working_tree_snapshots/` 分类 |
-| `Temp_Docs/kk_lab_release_venv/` | 本机发布验证虚拟环境，保留为本地工具，不入库 |
+| `Temp_Docs/kk_lab_release_venv/` | 本机发布验证虚拟环境，可按需重建，不入库 |
 
 不要新建根目录 `Temp/` 或把临时报告放到源码目录。历史 `Temp/` 内容已整理至 `Temp_Docs/archive/`；新生成文件按类型放入上述分类。确认可重建的缓存或一次性测试输出后再删除；芯片资料、人工记录和有效验证结果应先归档。
 
