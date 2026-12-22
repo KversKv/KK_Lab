@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from PySide6.QtWidgets import QApplication, QScrollArea
 from PySide6.QtWidgets import QSizePolicy
 from PySide6.QtCore import Qt
+from PySide6.QtTest import QTest
 
 app = QApplication(sys.argv)
 
@@ -45,9 +46,29 @@ if getattr(win, "with_ai", False):
     check("outer_splitter 存在且禁折叠",
           win.outer_splitter is not None and not win.outer_splitter.childrenCollapsible())
     check("AI 面板开关 toggle 不回归", True)
+    win.resize(1280, 760)
+    win._ai_panel_width = 571
     win.top_bar.ai_panel_button.setChecked(True)
     app.processEvents()
     check("AI 面板打开可见", win.ai_panel.isVisible())
+    check("1280 宽 AI 面板钳制到 40% 内",
+          win.ai_panel.width() <= int(win.outer_splitter.width() * 0.40) + 1,
+          f"ai={win.ai_panel.width()} total={win.outer_splitter.width()}")
+    check("1280 宽主内容区 >=640",
+          win.right_content.width() >= 640, f"got {win.right_content.width()}")
+    check("窄窗被动收缩不覆盖偏好宽度", win._ai_panel_width == 571,
+          f"got {win._ai_panel_width}")
+    win.resize(966, 640)
+    app.processEvents()
+    check("966 最小窗 AI 面板 <=40%",
+          win.ai_panel.width() <= int(win.outer_splitter.width() * 0.40) + 1,
+          f"ai={win.ai_panel.width()} total={win.outer_splitter.width()}")
+    check("966 最小窗主内容区保持可用",
+          win.right_content.width() >= 640, f"got {win.right_content.width()}")
+    win.resize(1600, 900)
+    app.processEvents()
+    check("宽屏恢复用户偏好宽度", win.ai_panel.width() == 571,
+          f"got {win.ai_panel.width()}")
     win.top_bar.ai_panel_button.setChecked(False)
     app.processEvents()
     check("AI 面板关闭隐藏", not win.ai_panel.isVisible())
@@ -73,6 +94,7 @@ check("滚动区存在且为 QScrollArea", isinstance(scroll, QScrollArea))
 if scroll:
     check("滚动区 widgetResizable", scroll.widgetResizable())
     check("横向滚动条 AlwaysOff", scroll.horizontalScrollBarPolicy() == Qt.ScrollBarAlwaysOff)
+    check("收起态纵向滚动条 AlwaysOff", scroll.verticalScrollBarPolicy() == Qt.ScrollBarAlwaysOff)
     pol = scroll.sizePolicy()
     check("滚动区垂直 Expanding", pol.verticalPolicy() == QSizePolicy.Expanding,
           f"got {pol.verticalPolicy()}")
@@ -85,36 +107,80 @@ check("底部状态面板垂直 Fixed",
       bottom.sizePolicy().verticalPolicy() == QSizePolicy.Fixed,
       f"got {bottom.sizePolicy().verticalPolicy()}")
 
+check("顶栏最小化/最大化按钮零间距",
+      win.top_bar._max_btn.x() == win.top_bar._min_btn.x() + win.top_bar._min_btn.width())
+check("顶栏最大化/关闭按钮零间距",
+      win.top_bar._close_btn.x() == win.top_bar._max_btn.x() + win.top_bar._max_btn.width())
+check("顶栏关闭按钮贴右缘",
+      win.top_bar._close_btn.geometry().right() == win.top_bar.contentsRect().right(),
+      f"right={win.top_bar._close_btn.geometry().right()} bar={win.top_bar.contentsRect().right()}")
+
 # 3. 密度切换 + 按钮高度（ comfortable -> dense -> compact ）
 btn = nav.pmu_test_btn
+
+
+def check_collapsed_buttons(height):
+    viewport = nav.nav_scroll_area.viewport()
+    buttons = nav.nav_button_group.buttons()
+    bad_width = [
+        f"{b.title_label.text()}:{b.width()}>{viewport.width()}"
+        for b in buttons if b.width() > viewport.width()
+    ]
+    bad_bounds = []
+    for button in buttons:
+        top_left = button.mapTo(viewport, button.rect().topLeft())
+        if top_left.y() < 0 or top_left.y() + button.height() > viewport.height():
+            bad_bounds.append(button.title_label.text())
+    check(f"{height} 高收起态按钮宽不裁切", not bad_width, ",".join(bad_width))
+    check(f"{height} 高收起态 12 图标完整可见", not bad_bounds, ",".join(bad_bounds))
+
+
 win.resize(1100, 900)
 app.processEvents()
 check("900 高 → comfortable", nav._density == "comfortable", f"got {nav._density}")
 check("comfortable 按钮高 36", btn.height() == 36, f"got {btn.height()}")
+check_collapsed_buttons(900)
 
-win.resize(1100, 640)  # <760-12 → dense（640<700）
+win.resize(1100, 640)  # <700 → dense
 app.processEvents()
 check("640 高 → dense", nav._density == "dense", f"got {nav._density}")
 check("dense 按钮高 28（热区下限）", btn.height() == 28, f"got {btn.height()}")
+check_collapsed_buttons(640)
 
 # 回归：dense 下分组标题内容区不得被裁（曾因 QSS padding 重 polish 不同步被压成 2px）
 from PySide6.QtWidgets import QLabel as _QLabel
 titles = [t for t in nav.nav_scroll_area.widget().findChildren(_QLabel)
           if t.objectName() == "navGroupTitle"]
 check("dense 标题数=4", len(titles) == 4, f"got {len(titles)}")
+check("收起态分组标题不占布局高度", all(t.isHidden() for t in titles))
+nav._set_sidebar_presentation(True)
+check("展开态分组标题恢复显示", all(not t.isHidden() for t in titles))
 bad = [f"{t.text()}:{t.contentsRect().height()}" for t in titles
        if t.contentsRect().height() < 12]
-check("dense 标题内容区 >=12px", not bad, ",".join(bad))
+check("dense 展开态标题内容区 >=12px", not bad, ",".join(bad))
+nav._set_sidebar_presentation(False)
 
 win.resize(1100, 730)  # dense → >=700+12 → compact
 app.processEvents()
 check("730 高 → compact", nav._density == "compact", f"got {nav._density}")
 check("compact 按钮高 32", btn.height() == 32, f"got {btn.height()}")
+check_collapsed_buttons(730)
 
 # 滞回：730 → 705 仍应 compact（未跌破 700-12=688）
 win.resize(1100, 705)
 app.processEvents()
 check("705 高滞回保持 compact", nav._density == "compact", f"got {nav._density}")
+check_collapsed_buttons(705)
+
+win.resize(1280, 760)
+app.processEvents()
+check("760 高使用 compact 避免微小溢出", nav._density == "compact", f"got {nav._density}")
+check_collapsed_buttons(760)
+nav._set_sidebar_presentation(True)
+app.processEvents()
+check("760 高展开态无纵向滚动条", not nav.nav_scroll_area.verticalScrollBar().isVisible())
+nav._set_sidebar_presentation(False)
+app.processEvents()
 
 # 4. 导航点击切换不回归
 nav.module_test_btn.click()
@@ -128,9 +194,16 @@ check("点击 N6705C 回首页", win.current_instrument_ui in ("power_analyser",
 
 # 5. 紧凑视图进出恢复最小尺寸
 win.top_bar.compact_view_button.setChecked(True)
+QTest.qWait(120)
 app.processEvents()
 check("紧凑视图进入", win._compact_view is True and not win.left_nav.isVisible(),
       f"compact={win._compact_view} nav_visible={win.left_nav.isVisible()}")
+page = win.n6705c_analyser_ui
+check("未连接紧凑空态提示可见", page._compact_empty_label.isVisible())
+check("紧凑视图高度不塌陷且顶栏完整",
+      win.height() >= win.top_bar.height() + 1 + 64
+      and page.height() >= page.minimumSizeHint().height(),
+      f"window={win.height()} page={page.height()} hint={page.minimumSizeHint().height()}")
 win.top_bar.compact_view_button.setChecked(False)
 app.processEvents()
 check("退出紧凑恢复最小尺寸 966x640",

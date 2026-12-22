@@ -50,10 +50,17 @@ def check_compact_view(win):
     # 窗口级 hint 包含隐藏 Datalog 页；紧凑高度须只跟随可见 Quick Setup。
     page_min_h = page.minimumSizeHint().height()
     print(f"  [尺寸] h={win.height()} pageMin_h={page_min_h} w={win.width()}")
-    check("高度收缩到可见内容区间（约220px）", 200 <= win.height() <= 260,
-          f"实际 h={win.height()}")
+    if page.batch_collapsed:
+        check("未连接紧凑空态高度不塌陷", 90 <= win.height() <= 180,
+              f"实际 h={win.height()}")
+        check("未连接紧凑空态英文提示可见", page._compact_empty_label.isVisible())
+    else:
+        check("已连接高度收缩到可见内容区间（约220px）", 200 <= win.height() <= 260,
+              f"实际 h={win.height()}")
     check("当前 Analyser 页无纵向裁切", page.height() >= page_min_h,
           f"实际 page_h={page.height()} pageMin_h={page_min_h}")
+    check("主顶栏完整未裁切", win.top_bar.geometry().bottom() < win.height(),
+          f"top_bottom={win.top_bar.geometry().bottom()} window_h={win.height()}")
     check("宽度保持紧凑下限（双设备列不压缩）", win.width() >= _COMPACT_VIEW_SIZE[0],
           f"实际 w={win.width()}")
     check("页面仅 Quick Setup：top_bar 隐藏", not page.top_bar.isVisible())

@@ -331,14 +331,19 @@ class _SuiteTitleBar(QWidget):
 
         layout.addSpacing(6)
 
+        caption_layout = QHBoxLayout()
+        caption_layout.setContentsMargins(0, 0, 0, 0)
+        caption_layout.setSpacing(0)
+
         self._min_btn = self._make_caption_button("winCtrlBtn", "min", "最小化", self._on_minimize)
-        layout.addWidget(self._min_btn, 0, Qt.AlignVCenter)
+        caption_layout.addWidget(self._min_btn, 0, Qt.AlignVCenter)
 
         self._max_btn = self._make_caption_button("winCtrlBtn", "max", "最大化", self._on_toggle_max)
-        layout.addWidget(self._max_btn, 0, Qt.AlignVCenter)
+        caption_layout.addWidget(self._max_btn, 0, Qt.AlignVCenter)
 
         self._close_btn = self._make_caption_button("winCloseBtn", "close", "关闭", self._on_close)
-        layout.addWidget(self._close_btn, 0, Qt.AlignVCenter)
+        caption_layout.addWidget(self._close_btn, 0, Qt.AlignVCenter)
+        layout.addLayout(caption_layout)
 
         if not standalone:
             for w in (self._icon_label, self._title_label,

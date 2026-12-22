@@ -830,6 +830,17 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
 
         self.batch_tools_panel = self._create_batch_tools_panel()
         main_layout.addWidget(self.batch_tools_panel)
+        self._compact_empty_label = QLabel(
+            "No power supply connected. Exit compact view to connect.",
+            self._content_widget,
+        )
+        self._compact_empty_label.setObjectName("compactEmptyState")
+        self._compact_empty_label.setAlignment(Qt.AlignCenter)
+        self._compact_empty_label.setWordWrap(True)
+        self._compact_empty_label.setMinimumHeight(52)
+        self._compact_empty_label.setStyleSheet("color: #8ea6cf;")
+        main_layout.addWidget(self._compact_empty_label)
+        self._compact_empty_label.hide()
         self._block_spacers.append(QSpacerItem(0, 8))
         main_layout.addItem(self._block_spacers[-1])
 
@@ -875,6 +886,11 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             spacer.changeSize(0, gap)
         self._arb_apply_responsive_layout(self.width())
 
+    def _sync_compact_empty_state(self):
+        self._compact_empty_label.setVisible(
+            self._compact_view_active and self.batch_collapsed
+        )
+
     def set_compact_mode(self, compact: bool):
         """紧凑（最小）视图：仅显示 Quick Setup 面板，隐藏其余区块。
 
@@ -895,6 +911,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             self._toggle_batch_panel()
         # 紧凑态下面板是唯一内容，折叠无意义，隐藏折叠头省一行高度
         self.batch_toggle_btn.setVisible(not compact)
+        self._sync_compact_empty_state()
         if compact:
             # 最小视图窗口宽 600，解除内容最小宽约束，避免横向滚动条
             self._content_widget.setMinimumWidth(0)
@@ -2016,6 +2033,9 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             self.batch_toggle_btn.setEnabled(any_connected)
             if not any_connected and not self.batch_collapsed:
                 self._toggle_batch_panel()
+            if self._compact_view_active and any_connected and self.batch_collapsed:
+                self._toggle_batch_panel()
+            self._sync_compact_empty_state()
             if any_connected:
                 self.batch_content.setStyleSheet(f"""
                     QFrame {{

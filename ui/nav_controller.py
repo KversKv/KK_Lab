@@ -28,7 +28,7 @@ _SIDEBAR_EXPANDED_WIDTH = 187
 _SIDEBAR_ANIMATION_DURATION = 160
 
 # ── 密度令牌（按窗口高度切换，逻辑像素）──
-_DENSITY_COMFORTABLE_MIN = 760
+_DENSITY_COMFORTABLE_MIN = 800
 _DENSITY_COMPACT_MIN = 700
 _DENSITY_HYSTERESIS = 12  # 滞回带，避免阈值附近来回抖动
 
@@ -379,10 +379,20 @@ class NavController:
         self._sidebar_presentation_expanded = expanded
         if self._logo_label is not None:
             self._logo_label.setText(self._logo_text if expanded else "")
+            self._logo_label.setVisible(expanded)
         for label, text in self._group_title_text.items():
             label.setText(text if expanded else "")
+            label.setVisible(expanded)
+        if self.nav_scroll_area is not None:
+            self.nav_scroll_area.setVerticalScrollBarPolicy(
+                Qt.ScrollBarAsNeeded if expanded else Qt.ScrollBarAlwaysOff
+            )
         for btn in self.nav_button_group.buttons():
             btn.set_nav_collapsed(not expanded)
+            btn.setSizePolicy(
+                QSizePolicy.Expanding if expanded else QSizePolicy.Ignored,
+                QSizePolicy.Fixed,
+            )
         if self._status_panel is not None:
             self._status_panel.set_nav_collapsed(not expanded)
 
@@ -529,7 +539,7 @@ class NavController:
         layout.addWidget(btn)
 
     def update_density(self, height):
-        """按窗口高度切换密度令牌（阈值 760/700，带 12px 滞回防临界抖动）。"""
+        """按窗口高度切换密度令牌（阈值 800/700，带 12px 滞回防临界抖动）。"""
         cur = self._density
         h = int(height)
         if cur == "comfortable":

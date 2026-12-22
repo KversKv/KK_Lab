@@ -415,6 +415,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         _init_tick("AISettings/AIService")
         self.ai_panel = None
         self.outer_splitter = None
+        self._ai_panel_resize_in_progress = False
 
         self._setup_style()
         _init_tick("_setup_style")
@@ -721,6 +722,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
         panel_open, panel_width = load_panel_state()
         self._ai_panel_width = clamp_width(panel_width)
+        outer_splitter.splitterMoved.connect(self._on_ai_splitter_moved)
 
         if not self.ai_settings.enabled:
             self.top_bar.ai_panel_button.setVisible(False)
@@ -755,11 +757,53 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         else:
             button.setChecked(True)
 
+    def _effective_ai_panel_width(self, total_width):
+        total = max(1, int(total_width))
+        main_chrome = (
+            self.left_nav_slot.width()
+            + self.main_splitter.handleWidth()
+            + self.outer_splitter.handleWidth()
+        )
+        main_budget = total - 640 - main_chrome
+        if main_budget < 260:
+            max_allowed = max(260, int(total * 0.35))
+        else:
+            max_allowed = max(260, min(int(total * 0.40), main_budget))
+        return max(260, min(self._ai_panel_width, max_allowed))
+
+    def _set_ai_splitter_width(self, total, width):
+        self._ai_panel_resize_in_progress = True
+        try:
+            self.outer_splitter.setSizes([total - width, width])
+        finally:
+            self._ai_panel_resize_in_progress = False
+
+    def _apply_ai_panel_width_limit(self):
+        if (
+            self.outer_splitter is None
+            or self.ai_panel is None
+            or not self.ai_panel.isVisible()
+        ):
+            return
+        total = self.outer_splitter.width()
+        sizes = self.outer_splitter.sizes()
+        width = self._effective_ai_panel_width(total)
+        if len(sizes) == 2 and sizes[1] != width:
+            self._set_ai_splitter_width(total, width)
+
     def _apply_ai_panel_visibility(self, visible):
         self.ai_panel.setVisible(visible)
         if visible:
-            total = max(self.outer_splitter.width(), 800)
-            self.outer_splitter.setSizes([total - self._ai_panel_width, self._ai_panel_width])
+            total = self.outer_splitter.width() or self.width()
+            width = self._effective_ai_panel_width(total)
+            self._set_ai_splitter_width(total, width)
+
+    def _on_ai_splitter_moved(self, _pos, _index):
+        if self._ai_panel_resize_in_progress or not self.ai_panel.isVisible():
+            return
+        sizes = self.outer_splitter.sizes()
+        if len(sizes) == 2 and sizes[1] > 0:
+            self._ai_panel_width = clamp_width(sizes[1])
 
     def _on_ai_panel_toggled(self, checked):
         self._apply_ai_panel_visibility(checked)
@@ -1398,7 +1442,9 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             _COMPACT_VIEW_SIZE[0],
             self.width() + page_min_hint.width() - page.width(),
         )
-        height = self.height() + page_min_hint.height() - page.height()
+        top_chrome_height = self.top_bar.height() + 1
+        chrome_height = max(top_chrome_height, self.height() - page.height())
+        height = chrome_height + max(page_min_hint.height(), 64)
         self.setFixedSize(width, height)
 
     def _update_instrument_status(self):
@@ -1637,6 +1683,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         nav = getattr(self, "nav", None)
         if nav is not None:
             nav.update_density(self.height())
+        self._apply_ai_panel_width_limit()
 
     def changeEvent(self, event):
         super().changeEvent(event)
@@ -1952,8 +1999,4 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         if self.outer_splitter is None or self.ai_panel is None:
             return
         panel_open = self.ai_panel.isVisible()
-        if panel_open:
-            sizes = self.outer_splitter.sizes()
-            if len(sizes) == 2 and sizes[1] > 0:
-                self._ai_panel_width = clamp_width(sizes[1])
         save_panel_state(panel_open, self._ai_panel_width)

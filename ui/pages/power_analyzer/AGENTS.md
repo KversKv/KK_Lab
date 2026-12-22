@@ -35,7 +35,7 @@
 - **套件入口 `N6705CSuiteWindow`**（[power_analyzer_suite_ui.py](./power_analyzer_suite_ui.py)）：无边框 + 标题栏内嵌页面切换 tab，`QStackedWidget` 承载多页；页面注册表 `_SUITE_PAGES`（key/标题/类），新增界面只追加注册项；全部子页注入同一 `N6705CTop` + `InstrumentManager`；关闭时逐页 `sendEvent(QCloseEvent)` 复用子页清理（嵌入态 `isWindow()=False`，datalog 几何记忆保存空转不污染）。
   - `standalone=True` 独立运行（`python power_analyzer_suite_ui.py`）；`standalone=False` 嵌入 MainWindow——Power Control 为**一级菜单**（无二级子菜单），标题栏仅留 tab，子页经 `analyser_page` / `datalog_page` 暴露给 MainWindow 既有引用（compact / AI 回调 / 截图链），tab 切换经 `page_changed` 信号同步 `current_instrument_ui`；最小视图经 `set_compact_mode()` 隐藏/恢复套件标题栏与分割线。
   - 注意：MainWindow 首页装载即构造两子页，datalog 的 auto_connect 启动即触发（原懒加载为首次切换才触发）。
-- `set_compact_mode(compact: bool)`（主壳对外方法）：主窗口顶栏「最小视图」按钮调用——True 时隐藏页面 top_bar / 通道区 / 功耗区，仅留 Quick Setup（`batch_tools_panel`，收起态自动展开；未连接可用仪器时保持折叠且禁展开），并隐藏折叠头、归零区块间距、收窄页边距（配合 main_window `_COMPACT_VIEW_SIZE=(600,200)`）；False 恢复。命名与语义不可改（[main_window.py](../../main_window.py) `_on_compact_view_toggled` 依赖）。
+- `set_compact_mode(compact: bool)`（主壳对外方法）：主窗口顶栏「最小视图」按钮调用——True 时隐藏页面 top_bar / 通道区 / 功耗区，仅留 Quick Setup（`batch_tools_panel`，收起态自动展开；未连接可用仪器时保持折叠且禁展开，并显示英文空态提示、内容高度保底 64px），并隐藏折叠头、归零区块间距、收窄页边距（配合 main_window `_COMPACT_VIEW_SIZE=(600,200)`）；False 恢复。命名与语义不可改（[main_window.py](../../main_window.py) `_on_compact_view_toggled` 依赖）。
 
 ## 局部约定
 
