@@ -79,3 +79,9 @@
 {"ts": "2026-12-16 14:09:56", "action": "apply_test_config_draft", "status": "failed", "risk_level": "high", "arguments": {"draft_id": "draft_001"}, "message": "空草案或不可写字段：['volt_method']"}
 {"ts": "2026-12-16 14:10:01", "action": "get_current_test_config", "status": "executed", "risk_level": "low", "arguments": {}, "message": ""}
 {"ts": "2026-12-16 14:10:04", "action": "list_ui_actions", "status": "executed", "risk_level": "low", "arguments": {}, "message": "当前页可触发 2 个 UI 动作：module_test_single_dcdc.clear_results(清空结果), module_test_single_dcdc.select_all_items(全选测试项)"}
+{"ts": "2026-12-22 21:52:43", "action": "get_instrument_status", "status": "executed", "risk_level": "low", "arguments": {}, "message": "共 1 个仪器会话，其中 1 个已连接。已连接会话可直接用其 session_id 操作（测量/查询/设置），无需重新扫描或连接。"}
+{"ts": "2026-12-22 21:52:43", "action": "find_instrument_sessions", "status": "executed", "risk_level": "low", "arguments": {}, "message": "找到 1 个匹配会话。可直接用其 session_id 操作，无需重新扫描或连接。"}
+{"ts": "2026-12-22 21:52:47", "action": "read_power_channel", "status": "executed", "risk_level": "low", "arguments": {"session_id": "n6705c:A", "channel": 1}, "message": "通道 1 聚合读取完成：voltage, current, output_state, limits。"}
+{"ts": "2026-12-22 21:52:48", "action": "read_power_channel", "status": "executed", "risk_level": "low", "arguments": {"session_id": "n6705c:A", "channel": 2}, "message": "通道 2 聚合读取完成：voltage, current, output_state, limits。"}
+{"ts": "2026-12-22 21:52:48", "action": "read_power_channel", "status": "executed", "risk_level": "low", "arguments": {"session_id": "n6705c:A", "channel": 3}, "message": "通道 3 聚合读取完成：voltage, current, output_state, limits。"}
+{"ts": "2026-12-22 21:52:48", "action": "read_power_channel", "status": "executed", "risk_level": "low", "arguments": {"session_id": "n6705c:A", "channel": 4}, "message": "通道 4 聚合读取完成：voltage, current, output_state, limits。"}

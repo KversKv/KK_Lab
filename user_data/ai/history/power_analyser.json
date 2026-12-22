@@ -1,0 +1,25 @@
+{
+  "usage": {
+    "last_turn": {
+      "prompt_tokens": 10522,
+      "completion_tokens": 277,
+      "total_tokens": 10799,
+      "elapsed_ms": 4030
+    },
+    "session": {
+      "requests": 3,
+      "prompt_tokens_total": 29982,
+      "completion_tokens_total": 559
+    }
+  },
+  "messages": [
+    {
+      "role": "user",
+      "content": "Read voltage and current for all channels"
+    },
+    {
+      "role": "assistant",
+      "content": "N6705C（`n6705c:A`，SN: MY56006098）四通道实测读数如下：\n\n| 通道 | 电压 (V) | 电流 (A) | 输出 | 电流限值 (A) | 电压限值 (V) |\n|---|---|---|---|---|---|\n| CH1 | 3.800004 | 0.002419 | ON | 0.20 | 6.12 |\n| CH2 | 0.773031 | 0.000000 | ON | 3.06 | 20.4 |\n| CH3 | 1.232211 | 0.000000 | ON | 3.06 | 20.4 |\n| CH4 | 1.700415 | 0.000000 | ON | 3.06 | 20.4 |\n\n要点：\n- 四个通道输出均处于开启状态。\n- CH1 有约 2.42 mA 的负载电流，其余三路电流读数为 0（空载或未接负载）。\n- CH1 电流限值仅 0.2 A，明显低于其他通道的 3.06 A，若后续要带较大负载需注意限流。"
+    }
+  ]
+}
