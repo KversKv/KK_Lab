@@ -158,6 +158,7 @@ core/
 │   ├── response_parser.py   # ResponseParser：双模式（原生 tools / 降级 JSON）+ Schema 校验 + 重试
 │   ├── draft_validation.py  # 草案本地校验：序列/patch 反序列化 + preflight（error/warning 语义）
 │   ├── sequence_patch.py    # 序列 Patch 模型 + 应用器（insert/delete/edit 作用于 v2 dict，F5.2）
+│   ├── sequence_diff.py     # 序列 uid 递归 Diff + 英文确认预览格式化（纯逻辑）
 │   ├── providers/           # 上下文提供者
 │   │   ├── __init__.py
 │   │   ├── base.py          # ContextProvider 抽象基类
@@ -877,7 +878,8 @@ tests/
 ├── core/ai/                         # core/ai 子系统单测 (__main__ 可独立运行)
 │   ├── test_task_registries.py      # S1 Pending/Scheduled 任务注册表单测
 │   ├── test_resume.py               # resume_with_task_result 续跑语义单测
-│   └── test_generate_sequence_draft.py # generate_sequence_draft 生成/校验/登记/两步闭环单测
+│   ├── test_generate_sequence_draft.py # generate_sequence_draft 生成/校验/登记/两步闭环单测
+│   └── test_sequence_diff.py        # 序列增删改/嵌套/空画布/截断 Diff 纯逻辑单测
 └── ai_eval/                         # AI eval 回归集 (防退化)
     ├── README.md                    # 用例格式说明 + 坑→用例转换约定
     └── cases/                       # 用例 *.json (输入→期望行为；本机沉淀 local_*.json)

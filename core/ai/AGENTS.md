@@ -31,6 +31,7 @@
 - **传输层**：`newapi_client.py` 走内网 New API 网关；`httpx` 必须 `trust_env=False` 绕系统代理；各页 `max_tokens` 统一 131072（128K，GLM 推理模型防推理耗尽）；推理字段兼容 `reasoning` / `reasoning_content`（智谱系为后者）。
 - **草案仅草案**：生成 → 预览 → 本地校验 → 确认 → apply；`script` 草案 error 禁 apply、warning 二次确认。
 - **序列草案两步流（agent 模式，orchestrator）**：新建完整序列调 `generate_sequence_draft(sequence=…)`；局部修改优先调 `patch_sequence_draft(ops=…)`，按上下文稳定 `uid` 改参/插入/删除/移动（保留 `path` 兼容，移动禁止进入自身子树），避免多步下标漂移。两者均在本地反序列化 + preflight 后登记完整 `script_draft`（patch 定位 error 同样阻止登记并回显），再调 `apply_test_config_draft(draft_id)` 经确认载入画布。`SequenceContextProvider` 摘要须含 `uid`，params 超 6 项须标注 `+N more params`；节点目录过滤旧版 `IfElse/IfThenElse` 与 `unsupported_reason` 非空节点。
+- **序列确认 Diff**：非空画布预览统一走 `sequence_diff.py`，按 `uid` 递归比较参数、父级与位置；空画布由 UI 回退节点树摘要。本模块保持纯逻辑，禁 Qt。
 - **流式仅 chat 模式**：`agent / analysis / draft` 仍走非流式。
 - Single LDO / DCDC 配置草案仅登记 `changes`，按目标子页校验应用；禁止将只读目录和完整旧快照回灌。
 - **模型选择优先级**：`set_model_override` > Profile > 默认。

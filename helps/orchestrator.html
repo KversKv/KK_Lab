@@ -64,3 +64,10 @@
 
 <h3>序列保存/加载</h3>
 <p>使用工具栏的 💾 Save / 📂 Load 按钮保存和加载 JSON 格式的序列文件。</p>
+
+<h3>AI Draft Preview and Undo</h3>
+<ul>
+  <li>Before applying an AI sequence draft, the confirmation card shows additions, deletions, parameter edits, and node moves relative to the current canvas.</li>
+  <li>Each AI apply saves a snapshot. Use <b>Undo AI Apply</b> to restore the canvas to its state before the last AI apply; up to 10 snapshots are retained.</li>
+  <li>Undo is disabled while the sequence is running.</li>
+</ul>

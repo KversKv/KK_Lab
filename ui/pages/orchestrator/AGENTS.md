@@ -25,6 +25,7 @@
 - 新增节点：`core/orchestrator/nodes/` 加 `BaseNode` 子类并注册 `NODE_REGISTRY`；UI 侧在 `node_metadata.py` 登记元数据 / 视图映射。
 - 仪器节点 capability 经 `InstrumentResolver` 解析 adapter / lease，不直接持仪器。
 - 运行产物（manifest / snapshot / report / logs）经 `RunHistoryWriter` 落 run folder。
+- AI 序列落地必须走 `SequenceCanvas.apply_ai_sequence()`：覆盖前用 `clone_sequence` 压入最多 10 层快照；`Undo AI Apply` 调 `undo_last_ai_apply()`，运行中必须禁用。
 
 ## 局部坑点
 

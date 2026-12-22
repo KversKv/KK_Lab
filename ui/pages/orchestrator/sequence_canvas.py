@@ -21,7 +21,7 @@ from PySide6.QtGui import (
 
 from core.orchestrator.nodes.base import BaseNode, get_node_class
 from core.orchestrator.paths import get_primary_template_dir, record_recent_sequence
-from core.orchestrator.snapshot import clone_node
+from core.orchestrator.snapshot import clone_node, clone_sequence
 from ui.pages.orchestrator.sequence_io import load_sequence_file, save_sequence_file
 from ui.pages.orchestrator.node_metadata import filter_selectable_ops
 from log_config import get_logger
@@ -639,6 +639,7 @@ class SequenceCanvas(QWidget):
         self._node_map: Dict[str, BaseNode] = {}
         self._running = False
         self._clipboard_node: Optional[BaseNode] = None
+        self._ai_apply_snapshots: List[List[BaseNode]] = []
         self._step_status: Dict[str, str] = {}
         self._step_duration: Dict[str, float] = {}
 
@@ -682,6 +683,12 @@ class SequenceCanvas(QWidget):
         toolbar.addWidget(self.move_down_btn)
 
         toolbar.addStretch()
+
+        self.undo_ai_btn = QPushButton("Undo AI Apply")
+        self.undo_ai_btn.setStyleSheet(_TOOLBAR_BTN_STYLE)
+        self.undo_ai_btn.setToolTip("Restore the canvas to its state before the last AI apply")
+        self.undo_ai_btn.setEnabled(False)
+        toolbar.addWidget(self.undo_ai_btn)
 
         self.template_btn = QPushButton("Templates")
         self.template_btn.setStyleSheet(_TOOLBAR_BTN_STYLE)
@@ -766,6 +773,7 @@ class SequenceCanvas(QWidget):
         self.duplicate_btn.clicked.connect(self.duplicate_selected_node)
         self.move_up_btn.clicked.connect(self._on_move_up)
         self.move_down_btn.clicked.connect(self._on_move_down)
+        self.undo_ai_btn.clicked.connect(self.undo_last_ai_apply)
         self.run_btn.clicked.connect(self.run_requested.emit)
         self.stop_btn.clicked.connect(self.stop_requested.emit)
         self.pause_btn.clicked.connect(self.pause_requested.emit)
@@ -1036,6 +1044,32 @@ class SequenceCanvas(QWidget):
         self.tree.expandAll()
         self.sequence_changed.emit()
 
+    def apply_ai_sequence(self, nodes: List[BaseNode]) -> None:
+        """覆盖画布前保留最近 10 次 AI 应用的深拷贝快照。"""
+        if self._running:
+            raise RuntimeError("Cannot apply an AI sequence while the sequence is running")
+        self._ai_apply_snapshots.append(clone_sequence(self.get_sequence()))
+        del self._ai_apply_snapshots[:-10]
+        self._update_ai_undo_state()
+        self.load_from_nodes(nodes)
+
+    def can_undo_ai_apply(self) -> bool:
+        return bool(self._ai_apply_snapshots) and not self._running
+
+    def undo_last_ai_apply(self) -> tuple[bool, str]:
+        """恢复最近一次 AI 应用前的画布快照。"""
+        if self._running:
+            return False, "Cannot undo an AI apply while the sequence is running."
+        if not self._ai_apply_snapshots:
+            return False, "No AI apply snapshot is available."
+        snapshot = self._ai_apply_snapshots.pop()
+        self.load_from_nodes(snapshot)
+        self._update_ai_undo_state()
+        return True, "Restored the canvas to its state before the last AI apply."
+
+    def _update_ai_undo_state(self) -> None:
+        self.undo_ai_btn.setEnabled(self.can_undo_ai_apply())
+
     def set_running_state(self, running: bool) -> None:
         self._running = running
         self.run_btn.setEnabled(not running)
@@ -1051,6 +1085,7 @@ class SequenceCanvas(QWidget):
         self.save_btn.setEnabled(not running)
         self.load_btn.setEnabled(not running)
         self.template_btn.setEnabled(not running)
+        self._update_ai_undo_state()
         if running:
             self.tree.setEditTriggers(QAbstractItemView.NoEditTriggers)
             self.tree.setDragDropMode(QAbstractItemView.NoDragDrop)

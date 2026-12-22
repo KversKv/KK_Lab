@@ -51,6 +51,7 @@ from PySide6.QtWidgets import (
 
 from core.ai.ai_service import AIService
 from core.ai.context_builder import ContextOptions
+from core.ai.sequence_diff import diff_sequences, format_sequence_diff
 from core.ai.profiles import (
     fill_quick_action,
     get_quick_actions,
@@ -964,6 +965,8 @@ class AIAssistPanel(QFrame):
         self._service = service
         self._config_apply_cb = None
         self._script_apply_cb = None
+        self._sequence_data_getter = None
+        self._test_config_getter = None
         self._waveform_provider_cb = None
         self._waveform_range_getter = None
         self._waveform_marker_getter = None
@@ -1955,31 +1958,86 @@ class AIAssistPanel(QFrame):
         title = entry.get("title", "") or ""
         lines: list[str] = []
         if title:
-            lines.append(f"草案标题：{title}")
+            lines.append(f"Draft: {title}")
         if kind == "script_draft":
             sequence = getattr(payload, "sequence", None)
             if not isinstance(sequence, list):
                 sequence = []
             lines.append(
-                f"类型：测试序列草案（{len(sequence)} 个顶层节点，确认后整体替换当前画布）"
+                f"Sequence draft: {len(sequence)} top-level nodes; "
+                "applying replaces the current canvas."
             )
-            self._summarize_draft_nodes(sequence, lines, depth=1, budget=[40])
+            current_nodes = self._current_sequence_for_preview()
+            if current_nodes:
+                diff = diff_sequences(current_nodes, sequence)
+                lines.append(format_sequence_diff(diff, max_lines=40))
+            else:
+                if current_nodes is not None:
+                    lines.append("New sequence: current canvas is empty.")
+                self._summarize_draft_nodes(sequence, lines, depth=1, budget=[40])
         elif kind == "config_draft":
             items = getattr(payload, "payload", None)
             if isinstance(items, dict) and items:
-                lines.append("类型：配置草案（确认后应用以下字段）")
-                for key, value in list(items.items())[:30]:
-                    lines.append(f"  - {key} = {value}")
+                lines.extend(self._config_preview_lines(items))
         else:
-            lines.append(f"类型：{kind or '未知'}")
+            lines.append(f"Draft type: {kind or 'Unknown'}")
         return "\n".join(lines)
+
+    def _current_sequence_for_preview(self) -> list[dict] | None:
+        getter = self._sequence_data_getter
+        if not callable(getter):
+            return None
+        try:
+            data = getter()
+        except Exception:  # noqa: BLE001 - 快照失败时回退节点树预览
+            logger.error("读取画布序列差异预览失败", exc_info=True)
+            return None
+        if isinstance(data, dict):
+            sequence = data.get("sequence")
+            return sequence if isinstance(sequence, list) else None
+        return data if isinstance(data, list) else None
+
+    def _current_config_for_preview(self) -> dict | None:
+        getter = self._test_config_getter
+        if not callable(getter):
+            return None
+        try:
+            data = getter()
+        except Exception:  # noqa: BLE001 - 快照失败时回退目标值预览
+            logger.error("读取配置差异预览失败", exc_info=True)
+            return None
+        return data if isinstance(data, dict) else None
+
+    def _config_preview_lines(self, items: dict) -> list[str]:
+        current = self._current_config_for_preview()
+        if current is None:
+            lines = ["Configuration draft: current snapshot unavailable; target values shown."]
+            lines.extend(f"  {key} = {value}" for key, value in list(items.items())[:30])
+            return lines
+
+        missing = object()
+        changes = [
+            (key, current.get(key, missing), value)
+            for key, value in items.items()
+            if key not in current or current[key] != value
+        ]
+        lines = ["Configuration draft: changed fields only."]
+        if not changes:
+            lines.append("  No configuration changes.")
+            return lines
+        for key, old_value, new_value in changes[:30]:
+            old_text = "(missing)" if old_value is missing else repr(old_value)
+            lines.append(f"  {key}: {old_text} -> {new_value!r}")
+        if len(changes) > 30:
+            lines.append(f"  ... {len(changes) - 30} more changed fields")
+        return lines
 
     @staticmethod
     def _summarize_draft_nodes(nodes: list, lines: list, depth: int, budget: list) -> None:
         """草案节点树摘要（缩进列表，超出预算截断）。"""
         for item in nodes:
             if budget[0] <= 0:
-                lines.append("  …（节点较多，已截断）")
+                lines.append("  ... (truncated)")
                 return
             if not isinstance(item, dict):
                 continue
@@ -1989,7 +2047,7 @@ class AIAssistPanel(QFrame):
             param_text = ""
             if isinstance(params, dict) and params:
                 pairs = ", ".join(f"{k}={v}" for k, v in list(params.items())[:6])
-                param_text = f"（{pairs}）"
+                param_text = f" ({pairs})"
             lines.append(f"{'  ' * depth}- {node_type}{param_text}")
             children = item.get("children")
             if isinstance(children, list) and children:
@@ -2280,6 +2338,11 @@ class AIAssistPanel(QFrame):
     def set_script_apply_callback(self, callback) -> None:
         """注入测试脚本草案 apply 回调：callback(nodes) -> (ok, message)。"""
         self._script_apply_cb = callback
+
+    def set_draft_preview_getters(self, sequence_data_getter=None, test_config_getter=None) -> None:
+        """注入确认预览所需的实时画布序列与配置快照回调。"""
+        self._sequence_data_getter = sequence_data_getter
+        self._test_config_getter = test_config_getter
 
     def _record(self, kind: str, **fields) -> None:
         """记录一条会话流水，用于导出调试信息。"""

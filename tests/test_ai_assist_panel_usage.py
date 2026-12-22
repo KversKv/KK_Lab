@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import sys
 import threading
+from types import SimpleNamespace
 
 import pytest
 
@@ -18,13 +19,19 @@ from core.ai import conversation_store as store  # noqa: E402
 from core.ai.ai_service import AIService  # noqa: E402
 from core.ai.config import AISettings  # noqa: E402
 from core.ai.schemas import (  # noqa: E402
+    CONFIG_DRAFT,
+    SCRIPT_DRAFT,
+    ConfigDraft,
+    ScriptDraft,
     SessionStats,
     TurnUsage,
     WaveformDigest,
     WaveformStat,
 )
+from core.orchestrator.nodes.logic_nodes import Delay  # noqa: E402
 from ui.ai.ai_assist_panel import AIAssistPanel  # noqa: E402
 from ui.ai.chat_view import ChatView, _MarkdownBubble  # noqa: E402
+from ui.pages.orchestrator.sequence_canvas import SequenceCanvas  # noqa: E402
 
 _app = QApplication.instance() or QApplication([])
 
@@ -466,4 +473,104 @@ def test_chat_stream_coalesces_updates_and_renders_markdown_once(monkeypatch):
         chat._stream_flush_timer.stop()
         chat.close()
         chat.deleteLater()
+        _app.processEvents()
+
+
+@pytest.mark.qt
+def test_script_draft_preview_uses_diff_and_empty_canvas_tree(isolated_store):
+    service = AIService(_settings())
+    panel = AIAssistPanel(service)
+    old_nodes = [{"node_type": "Delay", "uid": "delay", "params": {"seconds": 1}}]
+    new_nodes = [{"node_type": "Delay", "uid": "delay", "params": {"seconds": 2}}]
+    draft_id = service.draft_registry.register(
+        SimpleNamespace(
+            ok=True,
+            kind=SCRIPT_DRAFT,
+            payload=ScriptDraft(title="Timing update", sequence=new_nodes),
+        )
+    )
+    try:
+        panel.set_draft_preview_getters(
+            sequence_data_getter=lambda: {"sequence": old_nodes},
+        )
+        preview = panel._draft_preview_text(draft_id)
+        assert "Draft: Timing update" in preview
+        assert "~ [MOD] Delay @ 1 (uid=delay) | seconds: 1 -> 2" in preview
+        assert "Unchanged: 0 nodes" in preview
+
+        panel.set_draft_preview_getters(sequence_data_getter=lambda: {"sequence": []})
+        empty_preview = panel._draft_preview_text(draft_id)
+        assert "New sequence: current canvas is empty." in empty_preview
+        assert "- Delay (seconds=2)" in empty_preview
+    finally:
+        panel._task_tray_timer.stop()
+        panel.close()
+        panel.deleteLater()
+        service.deleteLater()
+        _app.processEvents()
+
+
+@pytest.mark.qt
+def test_config_draft_preview_only_lists_changed_fields(isolated_store):
+    service = AIService(_settings())
+    panel = AIAssistPanel(service)
+    draft_id = service.draft_registry.register(
+        SimpleNamespace(
+            ok=True,
+            kind=CONFIG_DRAFT,
+            payload=ConfigDraft(
+                target_page="power",
+                title="Power update",
+                payload={"voltage": 3.3, "current": 0.1},
+            ),
+        )
+    )
+    try:
+        panel.set_draft_preview_getters(
+            test_config_getter=lambda: {"voltage": 3.0, "current": 0.1},
+        )
+        preview = panel._draft_preview_text(draft_id)
+        assert "voltage: 3.0 -> 3.3" in preview
+        assert "current:" not in preview
+        assert "changed fields only" in preview
+    finally:
+        panel._task_tray_timer.stop()
+        panel.close()
+        panel.deleteLater()
+        service.deleteLater()
+        _app.processEvents()
+
+
+@pytest.mark.qt
+def test_canvas_ai_apply_snapshot_undo_and_running_guard():
+    canvas = SequenceCanvas()
+    original = Delay(uid="original", seconds=1.0)
+    canvas.load_from_nodes([original])
+    try:
+        canvas.apply_ai_sequence([Delay(uid="first", seconds=2.0)])
+        canvas.apply_ai_sequence([Delay(uid="second", seconds=3.0)])
+        assert canvas.can_undo_ai_apply() is True
+        assert canvas.undo_ai_btn.isEnabled() is True
+
+        canvas.set_running_state(True)
+        assert canvas.can_undo_ai_apply() is False
+        assert canvas.undo_ai_btn.isEnabled() is False
+        assert canvas.undo_last_ai_apply()[0] is False
+        canvas.set_running_state(False)
+
+        assert canvas.undo_last_ai_apply()[0] is True
+        assert [node.uid for node in canvas.get_sequence()] == ["first"]
+        assert canvas.undo_last_ai_apply()[0] is True
+        restored = canvas.get_sequence()
+        assert [node.uid for node in restored] == ["original"]
+        assert restored[0] is not original
+        assert restored[0].params["seconds"] == 1.0
+        assert canvas.can_undo_ai_apply() is False
+
+        for index in range(12):
+            canvas.apply_ai_sequence([Delay(uid=f"step-{index}", seconds=1.0)])
+        assert len(canvas._ai_apply_snapshots) == 10
+    finally:
+        canvas.close()
+        canvas.deleteLater()
         _app.processEvents()

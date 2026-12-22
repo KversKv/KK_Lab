@@ -579,6 +579,14 @@ class MainWindowAiMixin:
         else:
             panel.set_script_apply_callback(None)
         panel.set_config_apply_callback(self._apply_ai_config_draft)
+        panel.set_draft_preview_getters(
+            sequence_data_getter=(
+                self._get_ai_sequence_data
+                if self.current_instrument_ui == "orchestrator"
+                else None
+            ),
+            test_config_getter=self._get_ai_test_config,
+        )
 
         service = getattr(self, "ai_service", None)
         if service is not None:
@@ -668,15 +676,15 @@ class MainWindowAiMixin:
     def _apply_ai_script_draft(self, nodes):
         ui = getattr(self, "orchestrator_ui", None)
         if ui is None or getattr(ui, "canvas", None) is None:
-            return False, "Orchestrator 页面不可用。"
+            return False, "Orchestrator page is unavailable."
         if getattr(ui.canvas, "_running", False):
-            return False, "序列运行中，无法应用草案。"
+            return False, "Cannot apply a draft while the sequence is running."
         try:
-            ui.canvas.load_from_nodes(nodes)
+            ui.canvas.apply_ai_sequence(nodes)
         except Exception:
             logger.error("应用 AI 脚本草案到画布失败", exc_info=True)
-            return False, "应用到画布失败，请查看日志。"
-        return True, ""
+            return False, "Failed to apply the sequence to the canvas. See logs for details."
+        return True, "Sequence applied. Use Undo AI Apply to restore the previous canvas."
 
     def _apply_ai_config_draft(self, draft):
         page = self.resolve_active_ai_page()
