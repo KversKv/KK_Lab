@@ -638,6 +638,49 @@ def test_filter_incremental_updates_and_fast_restore():
     app.processEvents()
 
 
+def test_filter_updates_do_not_toggle_viewport_repainting():
+    from ui.modules.serialCom_module.serial_log_panel import SerialLogPanel
+
+    app = _ensure_app()
+    for before, after in ((0, 0), (1, 1)):
+        panel = SerialLogPanel(show_timestamp=False)
+        panel.show()
+        for i in range(120):
+            suffix = "MATCH" if i % 2 == 0 else "skip"
+            panel.append_log(f"[RX] line {i} {suffix}")
+        while panel.pending_html:
+            panel.flush_pending()
+        panel.set_filter_visible(True)
+        panel.filter_input.setText("MATCH")
+        panel.filter_before_spin.setValue(before)
+        panel.filter_after_spin.setValue(after)
+        panel.apply_filter()
+        app.processEvents()
+
+        filtered_document = panel.log_edit.document()
+        update_calls = []
+        original_set_updates = panel.log_edit.setUpdatesEnabled
+
+        def track_updates(enabled):
+            update_calls.append(enabled)
+            original_set_updates(enabled)
+
+        panel.log_edit.setUpdatesEnabled = track_updates
+        panel.append_log("[RX] new MATCH")
+        panel.flush_pending()
+        app.processEvents()
+
+        assert update_calls == [], (
+            f"Filter({before=}, {after=}) toggled viewport updates: {update_calls}"
+        )
+        if before == 0 and after == 0:
+            assert panel.log_edit.document() is filtered_document
+        assert "new MATCH" in panel.log_edit.toPlainText()
+        panel.close()
+        panel.deleteLater()
+        app.processEvents()
+
+
 def test_filter_context_return_applies():
     from PySide6.QtCore import Qt
     from PySide6.QtTest import QTest

@@ -782,7 +782,8 @@ class SerialLogPanel(QFrame):
         elif self._unfiltered_document is None and self.pending_html:
             batch = self.pending_html[:200]
             del self.pending_html[:200]
-            self._append_html_batch(batch)
+            suspend_updates = not (self.auto_scroll and self.is_highlight_only_active())
+            self._append_html_batch(batch, suspend_updates=suspend_updates)
 
     def _flush_unfiltered_pending(self, batch_size=200):
         if self._unfiltered_document is None or not self.pending_html:
@@ -818,7 +819,7 @@ class SerialLogPanel(QFrame):
         )
         cursor.endEditBlock()
 
-    def _append_html_batch(self, html_list):
+    def _append_html_batch(self, html_list, *, suspend_updates=True):
         if not html_list:
             return
         self._sync_doc_block_cap()
@@ -830,7 +831,8 @@ class SerialLogPanel(QFrame):
             anchor_cursor = self.log_edit.cursorForPosition(QPoint(0, 0))
             anchor_y = self.log_edit.cursorRect(anchor_cursor).y()
         self.appending = True
-        self.log_edit.setUpdatesEnabled(False)
+        if suspend_updates:
+            self.log_edit.setUpdatesEnabled(False)
         try:
             self._append_document_html(self.log_edit.document(), html_list)
             if self.auto_scroll:
@@ -842,7 +844,8 @@ class SerialLogPanel(QFrame):
                     if anchor_delta:
                         sb.setValue(sb.value() + anchor_delta)
         finally:
-            self.log_edit.setUpdatesEnabled(True)
+            if suspend_updates:
+                self.log_edit.setUpdatesEnabled(True)
             self.appending = False
 
     def _flush_filter_incremental(self):
@@ -879,7 +882,7 @@ class SerialLogPanel(QFrame):
         self.filter_match_label.setText(f"Matched: {prev_count + new_match_count} lines")
 
         if new_html:
-            self._append_html_batch(new_html)
+            self._append_html_batch(new_html, suspend_updates=not self.auto_scroll)
 
     # ------------------------------------------------------------------ 过滤
 
@@ -1211,9 +1214,7 @@ class SerialLogPanel(QFrame):
             current = self.log_edit.document()
             document = self._new_log_document(current.maximumBlockCount())
             self._append_document_html(document, html_list)
-            self.log_edit.setUpdatesEnabled(False)
             self.log_edit.setDocument(document)
-            self.log_edit.setUpdatesEnabled(True)
             if current is not self._unfiltered_document:
                 current.deleteLater()
         else:

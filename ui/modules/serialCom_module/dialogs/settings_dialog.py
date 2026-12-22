@@ -38,6 +38,11 @@ from ui.modules.serialCom_module.file_dialog_memory import last_dir, remember_di
 
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
+    ("2026-12-22", [
+        "Fixed log flicker when new Filter matches arrive, including filters with Before/After context.",
+    ], [
+        "修复新的 Filter 匹配到达时日志区域频繁闪烁的问题，包含启用 Before/After 前后文的过滤。",
+    ]),
     ("2026-12-16", [
         "Panel Settings is now capped at 500 px with scrollable content and fixed action buttons for smaller screens.",
         "Panel Settings now includes RX/TX Format, timestamp, line ending, sent-data visibility, and line-by-line controls for extra panels and independent windows.",
