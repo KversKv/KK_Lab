@@ -269,9 +269,10 @@ def test_configure_power_channel_requires_at_least_one_setting():
     assert manager.busy_calls == []
 
 
-def test_configure_power_channel_blocks_zero_current_on_active_n6705c_ccload():
+@pytest.mark.parametrize("mode", ["CCL", "CCLO", "CCLoad"])
+def test_configure_power_channel_blocks_zero_current_on_active_n6705c_ccload(mode):
     instance = _FakePower()
-    instance.mode = "CCLoad"
+    instance.mode = mode
     instance.output_state = True
     handlers, _manager = _handlers(instance, instrument_type="n6705c")
 
@@ -286,6 +287,45 @@ def test_configure_power_channel_blocks_zero_current_on_active_n6705c_ccload():
 
     assert not result["ok"] and "禁止设置 0 A" in result["_message"]
     assert [call[0] for call in instance.calls] == ["get_mode", "get_channel_state"]
+
+
+def test_configure_power_channel_blocks_zero_current_when_enabling_n6705c_ccload():
+    instance = _FakePower()
+    instance.mode = "CCL"
+    instance.output_state = False
+    handlers, _manager = _handlers(instance, instrument_type="n6705c")
+
+    result = handlers["configure_power_channel"](
+        {
+            "session_id": "power:default",
+            "channel": 1,
+            "current": 0.0,
+            "enabled": True,
+        }
+    )
+
+    assert not result["ok"] and "使用 0 A 开启输出" in result["_message"]
+    assert [call[0] for call in instance.calls] == ["get_mode"]
+
+
+@pytest.mark.parametrize("output_state", [True, False])
+def test_set_instrument_current_guards_zero_current_on_n6705c_ccload(output_state):
+    instance = _FakePower()
+    instance.mode = "CCLO"
+    instance.output_state = output_state
+    handlers, _manager = _handlers(instance, instrument_type="n6705c")
+
+    result = handlers["set_instrument_current"](
+        {"session_id": "power:default", "channel": 1, "current": 0.0}
+    )
+
+    assert result["ok"] is (not output_state)
+    expected_calls = ["get_mode", "get_channel_state"]
+    if not output_state:
+        expected_calls.append("set_current")
+    assert [call[0] for call in instance.calls] == expected_calls
+    if output_state:
+        assert "禁止设置 0 A" in result["_message"]
 
 
 def test_configure_power_channel_allows_zero_current_after_output_off():

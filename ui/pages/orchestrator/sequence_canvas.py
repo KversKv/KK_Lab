@@ -1051,7 +1051,12 @@ class SequenceCanvas(QWidget):
         self._ai_apply_snapshots.append(clone_sequence(self.get_sequence()))
         del self._ai_apply_snapshots[:-10]
         self._update_ai_undo_state()
-        self.load_from_nodes(nodes)
+        try:
+            self.load_from_nodes(nodes)
+        except Exception:
+            self._ai_apply_snapshots.pop()
+            self._update_ai_undo_state()
+            raise
 
     def can_undo_ai_apply(self) -> bool:
         return bool(self._ai_apply_snapshots) and not self._running

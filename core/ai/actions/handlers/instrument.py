@@ -63,7 +63,6 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="medium",
         category=CATEGORY_INSTRUMENT,
-        run_in_background=True,
     ),
     ActionSpec(
         name="set_instrument_output",
@@ -143,7 +142,6 @@ SPECS: list[ActionSpec] = [
         risk_level="medium",
         require_confirmation=True,
         category=CATEGORY_INSTRUMENT,
-        run_in_background=True,
     ),
     ActionSpec(
         name="scan_instruments",
@@ -160,7 +158,6 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_INSTRUMENT,
-        run_in_background=True,
     ),
     ActionSpec(
         name="disconnect_all_instruments",
@@ -169,7 +166,6 @@ SPECS: list[ActionSpec] = [
         risk_level="medium",
         require_confirmation=True,
         category=CATEGORY_INSTRUMENT,
-        run_in_background=True,
     ),
     ActionSpec(
         name="find_instrument_sessions",
@@ -187,7 +183,6 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_INSTRUMENT,
-        run_in_background=True,
     ),
     ActionSpec(
         name="get_instrument_capabilities",
@@ -199,7 +194,6 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_INSTRUMENT,
-        run_in_background=True,
     ),
     ActionSpec(
         name="measure_voltage",
@@ -395,6 +389,34 @@ def _candidate_to_dict(candidate: Any) -> dict:
 
 
 _LEASE_OWNER = "AIAssist"
+
+
+def _guard_n6705c_ccload_zero_current(
+    manager: Any,
+    session_id: str,
+    instance: Any,
+    channel: int,
+    current: float,
+    *,
+    enabling: bool = False,
+) -> None:
+    if current != 0.0 or manager is None:
+        return
+    session = manager.get_session(session_id)
+    if str(getattr(session, "instrument_type", "")).strip().lower() != "n6705c":
+        return
+    mode_fn = getattr(instance, "get_mode", None)
+    state_fn = getattr(instance, "get_channel_state", None)
+    if not callable(mode_fn) or not callable(state_fn):
+        return
+    mode = str(mode_fn(channel)).strip().upper()
+    if mode not in {"CCL", "CCLO", "CCLOAD"}:
+        return
+    if not enabling and not bool(state_fn(channel)):
+        return
+    if enabling:
+        raise ValueError("N6705C CCLoad 模式禁止使用 0 A 开启输出，请设置非 0 A 后再开启。")
+    raise ValueError("N6705C CCLoad 输出开启时禁止设置 0 A，请先关闭输出。")
 
 
 @contextmanager
@@ -596,6 +618,14 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
         current = float(args.get("current", 0.0))
 
         def apply(instance: Any) -> dict:
+            _guard_n6705c_ccload_zero_current(
+                deps.instrument_manager,
+                session_id,
+                instance,
+                channel,
+                current,
+                enabling=False,
+            )
             fn = getattr(instance, "set_current", None)
             if not callable(fn):
                 raise AttributeError("该仪器不支持 set_current。")
@@ -916,11 +946,6 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
         raw_enabled = args.get("enabled")
         enabled = bool(raw_enabled) if raw_enabled is not None else None
         manager = deps.instrument_manager
-        session = manager.get_session(session_id) if manager is not None else None
-        is_n6705c = bool(
-            session is not None
-            and str(getattr(session, "instrument_type", "")).lower() == "n6705c"
-        )
         applied_steps: list[str] = []
 
         def apply(instance: Any) -> dict:
@@ -933,13 +958,15 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
 
             if enabled is False:
                 run_step("output_off", "channel_off", channel)
-            if enabled is not False and values.get("current") == 0.0 and is_n6705c:
-                mode_fn = getattr(instance, "get_mode", None)
-                state_fn = getattr(instance, "get_channel_state", None)
-                if callable(mode_fn) and callable(state_fn):
-                    mode = str(mode_fn(channel)).strip().upper()
-                    if mode == "CCLOAD" and bool(state_fn(channel)):
-                        raise ValueError("N6705C CCLoad 输出开启时禁止设置 0 A，请先关闭输出。")
+            if enabled is not False and "current" in values:
+                _guard_n6705c_ccload_zero_current(
+                    manager,
+                    session_id,
+                    instance,
+                    channel,
+                    values["current"],
+                    enabling=(enabled is True),
+                )
             if "current_limit" in values:
                 run_step(
                     "current_limit", "set_current_limit", channel, values["current_limit"]

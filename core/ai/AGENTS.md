@@ -37,8 +37,8 @@
 - **模型选择优先级**：`set_model_override` > Profile > 默认。
 - **工具轮次上限按 profile 可配**：`max_tool_rounds`（缺省 `_MAX_TOOL_ROUNDS=5`），send/resume 进 agent 时读入 `_agent_max_rounds`；datalog=12（Stage Resample 标定闭环需多轮，5 轮曾中途截断）。
 - **Tools 动态裁剪**：`ToolFilterContext` 注入已连接仪器类型、page_key 与串口状态；`to_tools()` 无上下文仍全量。scope/chamber 按连接类型或专用页保留；serial 需管理器且已连接或位于 `kk_serials`；I2C 仅硬件调试页白名单；发现、连接与切页入口始终保留。
-- **电源 AI 动作**：`query_instrument` 禁分号/换行且仅允许单条查询；`read_power_channel` 聚合读取；`configure_power_channel` 为 high、单确认、单租约 + `io_lock`，关输出优先、开输出最后，部分失败须报告已执行步骤及未自动回滚；N6705C CCLoad 开态设 0 A 前置拒绝。
-- **硬件工具后台串行**：纯硬件 IO 标 `run_in_background=True`，UI 回调与 `chamber_wait_stable` 保持 False；`_ToolWorker` 结果信号须连接 `AIService` 绑定槽（禁 lambda，防止回调留在 Worker 线程），主线程回灌后延时 ≥50ms 推进；cancel 以批次号废止后续调用与旧回调。
+- **电源 AI 动作**：`query_instrument` 禁分号/换行且仅允许单条查询；`read_power_channel` 聚合读取；`configure_power_channel` 为 high、单确认、单租约 + `io_lock`，关输出优先、开输出最后，部分失败须报告已执行步骤及未自动回滚；N6705C CCLoad（兼容 `CCL/CCLO/CCLOAD`，大小写不敏感）开态设 0 A、关态以 0 A 开机均前置拒绝，`configure_power_channel` 与 `set_instrument_current` 共用校验。
+- **硬件工具后台串行**：仅阻塞硬件 IO 标 `run_in_background=True`；`InstrumentManager.*_async`（内部创建 `QThread`）与 `find_sessions` / capabilities 等纯内存快照查询禁设 True，UI 回调与 `chamber_wait_stable` 同样保持 False；`_ToolWorker` 结果信号须连接 `AIService` 绑定槽（禁 lambda，防止回调留在 Worker 线程），主线程回灌后延时 ≥50ms 推进；cancel 以批次号废止后续调用与旧回调。
 - **Datalog Stage Resample 三阶段闭环**（profiles.py datalog 规则 5）：无 Marker 先问用户 5 段描述 → t0/t1 小窗标定 params → 去窗全波形一次提取 → apply 落地；`resample_waveform_stages` 点数保护按评估网格 n/jump>60000 计，jump 足够大放行全波形。
 - **SerialSessionManager 是每页面实例**，非全局单例；解析当前活动页的 `_sc_session_manager`。
 - **历史污染防控**：凡"声称已执行控制类动作"的轮次必须强制真 `tool_call`，禁止文字假装完成（见 §26）。

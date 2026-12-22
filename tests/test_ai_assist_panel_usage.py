@@ -542,6 +542,29 @@ def test_config_draft_preview_only_lists_changed_fields(isolated_store):
 
 
 @pytest.mark.qt
+def test_canvas_ai_apply_load_failure_discards_new_snapshot(monkeypatch):
+    canvas = SequenceCanvas()
+    canvas.load_from_nodes([Delay(uid="original", seconds=1.0)])
+    canvas.apply_ai_sequence([Delay(uid="first", seconds=2.0)])
+    snapshots_before_failure = list(canvas._ai_apply_snapshots)
+
+    def fail_load(_nodes):
+        raise RuntimeError("load failed")
+
+    monkeypatch.setattr(canvas, "load_from_nodes", fail_load)
+    try:
+        with pytest.raises(RuntimeError, match="load failed"):
+            canvas.apply_ai_sequence([Delay(uid="second", seconds=3.0)])
+        assert canvas._ai_apply_snapshots == snapshots_before_failure
+        assert canvas.can_undo_ai_apply() is True
+        assert canvas.undo_ai_btn.isEnabled() is True
+    finally:
+        canvas.close()
+        canvas.deleteLater()
+        _app.processEvents()
+
+
+@pytest.mark.qt
 def test_canvas_ai_apply_snapshot_undo_and_running_guard():
     canvas = SequenceCanvas()
     original = Delay(uid="original", seconds=1.0)

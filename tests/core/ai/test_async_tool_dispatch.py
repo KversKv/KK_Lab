@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 
 import pytest
-from PySide6.QtCore import QCoreApplication
+from PySide6.QtWidgets import QApplication
 
 from core.ai import conversation_store
 from core.ai.actions.audit import AuditLog
@@ -25,7 +25,7 @@ from core.ai.actions.registry import (
 from core.ai.ai_service import AIService
 from core.ai.config import AISettings
 
-_app = QCoreApplication.instance() or QCoreApplication([])
+_app = QApplication.instance() or QApplication([])
 
 
 @pytest.fixture(autouse=True)
@@ -69,11 +69,11 @@ def _tool_call(name: str, call_id: str) -> dict:
 def _wait_until(predicate, timeout: float = 3.0) -> None:
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
-        QCoreApplication.processEvents()
+        QApplication.processEvents()
         if predicate():
             return
         time.sleep(0.005)
-    QCoreApplication.processEvents()
+    QApplication.processEvents()
     assert predicate()
 
 
@@ -168,9 +168,24 @@ def test_hardware_actions_declare_background_execution():
         CATEGORY_CHAMBER,
         CATEGORY_I2C,
     }
+    main_thread_instrument_actions = {
+        "connect_instrument",
+        "disconnect_instrument",
+        "disconnect_all_instruments",
+        "scan_instruments",
+        "find_instrument_sessions",
+        "get_instrument_capabilities",
+    }
     for spec in registry.all_specs():
         if spec.category in hardware_categories:
-            assert spec.run_in_background is (spec.name != "chamber_wait_stable")
+            stays_on_main_thread = (
+                spec.name in main_thread_instrument_actions
+                or spec.name == "chamber_wait_stable"
+            )
+            assert spec.run_in_background is (not stays_on_main_thread)
+
+    for name in main_thread_instrument_actions:
+        assert registry.get(name).run_in_background is False
 
     for name in (
         "get_instrument_errors",
