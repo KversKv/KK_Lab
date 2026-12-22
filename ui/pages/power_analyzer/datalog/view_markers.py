@@ -437,7 +437,7 @@ class MarkersViewMixin:
         mid_x = (t1 + t2) / 2
         base_y = 1.0
         text_item = PairAnnotationItem(
-            html=f"<div style='background:#1a1f29dd; padding:2px 6px; "
+            html=f"<div style='background:#0a1733dd; padding:2px 6px; "
                  f"border: 1px solid {color}; border-radius:1.5px; "
                  f"font-size:{font_size}px; font-weight:600; color:{color};'>"
                  f"\u0394t={delta_str}"

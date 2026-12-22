@@ -230,7 +230,7 @@ class _StandaloneTitleBar(QWidget):
         self.capture_button.setObjectName("captureChartBtn")
         self.capture_button.setCursor(QCursor(Qt.PointingHandCursor))
         self.capture_button.setFocusPolicy(Qt.NoFocus)
-        self.capture_button.setToolTip("截图图表/测量/通道配置区域并复制到剪贴板")
+        self.capture_button.setToolTip("Capture chart, measurements, and channel configuration to clipboard")
         if os.path.isfile(_CAPTURE_ICON_SVG):
             self.capture_button.setIcon(tinted_svg_icon(_CAPTURE_ICON_SVG, "#c6d4f2", 16))
             self.capture_button.setIconSize(QSize(16, 16))
@@ -241,7 +241,7 @@ class _StandaloneTitleBar(QWidget):
         self.summary_button.setObjectName("waveformSummaryBtn")
         self.summary_button.setCursor(QCursor(Qt.PointingHandCursor))
         self.summary_button.setFocusPolicy(Qt.NoFocus)
-        self.summary_button.setToolTip("导出波形摘要图（阶段示意图 + 阶段汇总表）到剪贴板")
+        self.summary_button.setToolTip("Export waveform summary and stage table to clipboard")
         self.summary_button.setIcon(_make_svg_icon("activity.svg", "#c6d4f2", 16))
         self.summary_button.setIconSize(QSize(16, 16))
         layout.addWidget(self.summary_button, 0, Qt.AlignVCenter)
@@ -264,13 +264,13 @@ class _StandaloneTitleBar(QWidget):
 
         layout.addSpacing(6)
 
-        self._min_btn = self._make_caption_button("winCtrlBtn", "min", "最小化", self._on_minimize)
+        self._min_btn = self._make_caption_button("winCtrlBtn", "min", "Minimize", self._on_minimize)
         layout.addWidget(self._min_btn, 0, Qt.AlignVCenter)
 
-        self._max_btn = self._make_caption_button("winCtrlBtn", "max", "最大化", self._on_toggle_max)
+        self._max_btn = self._make_caption_button("winCtrlBtn", "max", "Maximize", self._on_toggle_max)
         layout.addWidget(self._max_btn, 0, Qt.AlignVCenter)
 
-        self._close_btn = self._make_caption_button("winCloseBtn", "close", "关闭", self._on_close)
+        self._close_btn = self._make_caption_button("winCloseBtn", "close", "Close", self._on_close)
         layout.addWidget(self._close_btn, 0, Qt.AlignVCenter)
 
         self._interactive_widgets = [
@@ -297,10 +297,10 @@ class _StandaloneTitleBar(QWidget):
         win = self.window()
         if win is not None and win.isMaximized():
             self._max_btn.setIcon(self._caption_icon("restore"))
-            self._max_btn.setToolTip("还原")
+            self._max_btn.setToolTip("Restore")
         else:
             self._max_btn.setIcon(self._caption_icon("max"))
-            self._max_btn.setToolTip("最大化")
+            self._max_btn.setToolTip("Maximize")
 
     def _on_minimize(self):
         win = self.window()

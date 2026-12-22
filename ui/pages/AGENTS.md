@@ -29,6 +29,7 @@
 - **页级就近指引**：以下子页均有自己的 `AGENTS.md`（就近继承本文件，下层覆盖上层），改动前先读对应子页指引——
   `pmu/pmu_1811`（独立完整模块，README+RULES 已整合）、`pmu/`（容器）、`pmu_test/`、`charger_test/`、`module_test/`、`power_analyzer/`、`orchestrator/`、`oscilloscope/`、`consumption_test/`、`chamber/`、`vmin_hunter/`、`gpio/`。
 - **样式**：复用 [ui/styles/](../styles/) 常量与 `get_page_base_qss()`；禁止在页面里散写大段 `setStyleSheet`。
+- **外壳与画布双层色域**：应用外壳（顶栏 / 导航 / AI 面板 / 子页签栏）统一 Option A 冷黑曜石 + Precision Teal；高密度波形 / 仪表盘页（如 `Datalog`、`Oscilloscope`）允许保留独立深海蓝仪器画布，禁止为迎合外壳批量去蓝。
 - **弹窗**：所有 `QDialog` / 静态对话框必须显式传 `parent=self`；OK/Cancel 显式二元化 `default/autoDefault`。
 - **数值控件 label**：物理量必须 `名称 (单位)`；多单位输入要维护"上次单位"记忆并动态更新 label。
 - **滚轮调值输入框**：数值 / 寄存器地址输入统一用 [ui/widgets/wheel_line_edit.py](../widgets/wheel_line_edit.py)——`WheelLineEdit`（十进制步进，构造传 `wheel_step=`，整数字段 1）、`HexWheelLineEdit`（十六进制 ±1/Ctrl±0x10/Shift±0x100，位宽回绕）、`UnitWheelLineEdit`（带单位后缀比例缩放）；均为**聚焦才滚**（未聚焦事件传父级），纯文本 / 逗号列表字段禁用滚轮。

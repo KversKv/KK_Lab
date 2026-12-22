@@ -18,11 +18,11 @@ class PlotViewMixin:
     """Datalog 页波形视图：绘图区 / band 网格 / 十字线 / 缩放 / 零线。"""
 
     def _setup_plot(self):
-        self.plot_widget.setBackground("#090b0e")
+        self.plot_widget.setBackground("#071127")
         self.plot_widget.showGrid(x=True, y=False, alpha=0.3)
 
-        axis_pen = pg.mkPen(color="#3c4659", width=1)
-        text_color = "#8d96a6"
+        axis_pen = pg.mkPen(color="#2a4272", width=1)
+        text_color = "#8eb0e3"
 
         bottom_axis = self.plot_widget.getPlotItem().getAxis("bottom")
         bottom_axis.setPen(axis_pen)
@@ -52,7 +52,7 @@ class PlotViewMixin:
 
         self.crosshair_v = pg.InfiniteLine(
             angle=90, movable=False,
-            pen=pg.mkPen(color="#64748b", width=1, style=Qt.DashLine)
+            pen=pg.mkPen(color="#4a6a9e", width=1, style=Qt.DashLine)
         )
         self.crosshair_v.setVisible(False)
         self.plot_widget.addItem(self.crosshair_v, ignoreBounds=True)
@@ -67,8 +67,8 @@ class PlotViewMixin:
         self.tooltip_text = pg.TextItem(
             text="", color="#dbe7ff",
             anchor=(1, 1),
-            fill=pg.mkBrush(18, 21, 28, 240),
-            border=pg.mkPen(color="#3c4659")
+            fill=pg.mkBrush(10, 20, 45, 220),
+            border=pg.mkPen(color="#2a4272")
         )
         self.tooltip_text.setVisible(False)
         self.tooltip_text.setZValue(100)
@@ -495,7 +495,7 @@ class PlotViewMixin:
                 dot = pg.ScatterPlotItem(
                     [eff_t], [norm_y], size=10,
                     pen=pg.mkPen(color=color, width=2),
-                    brush=pg.mkBrush(color="#090b0e"),
+                    brush=pg.mkBrush(color="#071127"),
                     symbol='o'
                 )
                 self.plot_widget.addItem(dot)
@@ -551,7 +551,7 @@ class PlotViewMixin:
 
         self.crosshair_v = pg.InfiniteLine(
             angle=90, movable=False,
-            pen=pg.mkPen(color="#64748b", width=1, style=Qt.DashLine)
+            pen=pg.mkPen(color="#4a6a9e", width=1, style=Qt.DashLine)
         )
         self.crosshair_v.setVisible(False)
         self.plot_widget.addItem(self.crosshair_v, ignoreBounds=True)
@@ -559,8 +559,8 @@ class PlotViewMixin:
         self.tooltip_text = pg.TextItem(
             text="", color="#dbe7ff",
             anchor=(1, 1),
-            fill=pg.mkBrush(18, 21, 28, 240),
-            border=pg.mkPen(color="#3c4659")
+            fill=pg.mkBrush(10, 20, 45, 220),
+            border=pg.mkPen(color="#2a4272")
         )
         self.tooltip_text.setVisible(False)
         self.tooltip_text.setZValue(100)

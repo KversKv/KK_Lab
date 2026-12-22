@@ -123,7 +123,7 @@ class ChannelConfigViewMixin:
         old_inner.deleteLater()
 
         self.channel_config_inner = QWidget()
-        self.channel_config_inner.setStyleSheet("background: #12151c;")
+        self.channel_config_inner.setStyleSheet("background: #071127;")
         inner_layout = QHBoxLayout(self.channel_config_inner)
         inner_layout.setContentsMargins(0, 0, 0, 0)
         inner_layout.setSpacing(0)
@@ -410,13 +410,13 @@ class ChannelConfigViewMixin:
         file_prefix = file_prefix.rstrip("-")
 
         tab_widget = QWidget()
-        tab_widget.setStyleSheet("background: #12151c;")
+        tab_widget.setStyleSheet("background: #071127;")
         tab_layout = QVBoxLayout(tab_widget)
         tab_layout.setContentsMargins(0, 2, 0, 0)
         tab_layout.setSpacing(0)
 
         inner = QWidget()
-        inner.setStyleSheet("background: #12151c;")
+        inner.setStyleSheet("background: #071127;")
         inner_layout = QHBoxLayout(inner)
         inner_layout.setContentsMargins(0, 0, 0, 0)
         inner_layout.setSpacing(0)
@@ -948,9 +948,9 @@ class ChannelConfigViewMixin:
             )
         else:
             return (
-                "background-color: #262c38; color: #8d96a6; "
+                "background-color: #152040; color: #8eb0e3; "
                 "font-size: 10px; font-weight: 700; "
-                "border: 1px solid #2f3747; border-radius: 1px;"
+                "border: 1px solid #1e3460; border-radius: 1px;"
             )
 
     def _on_ch_toggle(self, btn, checked):
@@ -1234,7 +1234,7 @@ class ChannelConfigViewMixin:
                 y_center = 0.5
 
             text_item = pg.TextItem(
-                html=f"<div style='background:#12151c; padding:1px 6px 1px 2px; border-radius:1px;'>"
+                html=f"<div style='background:#071127; padding:1px 6px 1px 2px; border-radius:1px;'>"
                      f"<span style='color:{color}; font-size:12px; font-weight:700;'>"
                      f"{display}</span></div>",
                 anchor=(0, 0.5),

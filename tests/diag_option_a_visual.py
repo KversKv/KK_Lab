@@ -51,6 +51,36 @@ def _save_window(win, filename):
     _save_pixmap(win.grab(), filename)
 
 
+def _check_connection_rows(analyser, size_label):
+    tag_positions = []
+    for slot, widgets in analyser.conn_widgets.items():
+        tag = widgets["tag"]
+        if tag.width() != 20 or not (tag.alignment() & Qt.AlignLeft):
+            raise RuntimeError(f"{size_label} slot {slot}: tag width/alignment regressed")
+        tag_positions.append(tag.x())
+        names = ["tag", "status", "combo", "search_btn", "connect_btn"]
+        ordered = [widgets[name] for name in names]
+        for index, (left, right) in enumerate(zip(ordered, ordered[1:])):
+            gap = right.x() - (left.x() + left.width())
+            if gap != 8:
+                geometry = ", ".join(
+                    f"{name}=({widget.x()},{widget.width()})"
+                    for name, widget in zip(names, ordered)
+                )
+                raise RuntimeError(
+                    f"{size_label} slot {slot}: {names[index]}->{names[index + 1]} "
+                    f"gap {gap}; {geometry}; parent={tag.parentWidget().width()}"
+                )
+        if not 260 <= widgets["combo"].width() <= 560:
+            raise RuntimeError(
+                f"{size_label} slot {slot}: combo width {widgets['combo'].width()} out of range"
+            )
+        if widgets["search_btn"].width() != 40 or widgets["connect_btn"].width() != 110:
+            raise RuntimeError(f"{size_label} slot {slot}: action buttons were compressed")
+    if len(set(tag_positions)) != 1:
+        raise RuntimeError(f"{size_label}: A/B tags are not left aligned")
+
+
 def _write_collage(items):
     scaled = []
     for label, pixmap in items:
@@ -95,6 +125,7 @@ def main():
     analyser = win.n6705c_analyser_ui
     if analyser.empty_state_host.isHidden() or analyser.channel_tabs.isVisible():
         raise RuntimeError("Disconnected empty-state visibility contract failed")
+    _check_connection_rows(analyser, "1600x900")
     _save_window(win, "01_analyser_ai_1600x900.png")
 
     analyser.channel_tabs.setVisible(True)
@@ -131,7 +162,14 @@ def main():
     win.n6705c_suite_ui.switch_page("analyser")
     win.resize(1280, 760)
     _wait(400)
+    _check_connection_rows(analyser, "1280x760")
     _save_window(win, "04_analyser_ai_1280x760.png")
+
+    win.resize(966, 640)
+    _wait(400)
+    _check_connection_rows(analyser, "966x640")
+    win.resize(1280, 760)
+    _wait(300)
 
     win.top_bar.compact_view_button.setChecked(True)
     _wait(400)

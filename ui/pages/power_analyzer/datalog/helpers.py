@@ -408,12 +408,12 @@ def _render_waveform_summary_image(sections, width):
     dim_color = QColor("#8ea6cf")
     title_color = QColor("#e6eeff")
     grid_color = QColor("#12203f")
-    frame_color = QColor("#262c38")
+    frame_color = QColor("#1a2b52")
     header_bg = QColor("#0f1a33")
     zebra_bg = QColor("#0a1226")
 
     pixmap = QPixmap(width, height)
-    pixmap.fill(QColor("#090b0e"))
+    pixmap.fill(QColor("#020817"))
     painter = QPainter(pixmap)
     try:
         painter.setRenderHint(QPainter.Antialiasing, True)

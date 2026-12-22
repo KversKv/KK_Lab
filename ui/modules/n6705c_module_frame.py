@@ -282,10 +282,11 @@ def build_n6705c_inline_row(label, parent=None,
     row.setContentsMargins(0, 2, 0, 2)
     row.setAlignment(Qt.AlignVCenter)
 
-    tag = QLabel(f"  {label}  ")
-    tag.setAlignment(Qt.AlignCenter)
+    tag = QLabel(label)
+    tag.setFixedWidth(20)
+    tag.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
     tag.setStyleSheet(
-        f"color: {tag_color}; font-weight: 900; font-size: 14px; min-width: 24px;"
+        f"color: {tag_color}; font-weight: 900; font-size: 14px;"
         " background: transparent; border: none;"
     )
     row.addWidget(tag, 0, Qt.AlignVCenter)
@@ -298,7 +299,7 @@ def build_n6705c_inline_row(label, parent=None,
     visa_combo = DarkComboBox(
         bg="#1a1f29", border="#2f3747", arrow_color="#8d96a6", hover_color="#252c3a"
     )
-    visa_combo.setMinimumWidth(280)
+    visa_combo.setMinimumWidth(260)
     visa_combo.setSizeAdjustPolicy(DarkComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
     visa_combo.setMinimumContentsLength(10)
     visa_combo.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)

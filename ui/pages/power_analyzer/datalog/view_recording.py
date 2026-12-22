@@ -32,7 +32,7 @@ class RecordingViewMixin:
             self.start_btn.setIcon(_make_svg_icon("square.svg", "#ffd9e6", 14))
             self.start_btn.setText("Stop Recording")
         else:
-            self.start_btn.setIcon(_make_svg_icon("play.svg", "#031e1b", 16))
+            self.start_btn.setIcon(_make_svg_icon("play.svg", "#ffffff", 16))
             self.start_btn.setText("Start Recording")
         self.start_btn.style().unpolish(self.start_btn)
         self.start_btn.style().polish(self.start_btn)
