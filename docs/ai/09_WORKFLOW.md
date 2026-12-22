@@ -93,6 +93,7 @@ main.py → ui/ ←→ core/ → instruments/ → lib/
 - 新增图标必须是 **SVG**，按归属放入 `resources/` 对应子文件夹；新目录同步到 [spec/kk_lab.spec](../../spec/kk_lab.spec) 的 `datas`。
 - 跨线程通信只用 Qt Signal / Slot。
 - 异常带 `exc_info=True`；UI 层给 `QMessageBox` / 状态栏可读提示。
+- **大文件编辑 / EOF 追加防劈裂**：向文件末尾追加前先确认真实最后一行；`SearchReplace` 锚点必须全局唯一（禁止用 `def close` / `format_current` / `return f"... A"` 等多类共用的尾部模板单独作锚点，防止误插入其他类中间）；编辑后用 `Grep -n "^class |def "` 复核类边界。
 
 ### 2.3 工具使用
 
@@ -165,7 +166,7 @@ Ruff 当前聚焦语法与高风险逻辑错误，Mypy 仅检查 `core/module_te
 
 ### 3.5.1 工程清单同步矩阵（强制）
 
-与 [.trae/rules/project-rules.md §8](../../.trae/rules/project-rules.md) 对齐，回归期必须逐项核对：
+与 [08_CHECKLISTS.md §同步矩阵](./08_CHECKLISTS.md) 对齐，回归期必须逐项核对：
 
 | 触发条件 | 必须同步 |
 |---|---|

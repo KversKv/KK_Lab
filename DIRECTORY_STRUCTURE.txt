@@ -241,13 +241,14 @@ core/
 │   └── script_engine.py     # 步骤排序 / 等待关键字匹配 / 循环与下一步判定
 │
 └── module_test/             # Module Test（BES/Single LDO/DCDC）编排内核（QThread runner + items + 报告）
+    ├── AGENTS.md            # core/module_test 局部 AI 协作指引（测试项电学不变量/通道自控/双向同步）
     ├── __init__.py
     ├── result_model.py      # ItemResult / ModuleTestResult 统一数据结构
     ├── judge.py             # 判定标准引擎（JUDGE_METRICS 指标注册表 + evaluate_item 纯函数，无 Qt）
     ├── _common.py           # ItemContext / CSV 落盘 / Mock 抖动 / 通道解析
     ├── _runner_base.py      # ModuleTestRunner(QThread)：串行调度 items + 生成 HTML 报告 + 手动模式暂停通道
     ├── mode_manager.py      # DUT 工作模式解析 + 进入（reg 写寄存器 / load 负载切换回读 / manual 手动暂停）
-    ├── report/              # HTML 报告包：__init__（对外再导出）/ data.py（REPORT_DATA 构建）/ template.py（HTML+CSS+JS 模板）/ api.py（HTML 生成 + 落盘）
+    ├── report/              # HTML 报告包（含 AGENTS.md 报告/导出指引）：__init__（对外再导出）/ data.py / template.py / api.py
     ├── pdf_export.py        # 报告 PDF 导出（系统 Edge/Chrome 无头打印，纯 subprocess 无 Qt）
     ├── xlsx_export.py       # XLSX 导出（数据表 + 波形/截图嵌入单元格；纯函数 + XlsxExportWorker）
     ├── saved_results.py     # 单项结果保存（saved/ 落盘含资产拷贝）+ 勾选聚合导出 final/ 汇总报告（纯函数 + SavedResultsExportWorker）
@@ -269,6 +270,7 @@ instruments/
 │   └── exceptions.py        # 仪器相关自定义异常
 │
 ├── scopes/                  # 示波器驱动
+│   ├── AGENTS.md            # instruments/scopes 局部 AI 协作指引（16×时基/FastCapture/品牌差异）
 │   ├── base.py              # 示波器抽象基类 (identify/测量/设置/触发/截图等通用接口)
 │   ├── keysight/            # Keysight 品牌
 │   │   ├── dsox4034a.py     # DSOX4034A 示波器 SCPI 驱动
@@ -278,6 +280,7 @@ instruments/
 │       └── mso64b.py        # MSO64B 混合信号示波器驱动
 │
 ├── power/                   # 电源分析仪驱动
+│   ├── AGENTS.md            # instruments/power 局部 AI 协作指引（N6705C/IT2705/ELOG/ARB）
 │   ├── keysight/
 │   │   ├── n6705c.py              # N6705C 直流电源分析仪驱动
 │   │   │                          # (电压/电流设置、通道控制、Datalog 采集等)
@@ -287,6 +290,7 @@ instruments/
 │                                  # (电压/电流、ARB、DLOG 统计采集)
 │
 ├── audioPrecision/          # Audio Precision APx500 .NET API 驱动与 Guest 执行器
+│   ├── AGENTS.md            # instruments/audioPrecision 局部 AI 协作指引（APx525 API/VM-SSH 调试链）
 │   ├── apx500_driver.py     # APx500 连接、PSRR 配置与双通道 FFT 采集（pythonnet）
 │   └── apx_psrr_guest.py    # SSH Guest PSRR 执行与结构化事件输出（由 Worker 拼接运行）
 │
@@ -465,6 +469,7 @@ ui/
 │   │   ├── analyser_view_consumption.py # 功耗测试视图 Mixin (测试配置/结果卡片/采集编排)
 │   │   ├── power_analyzer_datalog_ui.py      # Datalog 兼容入口 (re-export datalog/ 子包; 独立运行/打包入口)
 │   │   ├── datalog/                  # N6705C Datalog 子包 (原 power_analyzer_datalog_ui.py 拆分)
+│   │   │   ├── AGENTS.md             # Datalog 子包局部 AI 协作指引（采集/AI 摘要/设置/帮助/绘图坑）
 │   │   │   ├── datalog_ui.py         # 主壳 N6705CDatalogUI (信号/状态/初始化 + 装配视图 Mixin)
 │   │   │   ├── helpers.py            # 模块级助手 (SVG 图标/标签解析/格式化/波形摘要分段与渲染)
 │   │   │   ├── widgets.py            # 页面控件 (CardFrame/ToggleLabel/ScaleOffsetEdit/ChannelConfigTabBar 等)
@@ -492,7 +497,8 @@ ui/
 │   │   ├── AGENTS.md                 # pmu 容器局部 AI 协作指引
 │   │   ├── pmu_1860_ui.py            # PMU 1860 占位页面
 │   │   └── pmu_1811/                 # PMU 1811 图形化配置 (LDO/BUCK/SW 三层分离)
-│   │       ├── AGENTS.md             # pmu_1811 页级指引 (README+RULES 已整合)
+│   │       ├── AGENTS.md             # pmu_1811 页级指引（架构与核心不变量）
+│   │       ├── REFERENCE.md          # pmu_1811 硬件寄存器序列 / VMIC / BUCK 特例 / 数据模型参考（按需读）
 │   │       ├── models.py             # 算法层: 模块模型/拓扑布局/默认状态工厂
 │   │       ├── workers.py            # 驱动中间层: I2C 异步 Worker (QThread)
 │   │       ├── page.py               # UI 层入口 Pmu1811UI
@@ -507,6 +513,7 @@ ui/
 │   │   ├── pmu_output_voltage.py     # 输出电压测试界面
 │   │   ├── gpadc_test_ui.py          # GPADC 测试界面（薄壳：GPADCTestUI 装配 7 职责 Mixin + __main__，对外入口不变）
 │   │   ├── gpadc_test/               # GPADC 页拆分产物（自 gpadc_test_ui.py 平移，行为零变更）
+│   │   │   ├── AGENTS.md                 # GPADC 子页局部 AI 协作指引（线程/算法/专项测试/绘图/Recent）
 │   │   │   ├── toggle_switch.py          # 页内私有滑动开关 _ToggleSwitch
 │   │   │   ├── search_gif_renderer.py    # Auto Best 搜索时间轴双面板离屏 QImage 帧渲染
 │   │   │   └── mixins/                   # 7 职责 Mixin：layout/execution/acquisition/plotting/recent_tests/export/config_ai

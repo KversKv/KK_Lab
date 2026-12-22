@@ -2,7 +2,9 @@
 
 > 📌 何时读我：需要运行 / 打包 / 清理产物 / 查找仪器资源 / 新增命令时。
 
-> ⚠️ 本项目开发环境是 **Windows + PowerShell 7+**，全部命令使用 PowerShell 语法。
+> ⚠️ 本项目开发环境是 **Windows PowerShell**（部分终端/CI 为 PowerShell 5.1），全部命令使用 PowerShell 语法：
+> - 兼容 PowerShell 5.1 时**禁用 `&&` / `||`**（用 `;` 分隔并检查 `$LASTEXITCODE` / `$?`）；
+> - **不支持 bash heredoc**（`$(cat <<'EOF' ... EOF)`），多行消息改用多个 `-m` 参数（如 `git commit -m "标题" -m "正文"`）或临时文件。
 
 ---
 
