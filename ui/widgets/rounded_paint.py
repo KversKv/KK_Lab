@@ -50,11 +50,23 @@ class ConnectionButtonPaintFilter(QObject):
         },
     }
 
+    @classmethod
+    def _resolve_visual_state(cls, button) -> str:
+        text = (button.text() or "").strip().lower()
+        if text.startswith("disconnect"):
+            return "disconnect"
+        if text.startswith("connect"):
+            return "connect"
+        state = button.property("connectionVisualState")
+        if state in cls._PALETTES:
+            return state
+        return "connect"
+
     def eventFilter(self, button, event):
         if event.type() != QEvent.Paint:
             return False
 
-        palette = self._PALETTES[button.property("connectionVisualState")]
+        palette = self._PALETTES[self._resolve_visual_state(button)]
         enabled = button.isEnabled()
         hovered = enabled and button.underMouse()
         pressed = enabled and button.isDown()

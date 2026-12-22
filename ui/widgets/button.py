@@ -177,3 +177,4 @@ def update_connect_button_state(btn: QPushButton, connected: bool):
             btn.setIconSize(QSize(16, 16))
         else:
             btn.setIcon(QIcon())
+    btn.update()

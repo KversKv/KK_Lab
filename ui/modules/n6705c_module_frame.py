@@ -234,6 +234,7 @@ def _update_n6705c_btn_state(btn, connected,
                              h=N6705C_BTN_HEIGHT, r=N6705C_BTN_RADIUS,
                              icon_size=N6705C_BTN_ICON_SIZE):
     from PySide6.QtCore import QSize as _QSize
+    btn.setProperty("connectionVisualState", "disconnect" if connected else "connect")
     if connected:
         btn.setText("Disconnect")
         btn.setStyleSheet(_n6705c_disconnect_style(h=h, r=r))
@@ -248,6 +249,7 @@ def _update_n6705c_btn_state(btn, connected,
             btn.setIconSize(_QSize(icon_size, icon_size))
         else:
             btn.setIcon(QIcon())
+    btn.update()
 
 
 class _SearchN6705CWorker(QObject):
