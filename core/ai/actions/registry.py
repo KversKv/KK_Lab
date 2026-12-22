@@ -91,6 +91,7 @@ class ActionSpec:
     require_confirmation: bool = False
     result_schema: dict = field(default_factory=dict)
     category: str = CATEGORY_QUERY
+    run_in_background: bool = False
 
     def to_tool(self) -> dict[str, Any]:
         """渲染为 OpenAI tools 中的一个 function 描述。"""

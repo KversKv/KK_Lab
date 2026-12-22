@@ -43,6 +43,7 @@ class InstrumentManager(QObject):
         self._last_scan: dict[str, tuple[float, list[InstrumentCandidate]]] = {}
         self._io_locks: dict[str, threading.RLock] = {}
         self._io_locks_guard = threading.Lock()
+        self._busy_guard = threading.RLock()
 
     def io_lock(self, session_id: str) -> threading.RLock:
         """返回某会话的共享 IO 互斥锁（按 session_id 复用，可重入）。
@@ -313,22 +314,23 @@ class InstrumentManager(QObject):
         return list(entry[1])
 
     def try_set_busy(self, session_id: str, busy: bool, owner: str = "") -> bool:
-        session = self._sessions.get(session_id)
-        if not session:
-            return False
-        if busy:
-            if session.busy and session.busy_owner != owner:
-                logger.warning(
-                    "Session %s already busy (owner=%s), cannot set busy for %s",
-                    session_id, session.busy_owner, owner,
-                )
+        with self._busy_guard:
+            session = self._sessions.get(session_id)
+            if not session:
                 return False
-            session.busy = True
-            session.busy_owner = owner
-        else:
-            session.busy = False
-            session.busy_owner = ""
-        session.touch()
+            if busy:
+                if session.busy and session.busy_owner != owner:
+                    logger.warning(
+                        "Session %s already busy (owner=%s), cannot set busy for %s",
+                        session_id, session.busy_owner, owner,
+                    )
+                    return False
+                session.busy = True
+                session.busy_owner = owner
+            else:
+                session.busy = False
+                session.busy_owner = ""
+            session.touch()
         self.session_changed.emit(session_id)
         self.sessions_changed.emit()
         return True

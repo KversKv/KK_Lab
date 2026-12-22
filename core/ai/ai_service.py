@@ -16,6 +16,7 @@ import json
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
 from core.ai import context_budget
+from core.ai.actions.dispatcher import PreparedAction
 from core.ai.actions.registry import ToolFilterContext
 from core.ai.config import AISettings
 from core.ai.context_builder import ContextBuilder, ContextOptions
@@ -96,6 +97,35 @@ class _ChatWorker(QObject):
             self.failed.emit(f"未预期错误：{exc}")
             return
         self.finished.emit(result)
+
+
+class _ToolWorker(QObject):
+    """在后台线程执行已通过主线程审批的单个硬件动作。"""
+
+    finished = Signal(object, int)
+    failed = Signal(str, int)
+
+    def __init__(self, dispatcher, prepared, generation: int):
+        super().__init__()
+        self._dispatcher = dispatcher
+        self._prepared = prepared
+        self._generation = generation
+        self._cancelled = False
+
+    def cancel(self) -> None:
+        self._cancelled = True
+
+    def run(self) -> None:
+        if self._cancelled:
+            self.failed.emit("工具执行已取消。", self._generation)
+            return
+        try:
+            outcome = self._dispatcher.execute_prepared(self._prepared)
+        except Exception as exc:  # noqa: BLE001 - 兜底转用户可读错误
+            logger.error("AI 工具 worker 未预期异常", exc_info=True)
+            self.failed.emit(f"工具执行失败：{exc}", self._generation)
+            return
+        self.finished.emit(outcome, self._generation)
 
 
 class _StreamWorker(QObject):
@@ -360,7 +390,7 @@ class AIService(QObject):
         )
 
         self._thread: QThread | None = None
-        self._worker: _ChatWorker | None = None
+        self._worker: QObject | None = None
         self._orphans: list[tuple[QThread, QObject]] = []
 
         self._registry = None
@@ -376,6 +406,12 @@ class AIService(QObject):
         self._agent_temperature = 0.2
         self._agent_max_tokens = 131072
         self._agent_forced_retry = False
+        self._tool_generation = 0
+        self._tool_calls: list[dict] = []
+        self._tool_call_index = 0
+        self._tool_content = ""
+        self._tool_unsupported_hit = False
+        self._tool_active_call_id = ""
         self._page_capabilities_getter = None  # UI 注入：返回当前页 AI 能力集（set[str]）
         self._tool_filter_context_getter = None
         self._last_had_waveform = False  # 本轮 send 是否注入了波形上下文（空回复兜底用）
@@ -932,6 +968,11 @@ class AIService(QObject):
             return
         if self._history and self._history[-1].get("role") == "user":
             self._history.pop()
+        self._tool_generation += 1
+        self._tool_calls = []
+        self._tool_call_index = 0
+        self._tool_content = ""
+        self._tool_active_call_id = ""
         self._teardown_thread()
         self._pending_mode = _MODE_CHAT
         self._stream_buffer = ""
@@ -1223,7 +1264,12 @@ class AIService(QObject):
         self._agent_messages.append(
             {"role": "assistant", "content": content or "", "tool_calls": tool_calls}
         )
-        QTimer.singleShot(0, lambda: self._run_tool_calls(content, list(tool_calls)))
+        self._tool_generation += 1
+        generation = self._tool_generation
+        QTimer.singleShot(
+            _FORCE_RETRY_DELAY_MS,
+            lambda: self._run_tool_calls(content, list(tool_calls), generation),
+        )
 
     def _abort_agent(self, content: str, reason: str) -> None:
         """Agent 循环异常/中断时的兜底收尾：落盘已产生历史、复位 busy、报错。
@@ -1231,6 +1277,11 @@ class AIService(QObject):
         无论 tool 执行、确认回调（嵌套事件循环）还是回灌请求出现任何异常，
         都必须经此路径恢复，杜绝"转圈卡死且重启无历史"。
         """
+        self._tool_generation += 1
+        self._tool_calls = []
+        self._tool_call_index = 0
+        self._tool_content = ""
+        self._tool_active_call_id = ""
         self._pending_mode = _MODE_CHAT
         try:
             self._teardown_thread()
@@ -1244,28 +1295,121 @@ class AIService(QObject):
         self.response_ready.emit(fallback)
         self._set_busy(False)
 
-    def _run_tool_calls(self, content: str, tool_calls: list) -> None:
-        """延后执行的 tool_calls 处理（已脱离 worker.finished 槽栈）。"""
+    def _run_tool_calls(
+        self, content: str, tool_calls: list, generation: int | None = None
+    ) -> None:
+        """初始化串行工具批；后台动作完成后经信号推进后续调用。"""
+        if generation is None:
+            self._tool_generation += 1
+            generation = self._tool_generation
+        elif generation != self._tool_generation:
+            return
         if self._pending_mode != _MODE_AGENT:
             self._set_busy(False)
             return
 
-        unsupported_hit = False
+        self._tool_calls = list(tool_calls)
+        self._tool_call_index = 0
+        self._tool_content = content
+        self._tool_unsupported_hit = False
+        self._tool_active_call_id = ""
         try:
             self._teardown_thread()
-
-            for call in tool_calls:
-                outcome = self._execute_tool_call(call)
-                if not unsupported_hit and _is_unsupported_outcome(outcome):
-                    unsupported_hit = True
         except Exception:
             logger.error("执行 agent 工具调用失败", exc_info=True)
             self._abort_agent(content, "执行工具调用失败，已停止本次操作。")
             return
+        self._process_next_tool_call(generation)
 
+    def _process_next_tool_call(self, generation: int) -> None:
+        if generation != self._tool_generation:
+            return
+        if self._pending_mode != _MODE_AGENT:
+            self._set_busy(False)
+            return
+
+        try:
+            while self._tool_call_index < len(self._tool_calls):
+                call = self._tool_calls[self._tool_call_index]
+                self._tool_call_index += 1
+                name, call_id, arguments = self._parse_tool_call(call)
+                self.action_requested.emit({"name": name, "arguments": arguments})
+                prepared = self._dispatcher.prepare(name, arguments)
+                if generation != self._tool_generation or self._pending_mode != _MODE_AGENT:
+                    return
+
+                if isinstance(prepared, PreparedAction):
+                    if prepared.spec.run_in_background:
+                        self._start_tool_worker(prepared, call_id, generation)
+                        return
+                    outcome = self._dispatcher.execute_prepared(prepared)
+                else:
+                    outcome = prepared
+                if generation != self._tool_generation or self._pending_mode != _MODE_AGENT:
+                    return
+                self._record_tool_result(call_id, name, outcome)
+                if _is_unsupported_outcome(outcome):
+                    self._tool_unsupported_hit = True
+        except Exception:
+            logger.error("执行 agent 工具调用失败", exc_info=True)
+            self._abort_agent(self._tool_content, "执行工具调用失败，已停止本次操作。")
+            return
+
+        self._finish_tool_batch(generation)
+
+    def _start_tool_worker(self, prepared, call_id: str, generation: int) -> None:
+        self._teardown_thread()
+        self._tool_active_call_id = call_id
+        self._thread = QThread()
+        self._worker = _ToolWorker(self._dispatcher, prepared, generation)
+        self._worker.moveToThread(self._thread)
+        self._thread.started.connect(self._worker.run)
+        self._worker.finished.connect(self._on_tool_finished)
+        self._worker.failed.connect(self._on_tool_failed)
+        self._worker.finished.connect(self._thread.quit)
+        self._worker.failed.connect(self._thread.quit)
+        self._thread.finished.connect(self._cleanup_thread)
+        self._thread.start()
+
+    def _on_tool_finished(self, outcome, generation: int) -> None:
+        if generation != self._tool_generation or self._pending_mode != _MODE_AGENT:
+            return
+        try:
+            self._record_tool_result(self._tool_active_call_id, outcome.name, outcome)
+            if _is_unsupported_outcome(outcome):
+                self._tool_unsupported_hit = True
+        except Exception:
+            logger.error("回灌 agent 工具结果失败", exc_info=True)
+            QTimer.singleShot(
+                _FORCE_RETRY_DELAY_MS,
+                lambda g=generation: self._abort_tool_batch(g, "回灌工具结果失败，已停止本次操作。"),
+            )
+            return
+        QTimer.singleShot(
+            _FORCE_RETRY_DELAY_MS,
+            lambda g=generation: self._process_next_tool_call(g),
+        )
+
+    def _on_tool_failed(self, message: str, generation: int) -> None:
+        if generation != self._tool_generation or self._pending_mode != _MODE_AGENT:
+            return
+        logger.error("后台工具 worker 失败：%s", message)
+        QTimer.singleShot(
+            _FORCE_RETRY_DELAY_MS,
+            lambda g=generation: self._abort_tool_batch(g, "执行工具调用失败，已停止本次操作。"),
+        )
+
+    def _abort_tool_batch(self, generation: int, reason: str) -> None:
+        if generation != self._tool_generation or self._pending_mode != _MODE_AGENT:
+            return
+        self._abort_agent(self._tool_content, reason)
+
+    def _finish_tool_batch(self, generation: int) -> None:
+        if generation != self._tool_generation or self._pending_mode != _MODE_AGENT:
+            return
         # Phase 4.3：动作不可用兜底 —— 本轮有动作返回「当前页面不支持…」时，
         # 注入一次轻量 nudge，引导模型给用户可执行替代而非沉默或重试同一动作。
-        if unsupported_hit:
+        if self._tool_unsupported_hit:
             self._agent_messages.append(
                 {"role": "user", "content": _ACTION_UNAVAILABLE_NUDGE}
             )
@@ -1279,24 +1423,24 @@ class AIService(QObject):
             self._history.append(
                 {
                     "role": "assistant",
-                    "content": content
+                    "content": self._tool_content
                     or "已达到工具调用上限，已停止继续执行动作。",
                 }
             )
             _save_persisted_history(self._history, self._session_key)
             self.response_ready.emit(
-                content or "已达到工具调用上限，已停止继续执行动作。"
+                self._tool_content or "已达到工具调用上限，已停止继续执行动作。"
             )
             self._set_busy(False)
             return
 
-        QTimer.singleShot(0, self._run_next_agent_round)
+        QTimer.singleShot(
+            _FORCE_RETRY_DELAY_MS,
+            lambda g=generation: self._run_next_agent_round(g),
+        )
 
-    def _execute_tool_call(self, call: dict):
-        """执行单个工具调用并把结果回灌到 _agent_messages；返回 outcome 供调用方判定。
-
-        Phase 4.3：返回 outcome 以便 _run_tool_calls 检测"动作不可用"并注入兜底 nudge。
-        """
+    @staticmethod
+    def _parse_tool_call(call: dict) -> tuple[str, str, dict]:
         function = (call or {}).get("function") or {}
         name = function.get("name", "")
         call_id = call.get("id", "") or name
@@ -1307,12 +1451,10 @@ class AIService(QObject):
                 arguments = {}
         except (ValueError, TypeError):
             arguments = {}
+        return name, call_id, arguments
 
-        self.action_requested.emit({"name": name, "arguments": arguments})
-
-        outcome = self._dispatcher.dispatch(name, arguments)
+    def _record_tool_result(self, call_id: str, name: str, outcome) -> None:
         self.action_result.emit(outcome)
-
         try:
             payload = json.dumps(
                 outcome.to_tool_payload(), ensure_ascii=False, default=str
@@ -1323,7 +1465,6 @@ class AIService(QObject):
         payload = context_budget.clip_context_block(
             payload, self._settings.max_context_block_tokens
         )
-
         self._agent_messages.append(
             {
                 "role": "tool",
@@ -1332,6 +1473,13 @@ class AIService(QObject):
                 "content": payload,
             }
         )
+
+    def _execute_tool_call(self, call: dict):
+        """同步执行单个工具调用；保留给定时调度等既有同步调用方。"""
+        name, call_id, arguments = self._parse_tool_call(call)
+        self.action_requested.emit({"name": name, "arguments": arguments})
+        outcome = self._dispatcher.dispatch(name, arguments)
+        self._record_tool_result(call_id, name, outcome)
         return outcome
 
     def _run_forced_retry(self) -> None:
@@ -1345,7 +1493,9 @@ class AIService(QObject):
             logger.error("Agent 强制重试失败", exc_info=True)
             self._abort_agent("", "重试失败，已停止本次操作。")
 
-    def _run_next_agent_round(self) -> None:
+    def _run_next_agent_round(self, generation: int | None = None) -> None:
+        if generation is not None and generation != self._tool_generation:
+            return
         if self._pending_mode != _MODE_AGENT:
             self._set_busy(False)
             return

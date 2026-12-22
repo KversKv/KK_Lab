@@ -70,6 +70,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_SCOPE,
+        run_in_background=True,
     ),
     ActionSpec(
         name="scope_get_measurement",
@@ -92,6 +93,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_SCOPE,
+        run_in_background=True,
     ),
     ActionSpec(
         name="scope_capture_screen",
@@ -112,6 +114,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_SCOPE,
+        run_in_background=True,
     ),
     ActionSpec(
         name="scope_autoscale",
@@ -123,6 +126,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="medium",
         category=CATEGORY_SCOPE,
+        run_in_background=True,
     ),
     ActionSpec(
         name="scope_set_timebase",
@@ -142,6 +146,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_SCOPE,
+        run_in_background=True,
     ),
     ActionSpec(
         name="scope_set_channel_scale",
@@ -162,6 +167,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_SCOPE,
+        run_in_background=True,
     ),
     ActionSpec(
         name="scope_set_trigger",
@@ -190,6 +196,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_SCOPE,
+        run_in_background=True,
     ),
     ActionSpec(
         name="scope_run",
@@ -201,6 +208,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="medium",
         category=CATEGORY_SCOPE,
+        run_in_background=True,
     ),
     ActionSpec(
         name="scope_stop",
@@ -212,6 +220,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="medium",
         category=CATEGORY_SCOPE,
+        run_in_background=True,
     ),
     ActionSpec(
         name="scope_single",
@@ -223,6 +232,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="medium",
         category=CATEGORY_SCOPE,
+        run_in_background=True,
     ),
     ActionSpec(
         name="scope_is_acquiring",
@@ -234,6 +244,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_SCOPE,
+        run_in_background=True,
     ),
 ]
 

@@ -52,6 +52,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="medium",
         category=CATEGORY_EXPORT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="export_datalog_csv",

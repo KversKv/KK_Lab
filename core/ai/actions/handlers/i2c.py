@@ -48,6 +48,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_I2C,
+        run_in_background=True,
     ),
     ActionSpec(
         name="i2c_write",
@@ -89,6 +90,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_I2C,
+        run_in_background=True,
     ),
     ActionSpec(
         name="bes_chip_check",
@@ -99,6 +101,7 @@ SPECS: list[ActionSpec] = [
         parameters_schema={"type": "object", "properties": {}},
         risk_level="low",
         category=CATEGORY_I2C,
+        run_in_background=True,
     ),
 ]
 

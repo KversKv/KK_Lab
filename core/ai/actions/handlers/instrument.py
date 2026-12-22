@@ -51,6 +51,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="disconnect_instrument",
@@ -62,6 +63,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="medium",
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="set_instrument_output",
@@ -78,6 +80,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="set_instrument_voltage",
@@ -94,6 +97,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="set_instrument_current",
@@ -110,6 +114,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="connect_instrument",
@@ -138,6 +143,7 @@ SPECS: list[ActionSpec] = [
         risk_level="medium",
         require_confirmation=True,
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="scan_instruments",
@@ -154,6 +160,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="disconnect_all_instruments",
@@ -162,6 +169,7 @@ SPECS: list[ActionSpec] = [
         risk_level="medium",
         require_confirmation=True,
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="find_instrument_sessions",
@@ -179,6 +187,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="get_instrument_capabilities",
@@ -190,6 +199,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="measure_voltage",
@@ -204,6 +214,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="measure_current",
@@ -218,6 +229,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="get_channel_output_state",
@@ -232,6 +244,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="get_channel_limits",
@@ -246,6 +259,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="read_power_channel",
@@ -267,6 +281,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="configure_power_channel",
@@ -289,6 +304,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="set_current_limit",
@@ -305,6 +321,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
     ActionSpec(
         name="set_output_off_mode",
@@ -324,6 +341,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_INSTRUMENT,
+        run_in_background=True,
     ),
 ]
 

@@ -182,6 +182,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_QUERY,
+        run_in_background=True,
     ),
     ActionSpec(
         name="run_instrument_selftest",
@@ -196,6 +197,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="medium",
         category=CATEGORY_QUERY,
+        run_in_background=True,
     ),
     ActionSpec(
         name="ping_instrument",
@@ -207,6 +209,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_QUERY,
+        run_in_background=True,
     ),
     ActionSpec(
         name="get_recent_audit_log",

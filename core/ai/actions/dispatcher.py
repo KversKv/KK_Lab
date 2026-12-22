@@ -71,6 +71,16 @@ class ActionOutcome:
         }
 
 
+@dataclass(frozen=True)
+class PreparedAction:
+    """已通过主线程审批、可在指定线程执行的动作。"""
+
+    spec: ActionSpec
+    arguments: dict
+    handler: Handler
+    auto_approved: bool = False
+
+
 class ActionDispatcher:
     def __init__(
         self,
@@ -125,6 +135,17 @@ class ActionDispatcher:
     def dispatch(
         self, name: str, arguments: dict | None = None, *, bypass_confirmation: bool = False
     ) -> ActionOutcome:
+        prepared = self.prepare(
+            name, arguments, bypass_confirmation=bypass_confirmation
+        )
+        if isinstance(prepared, ActionOutcome):
+            return prepared
+        return self.execute_prepared(prepared)
+
+    def prepare(
+        self, name: str, arguments: dict | None = None, *, bypass_confirmation: bool = False
+    ) -> PreparedAction | ActionOutcome:
+        """完成查表、校验、策略与确认；调用方须在主线程执行此阶段。"""
         args = arguments or {}
         spec = self._registry.get(name)
         if spec is None:
@@ -174,13 +195,18 @@ class ActionDispatcher:
             return self._fail(
                 name, spec.risk_level, STATUS_FAILED, "动作未实现 handler。", args
             )
+        return PreparedAction(spec, args, handler, auto_approved)
 
+    def execute_prepared(self, prepared: PreparedAction) -> ActionOutcome:
+        """执行已审批动作并写结果审计；不得在此阶段调用 UI 确认回调。"""
+        spec = prepared.spec
+        args = prepared.arguments
         try:
-            result = handler(args) or {}
+            result = prepared.handler(args) or {}
         except Exception as exc:  # noqa: BLE001 - 转为可读结果回灌模型
-            logger.error("动作执行异常: %s", name, exc_info=True)
+            logger.error("动作执行异常: %s", spec.name, exc_info=True)
             return self._fail(
-                name, spec.risk_level, STATUS_FAILED, f"执行异常：{exc}", args
+                spec.name, spec.risk_level, STATUS_FAILED, f"执行异常：{exc}", args
             )
 
         if not isinstance(result, dict):
@@ -192,22 +218,22 @@ class ActionDispatcher:
         ok = result.get("ok", True)
         status = STATUS_EXECUTED if ok else STATUS_FAILED
         audit_message = message
-        if auto_approved and status == STATUS_EXECUTED:
+        if prepared.auto_approved and status == STATUS_EXECUTED:
             audit_message = ("[白名单自动批准] " + message).strip()
         self._audit.record(
-            action=name,
+            action=spec.name,
             status=status,
             risk_level=spec.risk_level,
             arguments=args,
             message=audit_message,
         )
         return ActionOutcome(
-            name=name,
+            name=spec.name,
             status=status,
             result=result,
             message=message,
             risk_level=spec.risk_level,
-            auto_approved=auto_approved and status == STATUS_EXECUTED,
+            auto_approved=prepared.auto_approved and status == STATUS_EXECUTED,
         )
 
     def _resolve_confirmation(

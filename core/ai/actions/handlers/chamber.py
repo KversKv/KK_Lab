@@ -45,6 +45,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_CHAMBER,
+        run_in_background=True,
     ),
     ActionSpec(
         name="chamber_get_set_temp",
@@ -56,6 +57,7 @@ SPECS: list[ActionSpec] = [
         },
         risk_level="low",
         category=CATEGORY_CHAMBER,
+        run_in_background=True,
     ),
     ActionSpec(
         name="chamber_set_temperature",
@@ -77,6 +79,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_CHAMBER,
+        run_in_background=True,
     ),
     ActionSpec(
         name="chamber_start",
@@ -89,6 +92,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_CHAMBER,
+        run_in_background=True,
     ),
     ActionSpec(
         name="chamber_stop",
@@ -101,6 +105,7 @@ SPECS: list[ActionSpec] = [
         risk_level="high",
         require_confirmation=True,
         category=CATEGORY_CHAMBER,
+        run_in_background=True,
     ),
     ActionSpec(
         name="chamber_wait_stable",
