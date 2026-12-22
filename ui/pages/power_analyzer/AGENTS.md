@@ -41,6 +41,7 @@
 
 - **增删查改功能时必须考虑适配所有仪器**：当前包括 N6705C 与 IT2705，禁止仅适配单一型号。
 - **Option A 局部主题**：主壳 / AI / Power Control 使用黑曜石石墨阶梯 + Precision Teal，画布 `#090b0e`、卡片 `#12151c`、结构线 `#2a3140`；不改全局 `dark_tokens()` 污染其它页面。亮色圆角描边统一经 `ui.widgets.rounded_paint` 或 `RoundedFrame` 以 1.5px 实色、半线宽内缩和双抗锯齿绘制，小尺寸选中态优先柔和面填充 + 图标着色，禁 QSS 1px 亮边。
+- **Datalog 根画布**：`N6705CDatalogUI` 是普通 `QWidget`，必须保留 `WA_StyledBackground`；顶部与 rail 透明区依赖根 `#090b0e`，禁止透出主窗口旧 `QFrame` 底色。
 - **通道配色按槽位仪器实例选择**：IT2705 主色事实源为 `widgets.py::IT2705_CHANNEL_ACCENTS`；Analyser / Consumption / Datalog 统一经实例感知接口取色，禁止全局型号开关或 IT2705 B 槽 `+4` 偏移。
 - **通道标签用 QPushButton 模拟 tab**：active / inactive / disabled 的 `padding / border / margin` **盒模型必须一致**（见 03§25）；视觉连接用同背景色 `border-bottom`，**禁 `border-bottom: none`**（否则切到末位 tab 内容偏移几像素）。参考 `_build_channel_tab_style`。
 - **Analyser 通道 Card 圆角边框**：通道外框、参数/电压/电流 Card、模式与设定输入框统一用 `widgets.RoundedFrame`（QPainter 抗锯齿 + 1.5px 描边 + 按线宽内缩；通道 Card 用 `CHANNEL_CARD_RADIUS=8px`），动态改色走 `set_rounded_style()`；禁回退 QSS `border-radius`（嵌套圆角会出现阶梯/断色），也不要退回 1px+12px（深色背景弧段会发虚断续）。single 内容框 `draw_top_border=False`，multi-card 为 True。

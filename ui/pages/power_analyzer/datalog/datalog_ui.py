@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 
-from PySide6.QtCore import QTimer, Signal
+from PySide6.QtCore import QTimer, Qt, Signal
 from PySide6.QtWidgets import QButtonGroup, QRadioButton, QWidget
 from debug_config import DEBUG_MOCK
 from ui.pages.power_analyzer import datalog_style as dss
@@ -39,6 +39,7 @@ class N6705CDatalogUI(QWidget, ConnectionViewMixin, LayoutViewMixin, ChannelConf
 
     def __init__(self, n6705c_top=None, instrument_manager=None, ui_action_registry=None):
         super().__init__()
+        self.setAttribute(Qt.WA_StyledBackground, True)
 
         self._top = n6705c_top
         self._instrument_manager = instrument_manager

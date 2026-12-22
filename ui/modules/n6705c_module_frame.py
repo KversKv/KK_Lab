@@ -315,6 +315,7 @@ def build_n6705c_inline_row(label, parent=None,
     connect_btn.setFixedWidth(110)
     update_connect_button_state(connect_btn, connected=False)
     row.addWidget(connect_btn, 0, Qt.AlignVCenter)
+    row.addStretch(1)
 
     return row, {
         "tag": tag,
