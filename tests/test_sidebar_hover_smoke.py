@@ -32,7 +32,7 @@ ConfigMemory.restore = lambda self: None
 ConfigMemory.save_now = lambda self: None
 
 from PySide6.QtCore import QAbstractAnimation, QEvent, QPoint, QSettings, Qt
-from PySide6.QtGui import QCursor
+from PySide6.QtGui import QColor, QCursor
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel
 
@@ -129,6 +129,26 @@ check("状态点对齐且收起态无状态文字残片",
       and status_text_left >= SIDEBAR_COLLAPSED_WIDTH,
       f"icon={icon_center.x()} dot={dot_center.x()} text={status_text_left}")
 
+selected_button = nav.n6705c_power_analyzer_btn
+button_x = selected_button.mapTo(overlay, QPoint(0, 0)).x()
+button_right = button_x + selected_button._visible_rail_width
+help_x = win.status_panel.help_btn.mapTo(overlay, QPoint(0, 0)).x()
+help_right = help_x + win.status_panel.help_btn._visible_rail_width
+border_x = overlay.width() - 1
+button_y = selected_button.mapTo(overlay, QPoint(0, selected_button.height() // 2)).y()
+help_y = win.status_panel.help_btn.mapTo(
+    overlay, QPoint(0, win.status_panel.help_btn.height() // 2)
+).y()
+app.processEvents()
+overlay_image = overlay.grab().toImage()
+border_color = QColor("#2a3140")
+check("收起胶囊与 Help 左右留白对称且不压盖右边框",
+      button_x == 6 and border_x - button_right == 6
+      and help_x == 6 and border_x - help_right == 6
+      and overlay_image.pixelColor(border_x, button_y) == border_color
+      and overlay_image.pixelColor(border_x, help_y) == border_color,
+      f"button={button_x}/{button_right} help={help_x}/{help_right} border={border_x}")
+
 hover_overlay()
 QTest.qWait(20)
 check("90ms Hover Intent 期间尚未展开", overlay.width() == SIDEBAR_COLLAPSED_WIDTH)
@@ -146,6 +166,20 @@ QApplication.sendEvent(overlay, QEvent(QEvent.Enter))
 QTest.qWait(240)
 check("最左 6px 缩放边带不触发展开", overlay.width() == SIDEBAR_COLLAPSED_WIDTH)
 leave_overlay()
+QTest.qWait(180)
+
+osc_icon_pos = nav.oscilloscope_btn.icon_label.mapTo(
+    overlay, nav.oscilloscope_btn.icon_label.rect().center()
+)
+for x in (2, 8, 16, osc_icon_pos.x()):
+    QTest.mouseMove(overlay, QPoint(x, osc_icon_pos.y()))
+    QTest.qWait(10)
+check("从缩放边带连续滑入无子菜单按钮可展开",
+      wait_until(lambda: overlay.width() == SIDEBAR_EXPANDED_WIDTH),
+      f"width={overlay.width()} hit={QApplication.widgetAt(QCursor.pos())}")
+leave_overlay()
+wait_until(lambda: overlay.width() == SIDEBAR_COLLAPSED_WIDTH)
+QTest.qWait(220)
 
 splitter_sizes = win.main_splitter.sizes()
 right_geometry = win.right_content.geometry()
@@ -240,6 +274,13 @@ if getattr(win, "with_ai", False):
           win.ai_panel.width() == expected_ai and win.right_content.width() >= 640,
           f"ai={win.ai_panel.width()} expected={expected_ai} right={win.right_content.width()}")
 
+move_cursor_outside()
+nav.pmu_submenu.force_hide()
+QTest.keyClick(win, Qt.Key_4, Qt.ControlModifier)
+app.processEvents()
+check("Pinned 模式 Ctrl+4 不弹出子菜单",
+      nav._sidebar_pinned and not nav.pmu_submenu.isVisible())
+
 QTest.keyClick(win, Qt.Key_B, Qt.ControlModifier)
 app.processEvents()
 check("Ctrl+B Unpin 恢复 52px",
@@ -269,7 +310,17 @@ check("测试结束恢复 Unpinned",
 if getattr(win, "with_ai", False):
     win.top_bar.ai_panel_button.setChecked(False)
 
+nav.hide_all_submenus()
+nav._sidebar_animation.stop()
+nav._sidebar_expand_timer.stop()
+nav._sidebar_collapse_timer.stop()
+nav._submenu_hide_timer.stop()
 win.close()
+win.deleteLater()
+app.processEvents()
+QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+app.processEvents()
+app.quit()
 failed = [result for result in results if not result[1]]
 print(f"\n=== {len(results) - len(failed)}/{len(results)} PASS ===", flush=True)
-os._exit(1 if failed else 0)
+sys.exit(1 if failed else 0)

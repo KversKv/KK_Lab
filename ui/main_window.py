@@ -641,6 +641,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
         self.left_nav_overlay = QWidget(self.main_content_host)
         self.left_nav_overlay.setObjectName("leftNavOverlay")
+        self.left_nav_overlay.setAttribute(Qt.WA_StyledBackground, True)
         self.left_nav_overlay.setStyleSheet("""
             QWidget#leftNavOverlay {
                 background-color: #161a22;

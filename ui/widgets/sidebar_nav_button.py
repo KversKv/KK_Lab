@@ -15,13 +15,14 @@ class SidebarNavButton(QPushButton):
 
     def __init__(self, title, subtitle="", icon_text="◈", parent=None):
         super().__init__(parent)
+        self.setAttribute(Qt.WA_Hover, True)
         self.setCheckable(True)
         self.setCursor(QCursor(Qt.PointingHandCursor))
         self.setFixedHeight(48)
         self.setToolTip(title)
         self._nav_collapsed = False
         self._arrow_visible = False
-        self._visible_rail_width = 46
+        self._visible_rail_width = 39
 
         self._svg_renderer = None
         if icon_text and os.path.isfile(icon_text):

@@ -54,14 +54,7 @@ _DENSITY_BUTTON_MARGINS = {
 # 密度 → 导航容器 layout spacing
 _DENSITY_LAYOUT_SPACING = {"comfortable": 6, "compact": 4, "dense": 3}
 
-# left_nav 三段式 + 密度令牌 QSS。
-# 按钮/标题高度一律 QSS min-height == max-height 钉死（盒模型：总高 =
-# content(min/max-height) + 上下 padding + 2×border；按钮 border:none、
-# padding:0）。
-# 坑：QLabel 的 QSS padding 会在 polish 时写入 QWidget::contentsMargins，
-# 密度属性切换重 polish 后，min/max 尺寸约束按新规则更新、contentsMargins
-# 却仍按旧值扣减（实测 dense 下标题总高 24 而 contentsRect 仅 2px，文字
-# 被裁）。故分组标题不设随密度变化的 padding，标题 QSS padding 保持恒定。
+# left_nav 三段式 + 密度令牌 QSS；按钮高度由 min-height == max-height 钉死。
 _LEFT_NAV_QSS = """
 QFrame#leftNav {
     background-color: transparent;
@@ -145,9 +138,11 @@ class SidebarGroupHeader(QWidget):
         painter.setRenderHint(QPainter.Antialiasing, True)
         line_color = QColor("#2a3140")
         line_color.setAlphaF(1.0 - self._progress)
-        line_width = max(0.0, min(self.width(), self._visible_width) - 16.0)
+        visible_width = min(self.width(), self._visible_width)
+        line_width = max(0.0, visible_width - 16.0)
+        line_left = (visible_width - line_width) / 2.0
         if line_width > 0.0 and line_color.alpha() > 0:
-            painter.fillRect(QRectF(8.0, 7.5, line_width, 1.0), line_color)
+            painter.fillRect(QRectF(line_left, 7.5, line_width, 1.0), line_color)
         if self._progress > 0.0:
             text_color = QColor("#8d96a6")
             text_color.setAlphaF(self._progress)
@@ -434,6 +429,7 @@ class NavController:
         self._left_nav = self._host.left_nav
         self._status_panel = status_panel
         overlay.setMouseTracking(True)
+        overlay.setAttribute(Qt.WA_Hover, True)
 
         self._sidebar_animation = QPropertyAnimation(overlay, b"geometry", self._host)
         self._sidebar_animation.setDuration(_SIDEBAR_ANIMATION_DURATION)
@@ -471,10 +467,15 @@ class NavController:
         self._sidebar_presentation_expanded = width == SIDEBAR_EXPANDED_WIDTH
         for header in self._group_headers:
             x = header.mapTo(self._sidebar_overlay, QPoint(0, 0)).x()
-            header.set_reveal_progress(progress, width - x)
+            header.set_reveal_progress(
+                progress,
+                max(0, width - x - _NAV_ROOT_HORIZONTAL_MARGIN - 1),
+            )
         for button in self.nav_button_group.buttons():
             x = button.mapTo(self._sidebar_overlay, QPoint(0, 0)).x()
-            button.set_visible_rail_width(width - x)
+            button.set_visible_rail_width(
+                max(0, width - x - _NAV_ROOT_HORIZONTAL_MARGIN - 1)
+            )
         if self._status_panel is not None:
             self._status_panel.set_visible_rail_width(width)
         if self._sidebar_shadow is not None:
@@ -638,6 +639,9 @@ class NavController:
         self._left_nav.setGeometry(0, 0, SIDEBAR_EXPANDED_WIDTH, height)
         current_width = self._sidebar_overlay.width()
         if self._sidebar_animation.state() == QPropertyAnimation.Running:
+            start = self._sidebar_animation.startValue()
+            start.setHeight(height)
+            self._sidebar_animation.setStartValue(start)
             end = self._sidebar_animation.endValue()
             end.setHeight(height)
             self._sidebar_animation.setEndValue(end)
@@ -1019,7 +1023,7 @@ class NavController:
                 self._on_sidebar_enter()
             elif event_type == QEvent.Leave:
                 self._on_sidebar_leave(obj)
-            elif event_type == QEvent.MouseMove:
+            elif event_type == QEvent.HoverMove:
                 if self._cursor_in_resize_border():
                     self._sidebar_expand_timer.stop()
                 elif (
@@ -1087,7 +1091,8 @@ class NavController:
             self.pmu_tool_submenu.hide()
             self.vmin_hunter_submenu.hide()
             self._host._create_pmu_test_ui(selected_test=self.current_pmu_test_key)
-            self._request_submenu(self.pmu_test_btn)
+            if sender.underMouse():
+                self._request_submenu(self.pmu_test_btn)
 
         elif sender == self.charger_test_btn:
             self.pmu_submenu.hide()
@@ -1097,7 +1102,8 @@ class NavController:
             self.pmu_tool_submenu.hide()
             self.vmin_hunter_submenu.hide()
             self._host._create_charger_test_ui(selected_test=self.current_charger_test_key)
-            self._request_submenu(self.charger_test_btn)
+            if sender.underMouse():
+                self._request_submenu(self.charger_test_btn)
 
         elif sender == self.module_test_btn:
             self.pmu_submenu.hide()
@@ -1107,7 +1113,8 @@ class NavController:
             self.pmu_tool_submenu.hide()
             self.vmin_hunter_submenu.hide()
             self._host._create_module_test_ui(selected_test=self.current_module_test_key)
-            self._request_submenu(self.module_test_btn)
+            if sender.underMouse():
+                self._request_submenu(self.module_test_btn)
 
         elif sender == self.consumption_test_btn:
             self.pmu_submenu.hide()
@@ -1117,7 +1124,8 @@ class NavController:
             self.pmu_tool_submenu.hide()
             self.vmin_hunter_submenu.hide()
             self._host._create_consumption_test_ui(selected_test=self.current_consumption_test_key)
-            self._request_submenu(self.consumption_test_btn)
+            if sender.underMouse():
+                self._request_submenu(self.consumption_test_btn)
 
         elif sender == self.vmin_hunter_btn:
             self.pmu_submenu.hide()
@@ -1127,7 +1135,8 @@ class NavController:
             self.collection_submenu.hide()
             self.pmu_tool_submenu.hide()
             self._host._create_vmin_hunter_ui(selected_test=self.current_vmin_hunter_key)
-            self._request_submenu(self.vmin_hunter_btn)
+            if sender.underMouse():
+                self._request_submenu(self.vmin_hunter_btn)
 
         elif sender == self.orchestrator_btn:
             self.pmu_submenu.hide()
@@ -1147,7 +1156,8 @@ class NavController:
             self.collection_submenu.hide()
             self.vmin_hunter_submenu.hide()
             self._host._create_pmu_ui(selected_key=self.current_pmu_tool_key)
-            self._request_submenu(self.pmu_btn)
+            if sender.underMouse():
+                self._request_submenu(self.pmu_btn)
 
         elif sender == self.collection_btn:
             self.pmu_submenu.hide()
@@ -1157,7 +1167,8 @@ class NavController:
             self.pmu_tool_submenu.hide()
             self.vmin_hunter_submenu.hide()
             self._host._create_collection_ui(selected_key=self.current_collection_key)
-            self._request_submenu(self.collection_btn)
+            if sender.underMouse():
+                self._request_submenu(self.collection_btn)
 
         elif sender == self.gpio_btn:
             self.pmu_submenu.hide()

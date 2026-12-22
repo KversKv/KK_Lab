@@ -32,7 +32,7 @@ ConfigMemory.watch = lambda self, *args, **kwargs: None
 ConfigMemory.restore = lambda self: None
 ConfigMemory.save_now = lambda self: None
 
-from PySide6.QtCore import QAbstractAnimation, QSettings, Qt
+from PySide6.QtCore import QAbstractAnimation, QEvent, QSettings, Qt
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QLabel, QScrollArea, QSizePolicy
 
@@ -250,7 +250,17 @@ check("退出紧凑恢复 Unpinned 52px",
       not nav._sidebar_pinned and overlay.width() == SIDEBAR_COLLAPSED_WIDTH
       and win.left_nav_slot.width() == SIDEBAR_COLLAPSED_WIDTH)
 
+nav.hide_all_submenus()
+nav._sidebar_animation.stop()
+nav._sidebar_expand_timer.stop()
+nav._sidebar_collapse_timer.stop()
+nav._submenu_hide_timer.stop()
 win.close()
+win.deleteLater()
+app.processEvents()
+QApplication.sendPostedEvents(None, QEvent.DeferredDelete)
+app.processEvents()
+app.quit()
 failed = [result for result in results if not result[1]]
 print(f"\n=== {len(results) - len(failed)}/{len(results)} PASS ===", flush=True)
-os._exit(1 if failed else 0)
+sys.exit(1 if failed else 0)

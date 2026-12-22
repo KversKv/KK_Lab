@@ -37,7 +37,8 @@ _HELP_ICON_SVG = os.path.join(
 class _HelpButton(QPushButton):
     def __init__(self):
         super().__init__("Help")
-        self._visible_rail_width = 46
+        self.setAttribute(Qt.WA_Hover, True)
+        self._visible_rail_width = 39
         self._icon = tinted_svg_icon(_HELP_ICON_SVG, "#a1abb9", 16)
         self.setObjectName("helpButton")
         self.setToolTip("Help")
@@ -77,8 +78,8 @@ class _HelpButton(QPushButton):
             "#303848",
             radius=6.0,
         )
-        icon_y = (self.height() - 18) // 2
-        self._icon.paint(painter, QRect(12, icon_y + 1, 16, 16))
+        icon_y = (self.height() - 16) // 2
+        self._icon.paint(painter, QRect(12, icon_y, 16, 16))
         painter.setPen(QColor("#f3f6fc" if self.underMouse() else "#a1abb9"))
         painter.drawText(
             QRectF(46.0, 0.0, max(0.0, visible_width - 46.0), float(self.height())),
@@ -111,7 +112,6 @@ class InstrumentStatusPanel:
         self.instrument_status_items: dict = {}
         self._instrument_status_labels: dict = {}
         self._instrument_status_dots: dict = {}
-        self._nav_collapsed = False
         self._suppressed = False
 
     def create_bottom_widget(self):
@@ -141,29 +141,6 @@ class InstrumentStatusPanel:
         bottom_layout.addWidget(divider)
 
         self.help_btn = _HelpButton()
-        self.help_btn.setObjectName("helpButton")
-        self.help_btn.setToolTip("Help")
-        self.help_btn.setCursor(Qt.PointingHandCursor)
-        self.help_btn.setStyleSheet("""
-            QPushButton#helpButton {
-                min-height: 32px;
-                max-height: 32px;
-                background-color: rgba(255, 255, 255, 11);
-                color: #a1abb9;
-                border: 1px solid #303848;
-                border-radius: 6px;
-                font-weight: 600;
-                text-align: center;
-                padding: 0 8px;
-            }
-            QPushButton#helpButton:hover {
-                background-color: #252c3a;
-                color: #f3f6fc;
-            }
-            QPushButton#helpButton:pressed {
-                background-color: #1b202a;
-            }
-        """)
         bottom_layout.addWidget(self.help_btn)
 
         self.instrument_status_container = QWidget()
@@ -181,11 +158,10 @@ class InstrumentStatusPanel:
         return bottom_widget
 
     def set_nav_collapsed(self, collapsed):
-        self._nav_collapsed = collapsed
         self.set_visible_rail_width(52 if collapsed else 187)
 
     def set_visible_rail_width(self, width):
-        self.help_btn.set_visible_rail_width(width - 6)
+        self.help_btn.set_visible_rail_width(max(0, width - 13))
 
     def _add_instrument_status(self, key: str, text: str, dot_color: str = "#00d38a"):
         if key in self.instrument_status_items:
@@ -202,18 +178,6 @@ class InstrumentStatusPanel:
         layout.setSpacing(17)
 
         dot = _StatusDot(dot_color)
-        dot.setStyleSheet(f"""
-            QLabel {{
-                color: {dot_color};
-                font-size: 12px;
-                border: none;
-                background: transparent;
-            }}
-        """)
-        dot.setSizePolicy(
-            QSizePolicy.Expanding if self._nav_collapsed else QSizePolicy.Maximum,
-            QSizePolicy.Fixed,
-        )
 
         if "to:" in text:
             head, tail = text.split("to:", 1)
