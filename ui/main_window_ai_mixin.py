@@ -2,6 +2,7 @@
 
 from PySide6.QtCore import QEventLoop, Qt, QTimer
 
+from core.ai.actions.registry import ToolFilterContext
 from core.ai.log_ring import get_log_ring
 from core.ai.page_contract import (
     CAP_APPLY_CONFIG,
@@ -84,10 +85,12 @@ class MainWindowAiMixin:
         )
         dispatcher.set_confirm_callback(self.ai_panel.confirm_action)
         self.ai_service.set_action_system(registry, dispatcher)
-        # Phase 4.2：注入当前页 AI 能力集 getter，供 AIService 调
-        # registry.to_tools(capabilities) 按页裁剪 tools（专项页只看到本页能干的事）。
+        # 页面能力与实时连接上下文共同裁剪 tools，减少 token 与误选。
         self.ai_service.set_page_capabilities_getter(
             lambda: _ai_caps(self.resolve_active_ai_page())
+        )
+        self.ai_service.set_tool_filter_context_getter(
+            self._get_ai_tool_filter_context
         )
         # 调度（§3/§4）：task_id -> QTimer，到点触发已登记的目标动作
         self._scheduled_timers: dict[str, QTimer] = {}
@@ -545,6 +548,27 @@ class MainWindowAiMixin:
 
     def _get_ai_page_key(self):
         return self._get_current_help_key()
+
+    def _get_ai_tool_filter_context(self):
+        connected_types = {
+            str(snapshot.instrument_type)
+            for snapshot in self.instrument_manager.sessions()
+            if snapshot.connected
+        }
+        serial_manager = self._current_serial_manager()
+        serial_sessions = (
+            getattr(serial_manager, "sessions", {}) if serial_manager is not None else {}
+        )
+        has_connected_serial = any(
+            bool(getattr(session, "connected", False))
+            for session in serial_sessions.values()
+        )
+        return ToolFilterContext(
+            connected_instrument_types=connected_types,
+            page_key=self._get_ai_page_key(),
+            serial_manager_available=serial_manager is not None,
+            has_connected_serial_session=has_connected_serial,
+        )
 
     def _update_ai_apply_callbacks(self):
         panel = getattr(self, "ai_panel", None)

@@ -18,7 +18,7 @@ from core.ai.actions.permission import (
     RiskDecision,
 )
 from core.ai.actions.policy import PolicyResult, PolicyStore
-from core.ai.actions.registry import ActionRegistry, ActionSpec
+from core.ai.actions.registry import ActionRegistry, ActionSpec, ToolFilterContext
 from core.ai.actions.builder import build_action_system, build_registry
 from core.ai.actions.handlers.deps import ActionDeps
 
@@ -26,6 +26,7 @@ __all__ = [
     "MODULE_VERSION",
     "ActionSpec",
     "ActionRegistry",
+    "ToolFilterContext",
     "ActionDispatcher",
     "ActionOutcome",
     "ConfirmResult",

@@ -16,6 +16,7 @@ import json
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
 
 from core.ai import context_budget
+from core.ai.actions.registry import ToolFilterContext
 from core.ai.config import AISettings
 from core.ai.context_builder import ContextBuilder, ContextOptions
 from core.ai.conversation_store import (
@@ -376,6 +377,7 @@ class AIService(QObject):
         self._agent_max_tokens = 131072
         self._agent_forced_retry = False
         self._page_capabilities_getter = None  # UI 注入：返回当前页 AI 能力集（set[str]）
+        self._tool_filter_context_getter = None
         self._last_had_waveform = False  # 本轮 send 是否注入了波形上下文（空回复兜底用）
 
     def set_action_system(self, registry, dispatcher) -> None:
@@ -390,8 +392,8 @@ class AIService(QObject):
         """UI 注入：返回当前页 AI 能力集（set[str]，CAP_* 常量）。
 
         getter 返回空 set 表示当前页无任何 AIControllablePage 契约能力（仅保留
-        通用只读/查询/测量/串口/仪器等动作）。返回 None 等价于"不裁剪"（向后兼容）。
-        用于 send()/_run_next_agent_round() 调 registry.to_tools(capabilities) 按页裁剪。
+        通用动作及过滤上下文允许的专用动作）。返回 None 等价于"不按能力裁剪"。
+        由 _build_action_tools() 联合实时过滤上下文生成 tools。
         """
         self._page_capabilities_getter = getter
 
@@ -411,6 +413,28 @@ class AIService(QObject):
             return set(caps)
         except TypeError:
             return None
+
+    def set_tool_filter_context_getter(self, getter) -> None:
+        """UI 注入实时连接态与页面上下文；未注入时保持旧的全量 tools 行为。"""
+        self._tool_filter_context_getter = getter
+
+    def _current_tool_filter_context(self) -> ToolFilterContext | None:
+        getter = self._tool_filter_context_getter
+        if not callable(getter):
+            return None
+        try:
+            return getter()
+        except Exception:  # noqa: BLE001 - 查询失败时隐藏专用类别，基础入口仍可用
+            logger.error("获取 AI 工具过滤上下文失败", exc_info=True)
+            return ToolFilterContext(page_key=self._page_key)
+
+    def _build_action_tools(self):
+        if self._registry is None:
+            return None
+        return self._registry.to_tools(
+            self._current_page_capabilities(),
+            filter_context=self._current_tool_filter_context(),
+        )
 
     @property
     def dispatcher(self):
@@ -856,7 +880,7 @@ class AIService(QObject):
         if self._dispatcher is not None and self._registry is not None:
             # 按当前页 AI 能力集裁剪 tools（Phase 4.2）：专项页模型只看到
             # 本页能干的事 + 通用只读/查询/测量动作，省 token 且防误调。
-            tools = self._registry.to_tools(self._current_page_capabilities())
+            tools = self._build_action_tools()
 
         if tools:
             self._pending_mode = _MODE_AGENT
@@ -1327,7 +1351,7 @@ class AIService(QObject):
             return
         try:
             tools = (
-                self._registry.to_tools(self._current_page_capabilities())
+                self._build_action_tools()
                 if self._registry else None
             )
             self._start_agent_round(tools)

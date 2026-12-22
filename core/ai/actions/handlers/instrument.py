@@ -24,6 +24,8 @@
 """
 from __future__ import annotations
 
+import math
+import re
 from contextlib import contextmanager
 from typing import Any
 
@@ -32,6 +34,8 @@ from core.ai.actions.registry import CATEGORY_INSTRUMENT, ActionSpec
 from log_config import get_logger
 
 logger = get_logger(__name__)
+
+_POWER_CHANNEL_FIELDS = ("voltage", "current", "output_state", "limits")
 
 SPECS: list[ActionSpec] = [
     ActionSpec(
@@ -244,6 +248,49 @@ SPECS: list[ActionSpec] = [
         category=CATEGORY_INSTRUMENT,
     ),
     ActionSpec(
+        name="read_power_channel",
+        description=(
+            "一次读取电源通道的电压、电流、输出状态与限值，减少多轮碎片查询；"
+            "fields 可选择 voltage/current/output_state/limits 的子集，缺省读取全部。"
+        ),
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "session_id": {"type": "string"},
+                "channel": {"type": "integer"},
+                "fields": {
+                    "type": "array",
+                    "items": {"type": "string", "enum": list(_POWER_CHANNEL_FIELDS)},
+                },
+            },
+            "required": ["session_id", "channel"],
+        },
+        risk_level="low",
+        category=CATEGORY_INSTRUMENT,
+    ),
+    ActionSpec(
+        name="configure_power_channel",
+        description=(
+            "在一次确认与租约内组合配置电源通道：可选 current_limit/voltage/current/enabled。"
+            "开启输出时先设限值与设定值再开输出；关闭输出时先关输出再更新其余参数。"
+        ),
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "session_id": {"type": "string"},
+                "channel": {"type": "integer"},
+                "voltage": {"type": "number", "description": "输出电压（V）。"},
+                "current": {"type": "number", "description": "输出或拉载电流（A）。"},
+                "current_limit": {"type": "number", "description": "电流限值（A）。"},
+                "enabled": {"type": "boolean"},
+            },
+            "required": ["session_id", "channel"],
+        },
+        risk_level="high",
+        require_confirmation=True,
+        category=CATEGORY_INSTRUMENT,
+    ),
+    ActionSpec(
         name="set_current_limit",
         description="设置已连接仪器指定通道的电流限值（CURR:LIM，单位 A，high：必须弹确认后才下发）。",
         parameters_schema={
@@ -281,10 +328,19 @@ SPECS: list[ActionSpec] = [
 ]
 
 
+_SCPI_QUERY_HEADER_RE = re.compile(
+    r"(?:\*[A-Za-z][A-Za-z0-9_]*|"
+    r":?[A-Za-z][A-Za-z0-9_]*(?::[A-Za-z][A-Za-z0-9_]*)*)\?"
+)
+
+
 def _is_query(command: str) -> bool:
-    # SCPI 查询以 '?' 标识，但带通道参数时 '?' 不在结尾，
-    # 例如 "MEAS:CURR? (@1)"，故判断是否包含 '?' 而非以 '?' 结尾。
-    return "?" in command
+    if not command or any(char in command for char in ";\r\n"):
+        return False
+    if command.count("?") != 1:
+        return False
+    header = command.strip().split(maxsplit=1)[0]
+    return _SCPI_QUERY_HEADER_RE.fullmatch(header) is not None
 
 
 def _resolve_query_fn(instance: Any) -> Any:
@@ -437,9 +493,13 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
         if manager is None:
             return {"ok": False, "_message": "InstrumentManager 不可用。"}
         session_id = str(args.get("session_id", ""))
-        command = str(args.get("command", "")).strip()
+        command = str(args.get("command", ""))
         if not _is_query(command):
-            return {"ok": False, "_message": "仅允许只读查询（命令须包含 '?'）。"}
+            return {
+                "ok": False,
+                "_message": "仅允许单条只读 SCPI 查询（命令头以 '?' 结尾，禁止分号和换行）。",
+            }
+        command = command.strip()
         session = manager.get_session(session_id)
         if session is None or not session.connected:
             return {"ok": False, "_message": f"会话未连接：{session_id}"}
@@ -763,6 +823,139 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
             f"通道 {channel} 限值读取完成。",
         )
 
+    def read_power_channel(args: dict) -> dict:
+        session_id = str(args.get("session_id", ""))
+        channel = int(args.get("channel", 0))
+        raw_fields = args.get("fields")
+        if raw_fields is None:
+            requested = set(_POWER_CHANNEL_FIELDS)
+        elif isinstance(raw_fields, str):
+            requested = {raw_fields}
+        else:
+            requested = {str(field) for field in raw_fields}
+        unknown = requested - set(_POWER_CHANNEL_FIELDS)
+        if not requested or unknown:
+            return {
+                "ok": False,
+                "_message": "fields 必须至少包含一个有效字段：voltage/current/output_state/limits。",
+            }
+        fields = [field for field in _POWER_CHANNEL_FIELDS if field in requested]
+
+        def apply(instance: Any) -> dict:
+            result: dict = {"channel": channel, "fields": fields}
+            if "voltage" in requested:
+                fn = getattr(instance, "measure_voltage", None)
+                if not callable(fn):
+                    raise AttributeError("该仪器不支持 measure_voltage。")
+                result["voltage"] = fn(channel)
+            if "current" in requested:
+                fn = getattr(instance, "measure_current", None)
+                if not callable(fn):
+                    raise AttributeError("该仪器不支持 measure_current。")
+                result["current"] = fn(channel)
+            if "output_state" in requested:
+                fn = getattr(instance, "get_channel_state", None)
+                if not callable(fn):
+                    raise AttributeError("该仪器不支持 get_channel_state。")
+                result["output_state"] = bool(fn(channel))
+            if "limits" in requested:
+                limits: dict[str, Any] = {}
+                curr_fn = getattr(instance, "get_current_limit", None)
+                if callable(curr_fn):
+                    limits["current_limit"] = _to_float_or_str(curr_fn(channel))
+                volt_fn = getattr(instance, "get_voltage_limit", None)
+                if callable(volt_fn):
+                    limits["voltage_limit"] = _to_float_or_str(volt_fn(channel))
+                if not limits:
+                    raise AttributeError("该仪器不支持读取通道限值。")
+                result["limits"] = limits
+            return result
+
+        return _run_read_action(
+            deps.instrument_manager,
+            session_id,
+            apply,
+            f"通道 {channel} 聚合读取完成：{', '.join(fields)}。",
+        )
+
+    def configure_power_channel(args: dict) -> dict:
+        session_id = str(args.get("session_id", ""))
+        channel = int(args.get("channel", 0))
+        config_keys = ("current_limit", "voltage", "current", "enabled")
+        if not any(key in args and args[key] is not None for key in config_keys):
+            return {"ok": False, "_message": "至少提供一个配置项。"}
+        values: dict[str, float] = {}
+        for key in ("current_limit", "voltage", "current"):
+            if key not in args or args[key] is None:
+                continue
+            try:
+                value = float(args[key])
+            except (TypeError, ValueError):
+                return {"ok": False, "_message": f"{key} 必须为有限数值。"}
+            if not math.isfinite(value):
+                return {"ok": False, "_message": f"{key} 必须为有限数值。"}
+            values[key] = value
+        raw_enabled = args.get("enabled")
+        enabled = bool(raw_enabled) if raw_enabled is not None else None
+        manager = deps.instrument_manager
+        session = manager.get_session(session_id) if manager is not None else None
+        is_n6705c = bool(
+            session is not None
+            and str(getattr(session, "instrument_type", "")).lower() == "n6705c"
+        )
+        applied_steps: list[str] = []
+
+        def apply(instance: Any) -> dict:
+            def run_step(label: str, method_name: str, *method_args: Any) -> None:
+                fn = getattr(instance, method_name, None)
+                if not callable(fn):
+                    raise AttributeError(f"该仪器不支持 {method_name}。")
+                fn(*method_args)
+                applied_steps.append(label)
+
+            if enabled is False:
+                run_step("output_off", "channel_off", channel)
+            if enabled is not False and values.get("current") == 0.0 and is_n6705c:
+                mode_fn = getattr(instance, "get_mode", None)
+                state_fn = getattr(instance, "get_channel_state", None)
+                if callable(mode_fn) and callable(state_fn):
+                    mode = str(mode_fn(channel)).strip().upper()
+                    if mode == "CCLOAD" and bool(state_fn(channel)):
+                        raise ValueError("N6705C CCLoad 输出开启时禁止设置 0 A，请先关闭输出。")
+            if "current_limit" in values:
+                run_step(
+                    "current_limit", "set_current_limit", channel, values["current_limit"]
+                )
+            if "voltage" in values:
+                run_step("voltage", "set_voltage", channel, values["voltage"])
+            if "current" in values:
+                run_step("current", "set_current", channel, values["current"])
+            if enabled is True:
+                run_step("output_on", "channel_on", channel)
+            result: dict[str, Any] = {
+                "channel": channel,
+                "applied_steps": list(applied_steps),
+            }
+            result.update(values)
+            if enabled is not None:
+                result["enabled"] = enabled
+            return result
+
+        result = _run_write_action(
+            manager,
+            session_id,
+            apply,
+            f"通道 {channel} 组合配置完成。",
+        )
+        if not result.get("ok") and applied_steps:
+            result["applied_steps"] = list(applied_steps)
+            result["rollback"] = "not_attempted"
+            result["_message"] += (
+                f" 已完成步骤：{', '.join(applied_steps)}；后续步骤已中止，"
+                "未自动回滚，请检查通道状态。"
+            )
+        return result
+
     def set_current_limit(args: dict) -> dict:
         session_id = str(args.get("session_id", ""))
         channel = int(args.get("channel", 0))
@@ -818,6 +1011,8 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
         "measure_current": measure_current,
         "get_channel_output_state": get_channel_output_state,
         "get_channel_limits": get_channel_limits,
+        "read_power_channel": read_power_channel,
+        "configure_power_channel": configure_power_channel,
         "set_current_limit": set_current_limit,
         "set_output_off_mode": set_output_off_mode,
     }
