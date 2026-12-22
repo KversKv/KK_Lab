@@ -12,8 +12,9 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
+from PySide6.QtCore import QEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QPushButton  # noqa: E402
 
 from core.ai import conversation_store as store  # noqa: E402
 from core.ai.ai_service import AIService  # noqa: E402
@@ -43,6 +44,14 @@ def _wait_for_attachments(panel):
             return
         QTest.qWait(10)
     raise AssertionError("Attachment worker did not finish within 5 seconds")
+
+
+def _wait_until(predicate, timeout_ms=2000):
+    for _ in range(timeout_ms // 20):
+        if predicate():
+            return True
+        QTest.qWait(20)
+    return predicate()
 
 
 @pytest.fixture
@@ -433,7 +442,7 @@ def test_panel_pdf_extraction_runs_off_ui_thread(
         _app.processEvents()
 
 
-def test_chat_stream_coalesces_updates_and_renders_markdown_once(monkeypatch):
+def test_chat_stream_coalesces_updates_and_renders_markdown_incrementally(monkeypatch):
     chat = ChatView()
     calls = []
     original = _MarkdownBubble.set_markdown
@@ -447,7 +456,7 @@ def test_chat_stream_coalesces_updates_and_renders_markdown_once(monkeypatch):
         chat.resize(360, 500)
         chat.show()
         bubble = chat.begin_stream_message()
-        assert len(calls) == 1
+        assert calls == []
         chunks = [
             "## Test plan\n\n",
             "| Item | Value |\n",
@@ -457,20 +466,286 @@ def test_chat_stream_coalesces_updates_and_renders_markdown_once(monkeypatch):
         for _ in range(20):
             for chunk in chunks:
                 chat.append_stream_delta(chunk)
-        assert len(calls) == 1
+        assert bubble._raw_text == ""
         QTest.qWait(150)
-        assert len(calls) == 1
+        assert calls == []
         expected = "".join(chunks * 20)
-        assert bubble._stream_view is not None
-        assert bubble._stream_view.toPlainText() == expected + " ▍"
-
-        chat.end_stream_message(expected)
-        assert calls == ["▍", expected]
-        assert bubble._stream_view is None
         assert bubble._raw_text == expected
+        assert len(bubble._committed_blocks) >= 1
+        committed_widget = bubble._committed_blocks[0].widget
+        assert "Test plan" in committed_widget.toPlainText()
+        assert bubble._stream_view is not None
+        assert "<table" in bubble._stream_view.toHtml().lower()
+        assert "▍" in bubble._stream_view.toPlainText()
+        assert "| Efficiency |" not in bubble._stream_view.toPlainText()
+
+        committed_id = id(committed_widget)
+        chat.append_stream_delta("\nStreaming **tail")
+        QTest.qWait(120)
+        assert id(bubble._committed_blocks[0].widget) == committed_id
+        assert "tail" in bubble._stream_view.toPlainText()
+        assert "**tail" not in bubble._stream_view.toPlainText()
+        assert "font-weight:" in bubble._stream_view.toHtml()
+
+        final_text = chat._stream_text
+        chat.end_stream_message(final_text)
+        assert calls == []
+        assert bubble._stream_view is None
+        assert bubble._raw_text == final_text
         assert not chat._stream_flush_timer.isActive()
     finally:
         chat._stream_flush_timer.stop()
+        chat.close()
+        chat.deleteLater()
+        _app.processEvents()
+
+
+def test_chat_stream_freezes_closed_code_widget_and_avoids_final_rebuild(monkeypatch):
+    chat = ChatView()
+    rebuilds = []
+    monkeypatch.setattr(
+        _MarkdownBubble,
+        "set_markdown",
+        lambda self, text: rebuilds.append(text),
+    )
+    try:
+        chat.resize(360, 500)
+        chat.show()
+        bubble = chat.begin_stream_message()
+        chat.append_stream_delta("Before\n\n```python\nvalue = 1\n```\n")
+        QTest.qWait(120)
+        code_entry = next(entry for entry in bubble._committed_blocks if entry.kind == "code")
+        code_id = id(code_entry.widget)
+
+        chat.append_stream_delta("After\n\nAnother paragraph")
+        QTest.qWait(120)
+        assert id(code_entry.widget) == code_id
+        assert code_entry.widget._editor.toPlainText() == "value = 1"
+        final_text = chat._stream_text
+        chat.end_stream_message(final_text)
+        assert id(code_entry.widget) == code_id
+        assert rebuilds == []
+    finally:
+        chat._stream_flush_timer.stop()
+        chat.close()
+        chat.deleteLater()
+        _app.processEvents()
+
+
+def test_chat_active_code_block_updates_in_place_before_freezing():
+    chat = ChatView()
+    try:
+        chat.resize(360, 500)
+        chat.show()
+        bubble = chat.begin_stream_message()
+        chat.append_stream_delta("```python\nvalue = 1\n")
+        assert _wait_until(
+            lambda: bubble._tail_entry is not None and bubble._tail_entry.kind == "code"
+        )
+        code_widget = bubble._tail_entry.widget
+        code_id = id(code_widget)
+        initial_height = code_widget._editor.height()
+
+        chat.append_stream_delta("other = 2\n")
+        assert _wait_until(lambda: "other = 2" in code_widget._editor.toPlainText())
+        assert bubble._tail_entry.kind == "code"
+        assert id(bubble._tail_entry.widget) == code_id
+        assert code_widget._editor.toPlainText() == "value = 1\nother = 2"
+        assert code_widget._editor.height() >= initial_height
+
+        chat.append_stream_delta("```\nAfter code")
+        assert _wait_until(
+            lambda: bool(bubble._committed_blocks)
+            and bubble._tail_entry is not None
+            and bubble._tail_entry.kind == "md"
+        )
+        assert id(bubble._committed_blocks[-1].widget) == code_id
+        assert bubble._tail_entry.kind == "md"
+        assert code_widget._editor.toPlainText() == "value = 1\nother = 2"
+    finally:
+        chat._stream_flush_timer.stop()
+        chat.close()
+        chat.deleteLater()
+        _app.processEvents()
+
+
+def test_chat_finish_and_discard_flush_pending_delta_without_full_rebuild(monkeypatch):
+    chat = ChatView()
+    rebuilds = []
+    original = _MarkdownBubble.set_markdown
+
+    def counted_set_markdown(self, text):
+        rebuilds.append(text)
+        return original(self, text)
+
+    monkeypatch.setattr(_MarkdownBubble, "set_markdown", counted_set_markdown)
+    try:
+        chat.resize(360, 500)
+        chat.show()
+        bubble = chat.begin_stream_message()
+        chat.append_stream_delta("Final **pending** text")
+        chat.end_stream_message("Final **pending** text")
+        assert rebuilds == []
+        assert bubble._raw_text == "Final **pending** text"
+        assert "pending" in bubble._committed_blocks[-1].widget.toPlainText()
+        assert "▍" not in bubble._committed_blocks[-1].widget.toPlainText()
+
+        stopped = chat.begin_stream_message()
+        chat.append_stream_delta("Stopped **pending** text")
+        chat.discard_stream_message()
+        assert rebuilds == []
+        assert stopped._raw_text == "Stopped **pending** text"
+        assert "pending" in stopped._committed_blocks[-1].widget.toPlainText()
+        assert "▍" not in stopped._committed_blocks[-1].widget.toPlainText()
+    finally:
+        chat._stream_flush_timer.stop()
+        chat.close()
+        chat.deleteLater()
+        _app.processEvents()
+
+
+def test_chat_user_bubbles_fit_short_long_and_attachment_layouts():
+    chat = ChatView()
+    try:
+        chat.resize(360, 500)
+        chat.show()
+        chat.add_user_message("Hi")
+        short = chat._user_bubbles[-1]
+        long_text = (
+            "Review the complete regulation sequence with channel synchronization, "
+            "measurement evidence, and a detailed explanation of every threshold. "
+            "请检查所有通道在扫描过程中的输出与测量结果，确保最后一行完整显示。"
+        )
+        chat.add_user_message(long_text)
+        plain_long_label = chat._user_bubbles[-1]
+        chat.add_user_message(long_text, attachment_names=["evidence.pdf", "notes.md"])
+        long_label = chat._user_bubbles[-1]
+        _app.processEvents()
+
+        assert short.width() < plain_long_label.width()
+        assert plain_long_label.height() >= plain_long_label.heightForWidth(plain_long_label.width())
+        assert short.width() < long_label.width()
+        assert long_label.width() <= int(chat._available_width() * 0.86) + 1
+        assert long_label.height() >= long_label.heightForWidth(long_label.width())
+        assert long_label.height() < 300
+        assert all(card.width() <= chat._available_width() for card in chat._user_attachment_cards)
+        chat.resize(480, 500)
+        _app.processEvents()
+        assert long_label.height() >= long_label.heightForWidth(long_label.width())
+    finally:
+        chat.close()
+        chat.deleteLater()
+        _app.processEvents()
+
+
+def test_chat_short_cjk_and_english_bubbles_remain_single_line_and_compact():
+    chat = ChatView()
+    try:
+        chat.resize(360, 500)
+        chat.show()
+        chat.add_user_message("你好")
+        cjk = chat._user_bubbles[-1]
+        chat.add_user_message("Check CH1.")
+        english = chat._user_bubbles[-1]
+        _app.processEvents()
+
+        for label, text in ((cjk, "你好"), (english, "Check CH1.")):
+            chat._fit_user_bubble(label)
+            unwrapped_height = label.heightForWidth(chat._available_width())
+            assert label.height() <= unwrapped_height + 2
+            assert label.width() <= label.fontMetrics().horizontalAdvance(text) + 44
+            assert label.height() >= label.heightForWidth(label.width())
+    finally:
+        chat.close()
+        chat.deleteLater()
+        _app.processEvents()
+
+
+def test_ai_footer_copy_feedback_locks_hover_icon_until_timeout():
+    chat = ChatView()
+    try:
+        chat.resize(360, 500)
+        chat.show()
+        bubble = chat.add_ai_message("Copy **this** response")
+        footer = bubble._content_layout.itemAt(1).widget()
+        buttons = footer.findChildren(QPushButton)
+        assert len(buttons) == 4
+        assert all(button.objectName() == "aiFooterBtn" for button in buttons)
+        copy = next(button for button in buttons if button.text() == "Copy")
+
+        copy.click()
+        copied_icon_key = copy.icon().cacheKey()
+        assert copy.text() == "Copied"
+        assert copy._icon_filter.locked
+        QApplication.sendEvent(copy, QEvent(QEvent.Type.Leave))
+        QApplication.sendEvent(copy, QEvent(QEvent.Type.Enter))
+        assert copy.text() == "Copied"
+        assert copy.icon().cacheKey() == copied_icon_key
+
+        QTest.qWait(1600)
+        assert copy.text() == "Copy"
+        assert not copy._icon_filter.locked
+        assert copy.icon().cacheKey() != copied_icon_key
+    finally:
+        chat.close()
+        chat.deleteLater()
+        _app.processEvents()
+
+
+def test_chat_table_and_short_reply_height_are_bounded_without_overflow():
+    chat = ChatView()
+    try:
+        chat.resize(360, 500)
+        chat.show()
+        bubble = chat.add_ai_message(
+            "Short final line\n\n"
+            "| Channel | Value | Description |\n|---|---|---|\n"
+            "| CH1 | 1.802 V | F1-CH1 I (channel current) |\n"
+            "| CH2 | 0.000 V | Standby current |"
+        )
+        _app.processEvents()
+        table_view = next(
+            entry.widget for entry in bubble._committed_blocks if entry.kind == "table"
+        )
+        assert table_view.height() < 240
+        assert table_view.height() >= table_view.document().size().height()
+        assert table_view.minimumSizeHint().width() == 0
+        assert bubble.minimumSizeHint().width() <= chat.viewport().width()
+        first_view = bubble._committed_blocks[0].widget
+        assert first_view.height() >= first_view.document().size().height()
+        assert first_view.verticalScrollBar().maximum() == 0
+    finally:
+        chat.close()
+        chat.deleteLater()
+        _app.processEvents()
+
+
+def test_chat_clear_detaches_widgets_and_smart_scroll_yields_to_user():
+    chat = ChatView()
+    try:
+        chat.resize(360, 260)
+        chat.show()
+        for index in range(10):
+            chat.add_ai_message(f"Message {index}\n\n" + "Long content " * 20)
+        QTest.qWait(100)
+        bar = chat.verticalScrollBar()
+        assert bar.maximum() > 0
+        bubble = chat.begin_stream_message()
+        chat._scroll_by_wheel(120)
+        _app.processEvents()
+        assert not chat._auto_scroll_enabled
+        old_value = bar.value()
+        chat.append_stream_delta("New streaming content")
+        QTest.qWait(120)
+        assert bar.value() == old_value
+        assert bar.value() < bar.maximum()
+
+        old_row = bubble._row
+        chat.clear()
+        assert not old_row.isVisible()
+        assert old_row.parent() is None
+        assert chat._user_bubbles == []
+    finally:
         chat.close()
         chat.deleteLater()
         _app.processEvents()

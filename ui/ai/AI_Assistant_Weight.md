@@ -140,19 +140,21 @@ graph TD
 
 ### 4.2 ChatView（消息列表）— `ChatView(QScrollArea)`
 
-- objectName 无（用 `QScrollArea` 选择器）；`widgetResizable=True`，`FrameShape=NoFrame`，水平滚动条关闭。
-- 内部容器 `QVBoxLayout`，`contentsMargins=(16,16,16,16)`，`spacing=20`（消息间距 ≈24），末尾 `addStretch(1)` 使消息顶部对齐、底部留白。
-- 消息气泡类型与对象名（圆角统一 16，尾侧收 2px）：
+- objectName `aiChatCenter`；画布 `#11141a`，`widgetResizable=True`，水平滚动条关闭，垂直滚动条按需显示（6px）。
+- 内部容器 `contentsMargins=(14,14,14,14)`、`spacing=16`；AI Header 为 22×22 Teal 图标徽章，正文/代码/表格/操作栏均左对齐且无额外缩进。
+- 消息控件：
 
-| 类型 | 控件 | objectName | 对齐 | 背景 / 文字 |
-|---|---|---|---|---|
-| 用户消息 | `QLabel`（自动换行）| `aiBubbleUser` | 右对齐，最大宽 ≈ 可用宽 × 0.88 | `#18397a` / `#eff6ff`，无边框，圆角 16（右下 2px），内边距 12/16 |
-| AI 消息 | `QTextBrowser`（Markdown）| `aiBubbleAI` | 左/铺满 | `#121629` / `#cbd5e1`，边框 `#1e293b`，圆角 16（左下 2px），内边距 12/16 |
-| 系统消息 | `QLabel` | `aiBubbleSys` | 居中 | 透明 / `#64748b`，11px |
-| 代码块 | `QFrame` + `QPlainTextEdit` | `aiCodeFrame` / `aiCodeText` | — | `#070709`，边框 `#1e293b`，圆角 12，等宽字 `#cbd5e1`，含语言标签 `aiCodeLang`（`#64748b`）与复制按钮 `aiCopyBtn`（底 `#1e293b`/字 `#cbd5e1`）|
-| 日志分析 | `QTextBrowser`（固定 HTML）| `aiBubbleAI` | — | 按严重度着色（info/low/medium/high/critical） |
+| 类型 | 控件 | objectName | 样式要点 |
+|---|---|---|---|
+| 用户消息 | `_UserBubbleLabel` | `aiBubbleUser` | 右对齐，最大宽 = 可用宽 × 0.86；底 `#1a3347`、边框 `#28526e`，圆角 14（右上 4），按实际宽度精确测高 |
+| AI 富文本 | `_RichTextView` | `aiBubbleAI` | 透明底、`#cbd5e1`；Styled HTML 表格/标题/列表/引用，按文档真实高度铺开 |
+| 系统消息 | `QLabel` | `aiBubbleSys` | 左对齐单行状态样式，13px 成功勾号或信息圆点 |
+| 代码块 | `_CodeBlockFrame` | `aiCodeFrame` / `aiCodeText` | 底 `#0d1017`、头栏 `#161b24`、边框 `#273042`，Copy/Copied 反馈与轻量语法高亮，最大高 320 |
+| 日志分析 | `_RichTextView` | `aiBubbleAI` | Option A 卡片 HTML，英文 Evidence / Causes / Actions，随宽度重算高度 |
 
-- 用户气泡宽度自适应：插入后通过 `QTimer.singleShot(0, ...)` 在布局稳定后再次 `setMaximumWidth`，避免初始 viewport 过窄导致气泡过小。
+- [markdown_renderer.py](./markdown_renderer.py) 为无 Qt 纯逻辑模块：负责 Markdown 块切分、Styled HTML、GFM 表格和安全链接；单个 `~` 原样保留，仅 `~~text~~` 生成删除线。
+- 流式回复保留 80ms 合并节流；`_committed_blocks` 中的闭合块不重建，唯一 `_tail_entry` 原地渲染。结束/停止先提交未 flush 增量再去光标，全文不一致才回退 `set_markdown()`。
+- 智能粘底仅在距底部 ≤48px 时生效；用户上滚后暂停，回到底部或发送新消息时恢复。
 
 ### 4.3 Quick Row（快捷指令）— `_build_quick_row()`
 
@@ -205,28 +207,22 @@ graph TD
 
 ## 5. 配色速查表
 
-> 已按 §8 Style 增强落地为 Slate/Blue 深色体系。
+> 当前外壳与聊天视图统一为 Option A（Cold Obsidian + Precision Teal）。
 
 | 用途 | 颜色 |
 |---|---|
-| 面板 / 对话区 / 底部区背景（deep）| `#070709` |
-| Header 背景（最深面）| `#020617` |
-| 高亮面 / AI 气泡（elevated）| `#121629` |
-| 卡片面 / 下拉 / 数字框背景 | `#0f172a` |
-| 通用控件边框（slate-800）| `#1e293b` |
-| hover 边框 / 分隔面（slate-700/600）| `#334155` / `#475569` |
-| 标题文字（slate-200）| `#e2e8f0` |
-| 正文文字（slate-300）| `#cbd5e1` |
-| 次要 / 占位文字（slate-400/500）| `#94a3b8` / `#64748b` |
-| 用户气泡 | 底 `#18397a` / 字 `#eff6ff`（blue-50），无边框 |
-| AI 气泡 | 底 `#121629` / 字 `#cbd5e1` / 边框 `#1e293b` |
-| 代码块 | 底 `#070709` / 字 `#cbd5e1` / 边框 `#1e293b` |
-| Analyze（蓝）| 字 `#3b82f6` / 底 `#0e1b33` / 边框 `#1d2f52` |
-| Script（靛 indigo）| 字 `#818cf8` / 底 `#171430` / 边框 `#2a2750` |
-| Send（主按钮 blue-600）| 字 `#ffffff` / 底 `#2563eb` / hover `#1d4fd0` |
-| 快捷胶囊 | 底 `#0f172a` / 字 `#94a3b8` / 边框 `#1e293b` |
-| 主引导色 / 副引导色 | blue-500 `#3b82f6` / indigo `#4f46e5` |
-| 输入框聚焦边框 | `#3b82f6` |
+| 面板 / 对话区 / 底部区背景 | `#11141a` |
+| Header 背景 | `#171b23` |
+| 一级卡片 / 代码头栏 / 表头 | `#161b24` / `#1c222e` |
+| 代码内容 / 次级深槽 | `#0d1017` |
+| 通用描边 / 细分隔线 / hover 描边 | `#273042` / `#1f2736` / `#38445c` |
+| Precision Teal / 亮青 | `#14b8a6` / `#2dd4bf` |
+| 主正文 / 标题 | `#e6edf7` / `#f1f5f9` |
+| 正文 / 次要信息 / 元数据 | `#cbd5e1` / `#8b9ab2` / `#64748b` |
+| 用户气泡 | 底 `#1a3347` / 字 `#f1f5f9` / 边框 `#28526e` |
+| 表格表体斑马纹 / 分隔线 | `#121721` / `#161d2b` / `#232c3d` |
+| 行内代码 | 底 `#1c2432` / 字 `#5eead4` |
+| 成功 / 警告 / 危险 | `#34d399` / `#f59e0b` / `#f87171` |
 
 ---
 
@@ -247,9 +243,9 @@ graph TD
 - 可复用控件统一 `min-height: 22px`（符合项目"控件高度单一权威"规则，由各自 ID 选择器钉死）。
 - 输入框弹性高 80~160（随内容自适应）；× 按钮固定宽 28；Model 下拉 `minWidth=120`。
 - 面板整体宽度与拖拽由 `main_window.py` 的 `outer_splitter` + `panel_state.py` 管理（默认 360，范围 300~600），非面板内部实现。
-- 用户气泡最大宽度随窗口实时计算（可用宽 × 0.88），`resizeEvent` 与延迟回调双重刷新。
-- 气泡圆角 16px，尾侧（用户右下 / AI 左下）收为 2px 形成不对称小尾巴；气泡内边距 `12px 16px`。
-- 对话区上下间距 24（实现 `spacing=20`）、内边距 16。
+- 用户气泡最大宽度随窗口实时计算（可用宽 × 0.86），短文本按自然单行宽度紧凑包裹，长文本按 `heightForWidth()` 精确测高。
+- 用户气泡圆角 14px、右上角 4px，内边距 `9px 13px`；AI 内容左缩进为 0。
+- 对话区消息间距 16、内边距 14；代码编辑区按真实 `QFontMetrics.lineSpacing()` 算高，上限 320px。
 
 
 

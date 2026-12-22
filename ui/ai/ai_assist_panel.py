@@ -889,8 +889,7 @@ class _TaskTray(QFrame):
             self._list.setVisible(False)
             return
         self.setVisible(True)
-        arrow = "▾" if self._expanded else "▸"
-        self._toggle.setText(f"{arrow}  ⏱ 待触发 {m} · ⟳ 进行中 {n}")
+        self._toggle.setText(f"Tasks · Scheduled {m} · Running {n}")
         if self._expanded:
             self._rebuild_list()
         self._list.setVisible(self._expanded)
@@ -924,16 +923,16 @@ class _TaskTray(QFrame):
         if scheduled:
             name = task.get("action", {}).get("name", "?")
             fire_at = task.get("fire_at", "")
-            text = f"⏱ {name}  →  {fire_at}".strip()
+            text = f"{name} @ {fire_at}".strip()
         else:
-            text = f"⟳ {task.get('kind', '任务')}  {task.get('title', '')}".strip()
+            text = f"{task.get('kind', 'Task')}  {task.get('title', '')}".strip()
         label = QLabel(text)
         label.setObjectName("aiTaskTrayRow")
         label.setWordWrap(True)
         layout.addWidget(label, 1)
 
         if scheduled:
-            btn = QPushButton("取消")
+            btn = QPushButton("Cancel")
             btn.setObjectName("aiTaskTrayBtn")
             btn.setCursor(QCursor(Qt.PointingHandCursor))
             btn.clicked.connect(lambda _=False, tid=task_id: self.cancel_requested.emit(tid))
@@ -941,12 +940,12 @@ class _TaskTray(QFrame):
         else:
             # 进行中的后台测试任务额外提供「停止」入口（问题2）。
             if task.get("kind") == "test_sequence":
-                stop_btn = QPushButton("停止")
+                stop_btn = QPushButton("Stop")
                 stop_btn.setObjectName("aiTaskTrayBtn")
                 stop_btn.setCursor(QCursor(Qt.PointingHandCursor))
                 stop_btn.clicked.connect(lambda _=False, tid=task_id: self.stop_requested.emit(tid))
                 layout.addWidget(stop_btn, 0)
-            btn = QPushButton("查看结果")
+            btn = QPushButton("View Result")
             btn.setObjectName("aiTaskTrayBtn")
             btn.setCursor(QCursor(Qt.PointingHandCursor))
             btn.clicked.connect(lambda _=False, tid=task_id: self.view_requested.emit(tid))
@@ -1229,8 +1228,8 @@ class AIAssistPanel(QFrame):
         from PySide6.QtWidgets import QMenu
 
         menu = QMenu(self)
-        edit_action = menu.addAction("编辑参数后发送")
-        compose_action = menu.addAction("添加到发送区（手动微调）")
+        edit_action = menu.addAction("Edit Parameters and Send")
+        compose_action = menu.addAction("Add to Composer")
         chosen = menu.exec(button.mapToGlobal(pos))
         if chosen is None:
             return
@@ -1567,17 +1566,17 @@ class AIAssistPanel(QFrame):
         window = getattr(digest, "window", None)
         if window:
             if window.get("full"):
-                parts.append("可见范围：全程")
+                parts.append("Visible range: full waveform")
             else:
                 parts.append(
-                    f"可见范围：{_fmt(window.get('x0'))}~{_fmt(window.get('x1'))} s"
+                    f"Visible range: {_fmt(window.get('x0'))}~{_fmt(window.get('x1'))} s"
                 )
         marker = getattr(digest, "marker_segment", None)
         if marker and marker.get("per_channel"):
             parts.append(
                 f"Marker A={_fmt(marker.get('a'))} s, "
                 f"B={_fmt(marker.get('b'))} s, "
-                f"时长={_fmt(marker.get('duration_s'))} s"
+                f"Duration={_fmt(marker.get('duration_s'))} s"
             )
         stats = getattr(digest, "stats", None) or []
         raw_points = sum(int(getattr(s, "point_count", 0) or 0) for s in stats)
@@ -1587,12 +1586,12 @@ class AIAssistPanel(QFrame):
         )
         if raw_points or ds_points:
             parts.append(
-                f"点数：采样前 {raw_points} → 采样后 {ds_points}"
-                f"（{len(stats)} 通道）"
+                f"Points: {raw_points} raw -> {ds_points} downsampled "
+                f"across {len(stats)} channel(s)"
             )
         if not parts:
             return ""
-        return "本轮分析范围 — " + "；".join(parts)
+        return "Analysis scope — " + "; ".join(parts)
 
     def _on_digest_failed(self) -> None:
         text = self._pending_waveform_text
@@ -1739,7 +1738,7 @@ class AIAssistPanel(QFrame):
             unconsumed = self._service.pending_task_registry.list_unconsumed_done(sk)
             if unconsumed and not getattr(self, "_unconsumed_hint_shown", False):
                 self._chat.add_system_message(
-                    f"有 {len(unconsumed)} 个已完成任务（未回灌），可在任务托盘查看结果。"
+                    f"{len(unconsumed)} completed task(s) are ready in the task tray."
                 )
                 self._unconsumed_hint_shown = True
             elif not unconsumed:
@@ -1769,13 +1768,13 @@ class AIAssistPanel(QFrame):
             return
         dispatcher = self._service.dispatcher
         if dispatcher is None:
-            self._chat.add_system_message("动作系统未就绪，无法取消任务。")
+            self._chat.add_system_message("The action system is unavailable; the task cannot be cancelled.")
             return
         try:
             dispatcher.dispatch("cancel_scheduled_task", {"task_id": task_id})
         except Exception:
             logger.error("取消调度任务失败：%s", task_id, exc_info=True)
-            self._chat.add_system_message("取消任务失败，请查看日志。")
+            self._chat.add_system_message("Failed to cancel the task. Check the logs for details.")
         finally:
             self._refresh_task_tray()
 
@@ -1785,18 +1784,18 @@ class AIAssistPanel(QFrame):
             return
         dispatcher = self._service.dispatcher
         if dispatcher is None:
-            self._chat.add_system_message("动作系统未就绪，无法查看结果。")
+            self._chat.add_system_message("The action system is unavailable; the result cannot be loaded.")
             return
         try:
             outcome = dispatcher.dispatch("get_task_result", {"task_id": task_id})
             data = getattr(outcome, "data", None) or {}
             status = data.get("status", "")
             self._chat.add_task_card(
-                task_id, status, f"任务 {task_id}：{status or '查询结果'}"
+                task_id, status, f"Task {task_id}: {status or 'Result'}"
             )
         except Exception:
             logger.error("查看任务结果失败：%s", task_id, exc_info=True)
-            self._chat.add_system_message("查看结果失败，请查看日志。")
+            self._chat.add_system_message("Failed to load the task result. Check the logs for details.")
         finally:
             self._refresh_task_tray()
 
@@ -1806,24 +1805,24 @@ class AIAssistPanel(QFrame):
             return
         dispatcher = self._service.dispatcher
         if dispatcher is None:
-            self._chat.add_system_message("动作系统未就绪，无法停止任务。")
+            self._chat.add_system_message("The action system is unavailable; the task cannot be stopped.")
             return
         try:
             outcome = dispatcher.dispatch("stop_test_sequence", {})
             data = getattr(outcome, "data", None) or {}
-            self._chat.add_system_message(data.get("_message") or "已发送停止请求。")
+            self._chat.add_system_message(data.get("_message") or "Stop request sent.")
         except Exception:
             logger.error("停止后台测试任务失败：%s", task_id, exc_info=True)
-            self._chat.add_system_message("停止任务失败，请查看日志。")
+            self._chat.add_system_message("Failed to stop the task. Check the logs for details.")
         finally:
             self._refresh_task_tray()
 
     def _on_task_resumed(self, info: dict) -> None:
         """任务完成并已发起自动续跑（S8-1 / S8-3）。"""
         task_id = (info or {}).get("task_id", "")
-        kind = (info or {}).get("kind", "") or "任务"
+        kind = (info or {}).get("kind", "") or "task"
         title = (info or {}).get("title", "")
-        text = f"✅ 后台{kind}完成：{title}".strip().rstrip("：")
+        text = f"Background {kind} completed: {title}".strip().rstrip(":")
         self._chat.add_task_card(task_id, "done", text, auto_resume=True)
         self._refresh_task_tray()
 
@@ -1831,15 +1830,15 @@ class AIAssistPanel(QFrame):
         """任务完成但未自动续跑（S8-4 降级提示）。"""
         info = info or {}
         task_id = info.get("task_id", "")
-        kind = info.get("kind", "") or "任务"
+        kind = info.get("kind", "") or "task"
         reason = info.get("reason", "")
         reason_text = {
-            "already_resumed": "已回灌过",
-            "session_mismatch": "归属其它会话",
-            "unavailable": "动作系统未就绪",
-            "busy": "当前忙碌，稍后可手动查看",
-        }.get(reason, reason or "未回灌")
-        text = f"⚠ 后台{kind}完成（{reason_text}），可在任务托盘查看结果。"
+            "already_resumed": "already resumed",
+            "session_mismatch": "belongs to another session",
+            "unavailable": "action system unavailable",
+            "busy": "busy; open the task tray to view it",
+        }.get(reason, reason or "not resumed")
+        text = f"Background {kind} completed ({reason_text}). Open the task tray to view the result."
         self._chat.add_task_card(task_id, "done", text)
         self._refresh_task_tray()
 
@@ -1857,7 +1856,7 @@ class AIAssistPanel(QFrame):
     def _on_generation_cancelled(self) -> None:
         """用户停止生成：收尾未完成的流式气泡并提示已停止（问题3）。"""
         self._chat.discard_stream_message()
-        self._chat.add_system_message("已停止生成。")
+        self._chat.add_system_message("Generation stopped.")
 
     def confirm_action(self, spec, arguments: dict, reason: str = "") -> "ConfirmResult":
         """供 ActionDispatcher 注入的确认回调：在聊天内嵌入确认卡片。
@@ -1921,21 +1920,21 @@ class AIAssistPanel(QFrame):
                 loop.quit()
 
         card.run_clicked.connect(
-            lambda: _finish(ConfirmResult(confirmed=True), "✓ Run selected")
+            lambda: _finish(ConfirmResult(confirmed=True), "Run selected")
         )
         card.reject_clicked.connect(
-            lambda: _finish(ConfirmResult(confirmed=False), "⛔ Execution rejected")
+            lambda: _finish(ConfirmResult(confirmed=False), "Execution rejected")
         )
         card.allow_session_clicked.connect(
             lambda: _finish(
                 ConfirmResult(confirmed=True, remember_session=True),
-                "✓ Auto-approved for this session and run",
+                "Auto-approved for this session and run",
             )
         )
         card.allow_clicked.connect(
             lambda: _finish(
                 ConfirmResult(confirmed=True, remember_resident=True),
-                "✓ Added to whitelist and run",
+                "Added to the allowlist and run",
             )
         )
 
@@ -2070,13 +2069,13 @@ class AIAssistPanel(QFrame):
             result=getattr(outcome, "result", {}),
         )
         if status == "executed" and auto_approved:
-            prefix = "⚡ Auto-executed via whitelist"
+            prefix = "Auto-executed via allowlist"
         else:
             prefix = {
-                "executed": "✓ Executed",
-                "denied": "⛔ Denied",
-                "cancelled": "✗ Cancelled",
-                "failed": "⚠ Execution failed",
+                "executed": "Executed",
+                "denied": "Denied",
+                "cancelled": "Cancelled",
+                "failed": "Execution failed",
             }.get(status, status)
         text = f"{prefix} action [{name}]"
         if message:
@@ -2315,7 +2314,7 @@ class AIAssistPanel(QFrame):
         content = (content or "").strip()
         if not content:
             return
-        block = f"[页面拾取内容：{label}]\n{content}"
+        block = f"[Picked page content: {label}]\n{content}"
         if self._pending_picked_context:
             self._pending_picked_context += "\n\n" + block
         else:
@@ -2323,7 +2322,7 @@ class AIAssistPanel(QFrame):
         self.request_open.emit()
         self._input.setFocus()
         self._chat.add_system_message(
-            f"已附加页面内容「{label}」，将随下一条消息发送给 AI。"
+            f"Attached page content '{label}' to the next AI message."
         )
 
     def _take_picked_context(self) -> str:
@@ -2556,7 +2555,7 @@ class AIAssistPanel(QFrame):
         page_key = self._service.current_page_key() or ""
         if not kk_lab_memory.is_valid_page_key(page_key):
             self._chat.add_system_message(
-                f"当前页面键 '{page_key}' 不在白名单，无法打开记忆管理。"
+                f"Page key '{page_key}' is not allowed; page memory cannot be opened."
             )
             return
         dialog = KKLabMemoryManagerDialog(page_key, parent=self)
@@ -2671,7 +2670,7 @@ class AIAssistPanel(QFrame):
         page_key = draft.get("page_key") or ""
         if not kk_lab_memory.is_valid_page_key(page_key):
             self._chat.add_system_message(
-                f"当前页面 '{page_key}' 不在白名单，无法归档到本页记忆。"
+                f"Page '{page_key}' is not allowed; this draft cannot be archived to page memory."
             )
             return
         dialog = KKLabMemoryDialog(draft, parent=self)
@@ -2693,9 +2692,9 @@ class AIAssistPanel(QFrame):
             page_key, file_kind, entry_text, target=target
         )
         if ok:
-            target_label = "项目级 docs" if target == kk_lab_memory.TARGET_PROJECT else "本机私有层"
+            target_label = "project docs" if target == kk_lab_memory.TARGET_PROJECT else "local private memory"
             self._chat.add_system_message(
-                f"已归档到{target_label}：{page_key}/{kk_lab_memory._FILE_NAME[file_kind]}（{title}）"
+                f"Archived to {target_label}: {page_key}/{kk_lab_memory._FILE_NAME[file_kind]} ({title})"
             )
             self.refresh_quick_actions()
             if self._service.settings.telemetry_enabled:

@@ -671,14 +671,14 @@ app.installEventFilter(_WinFilter())
 
 **根因**：`QLabel.wordWrap=True` 仍可能把最长单词宽度计入 `minimumSizeHint`，经 `QGridLayout → 气泡 → QScrollArea.widget` 逐级向上传播；`QPlainTextEdit.NoWrap` 的默认最小宽度也会撑宽代码块。
 
-**规则**：可换行表格单元格应解除水平最小宽度束缚，并在缩窄后按 `heightForWidth()` 同步最小行高；不换行代码编辑器应允许水平收缩，只在自身视口内提供横向滚动。参考 [chat_view.py](../../ui/ai/chat_view.py) 的 `_TableCellLabel` 与代码块尺寸策略。此类修复须覆盖窄面板及反复 resize，不能只隐藏横向滚动条。
+**规则**：GFM 表格统一由 [markdown_renderer.py](../../ui/ai/markdown_renderer.py) 生成 Styled HTML，在 `_RichTextView` 内按视口 `setTextWidth()` 重排并精确测高，水平 `minimumSizeHint` 必须为 0；不换行代码编辑器保持 `QSizePolicy.Ignored`，只在自身视口内提供横向滚动。禁止恢复原生 `_DataTable` / `_TableCellLabel`，此类修复须覆盖窄面板及反复 resize，不能只隐藏横向滚动条。
 
 ## 50. AI 流式长回复逐 token 重建控件 / 附件线程双向析构卡顿
 
 **现象**：Single DCDC 附件生成多表格测试序列时，UI 连续数十秒不响应，内存可涨数 GiB；PDF 附件选择也有秒级停顿。
 
 **根因与修复**：
-- `ChatView.append_stream_delta` 旧实现每个增量都销毁并重建全部 Markdown / 代码 / 表格控件，长回复形成二次增长的布局与 DeferredDelete 队列。现改为 80ms 合并刷新单一纯文本视图，结束后只做一次富 Markdown 渲染；同数据真机对照 10.55s → 1.00s。
+- `ChatView.append_stream_delta` 旧实现每个增量都销毁并重建全部 Markdown / 代码 / 表格控件，长回复形成二次增长的布局与 DeferredDelete 队列。现保留 80ms 合并节流，并由 `_MarkdownBubble` 仅扫描未提交后缀：闭合块进入 `_committed_blocks` 永久冻结，唯一活跃尾部原地渲染 Styled HTML / 更新代码编辑器；结束先补齐未 flush 增量再定型，全文不一致才回退全量渲染。禁止重绘已提交块，智能粘底不得抢用户滚动条。
 - PDF/文本读取在 [ai_assist_panel.py](../../ui/ai/ai_assist_panel.py) 统一走 `_AttachmentWorker`，解析期间禁止发送；`pypdf` 首次导入还会扫描 PATH 中的 `jbig2dec`，必须留在后台线程。
 - PySide6 下主线程析构 QThread 等待工作线程、工作线程析构 Worker 又等待 GIL 可形成死锁；Worker/QThread 回收延后 50ms，并在定时回调闭包中保留 Worker 引用，禁止同帧跨线程 `deleteLater` 后立刻释放包装对象。
 
