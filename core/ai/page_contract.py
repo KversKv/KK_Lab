@@ -54,6 +54,7 @@ ACTION_CAPABILITY_MAP: dict[str, tuple[str, ...]] = {
     # generate_sequence_draft：把节点树生成为 Orchestrator 脚本草案（script_draft）并登记
     # draft_id（生成即本地校验，不落地），随后由 apply_test_config_draft 经确认闭环载入画布。
     "generate_sequence_draft": (CAP_APPLY_SCRIPT,),
+    "patch_sequence_draft": (CAP_APPLY_SCRIPT,),
     "set_test_variable": (CAP_SET_VARIABLE,),
 }
 

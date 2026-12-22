@@ -83,12 +83,15 @@ def _summarize_nodes(nodes: list[Any], lines: list[str], depth: int, budget: lis
             continue
         budget[0] -= 1
         node_type = str(node.get("node_type", "?"))
+        uid = str(node.get("uid", "") or "?")
         params = node.get("params") or {}
         param_text = ""
         if isinstance(params, dict) and params:
             pairs = ", ".join(f"{k}={v}" for k, v in list(params.items())[:6])
+            if len(params) > 6:
+                pairs += f", ... (+{len(params) - 6} more params)"
             param_text = f" ({pairs})"
-        lines.append(f"{indent}- [{index}] {node_type}{param_text}")
+        lines.append(f"{indent}- [{index}] (uid={uid}) {node_type}{param_text}")
         children = node.get("children") or []
         if isinstance(children, list) and children:
             _summarize_nodes(children, lines, depth + 1, budget)
