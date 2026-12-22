@@ -44,15 +44,6 @@
     "reset_channel": "",
     "reset_polarity": "rising",
     "firmware_paths": [
-      "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case1.bin",
-      "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case2.bin",
-      "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case3.bin",
-      "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case4.bin",
-      "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case5.bin",
-      "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case6.bin",
-      "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case7.bin",
-      "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case8.bin",
-      "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case9.bin",
       "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case10.bin",
       "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case11.bin",
       "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case12.bin"
@@ -95,7 +86,7 @@
         "boost_value": "0.02"
       }
     ],
-    "firmware_path": "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case1.bin",
+    "firmware_path": "D:/BINs/1506/DigitalConsumption/noapp_test_best1506_case10.bin",
     "config_content": "",
     "selected_chip": {
       "chip_name": "bes1503",
