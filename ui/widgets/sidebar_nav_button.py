@@ -5,6 +5,8 @@ from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QCursor, QPixmap, QPainter, QColor
 from PySide6.QtSvg import QSvgRenderer
 
+from ui.widgets.rounded_paint import draw_rounded_frame
+
 
 class SidebarNavButton(QPushButton):
     _ICON_SIZE = 16
@@ -19,14 +21,15 @@ class SidebarNavButton(QPushButton):
         self.setToolTip(title)
         self._nav_collapsed = False
         self._arrow_visible = False
+        self._visible_rail_width = 46
 
         self._svg_renderer = None
         if icon_text and os.path.isfile(icon_text):
             self._svg_renderer = QSvgRenderer(icon_text)
 
         main_layout = QHBoxLayout(self)
-        main_layout.setContentsMargins(7, 6, 7, 6)
-        main_layout.setSpacing(8)
+        main_layout.setContentsMargins(11, 6, 7, 6)
+        main_layout.setSpacing(17)
 
         self.icon_label = QLabel()
         self.icon_label.setAlignment(Qt.AlignCenter)
@@ -99,8 +102,14 @@ class SidebarNavButton(QPushButton):
 
     def set_nav_collapsed(self, collapsed):
         self._nav_collapsed = collapsed
-        self.text_widget.setVisible(not collapsed)
         self._update_arrow_visibility()
+
+    def set_visible_rail_width(self, width):
+        visible_width = max(0, min(self.width(), int(width)))
+        if visible_width == self._visible_rail_width:
+            return
+        self._visible_rail_width = visible_width
+        self.update()
 
     def set_arrow_visible(self, visible):
         self._arrow_visible = visible
@@ -110,17 +119,25 @@ class SidebarNavButton(QPushButton):
         self.arrow_label.setVisible(self._arrow_visible and not self._nav_collapsed)
 
     def paintEvent(self, event):
-        super().paintEvent(event)
-        if not self.isChecked():
-            return
         painter = QPainter(self)
-        painter.setRenderHint(QPainter.Antialiasing, True)
-        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
-        painter.setPen(Qt.NoPen)
-        painter.setBrush(QColor("#2dd4bf"))
-        indicator = QRectF(0.0, 5.0, 3.0, max(0.0, self.height() - 10.0))
-        painter.drawRoundedRect(indicator, 1.5, 1.5)
+        visible_width = max(0, min(self.width(), self._visible_rail_width))
+        if visible_width > 0 and (self.isChecked() or self.underMouse()):
+            background = (
+                QColor(20, 184, 166, 36) if self.isChecked() else QColor("#252c3a")
+            )
+            draw_rounded_frame(
+                painter,
+                QRectF(0.0, 0.0, float(visible_width), float(self.height())),
+                background,
+                radius=12.0,
+            )
+        if self.isChecked():
+            painter.setPen(Qt.NoPen)
+            painter.setBrush(QColor("#2dd4bf"))
+            indicator = QRectF(0.0, 5.0, 3.0, max(0.0, self.height() - 10.0))
+            painter.drawRoundedRect(indicator, 1.5, 1.5)
         painter.end()
+        super().paintEvent(event)
 
     def _render_svg_icon(self, color):
         size = self._ICON_SIZE
@@ -139,13 +156,13 @@ class SidebarNavButton(QPushButton):
         if checked:
             self.setStyleSheet("""
                 QPushButton {
-                    background-color: rgba(20, 184, 166, 36);
+                    background-color: transparent;
                     border: none;
-                    border-radius: 12px;
+                    border-radius: 0px;
                     text-align: left;
                 }
                 QPushButton:hover {
-                    background-color: rgba(20, 184, 166, 36);
+                    background-color: transparent;
                 }
             """)
             if self._svg_renderer:
@@ -190,11 +207,11 @@ class SidebarNavButton(QPushButton):
                 QPushButton {
                     background-color: transparent;
                     border: none;
-                    border-radius: 12px;
+                    border-radius: 0px;
                     text-align: left;
                 }
                 QPushButton:hover {
-                    background-color: #252c3a;
+                    background-color: transparent;
                 }
             """)
             if self._svg_renderer:

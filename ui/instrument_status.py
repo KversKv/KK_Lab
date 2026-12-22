@@ -1,9 +1,15 @@
+import os
+
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QLabel, QPushButton, QFrame,
     QSizePolicy,
 )
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRect, QRectF, Qt
+from PySide6.QtGui import QColor, QPainter
 
+from resource_path import get_resource_base
+from ui.utils.icon_utils import tinted_svg_icon
+from ui.widgets.rounded_paint import draw_rounded_frame
 from ui.widgets.toast_notification import ToastNotification
 from log_config import get_logger
 
@@ -22,6 +28,79 @@ _DISPLAY_NAME_MAP = {
 }
 
 _HIDDEN_SLOTS = ("default", "main_scope")
+_HELP_ICON_SVG = os.path.join(
+    get_resource_base(),
+    "resources", "pages", "n6705c_power_analyzer_SVGs", "help-circle.svg",
+)
+
+
+class _HelpButton(QPushButton):
+    def __init__(self):
+        super().__init__("Help")
+        self._visible_rail_width = 46
+        self._icon = tinted_svg_icon(_HELP_ICON_SVG, "#a1abb9", 16)
+        self.setObjectName("helpButton")
+        self.setToolTip("Help")
+        self.setCursor(Qt.PointingHandCursor)
+        self.setStyleSheet("""
+            QPushButton#helpButton {
+                min-height: 32px;
+                max-height: 32px;
+                padding: 0px;
+                background: transparent;
+                border: none;
+                text-align: left;
+            }
+            QPushButton#helpButton:hover,
+            QPushButton#helpButton:pressed {
+                background: transparent;
+                border: none;
+            }
+        """)
+
+    def set_visible_rail_width(self, width):
+        self._visible_rail_width = max(0, int(width))
+        self.update()
+
+    def paintEvent(self, event):
+        visible_width = max(0, min(self.width(), self._visible_rail_width))
+        if visible_width <= 0:
+            return
+        background = "#252c3a" if self.underMouse() else QColor(255, 255, 255, 11)
+        if self.isDown():
+            background = "#1b202a"
+        painter = QPainter(self)
+        draw_rounded_frame(
+            painter,
+            QRectF(0.0, 0.0, float(visible_width), float(self.height())),
+            background,
+            "#303848",
+            radius=6.0,
+        )
+        icon_y = (self.height() - 18) // 2
+        self._icon.paint(painter, QRect(12, icon_y + 1, 16, 16))
+        painter.setPen(QColor("#f3f6fc" if self.underMouse() else "#a1abb9"))
+        painter.drawText(
+            QRectF(46.0, 0.0, max(0.0, visible_width - 46.0), float(self.height())),
+            Qt.AlignLeft | Qt.AlignVCenter,
+            self.text(),
+        )
+        painter.end()
+
+
+class _StatusDot(QWidget):
+    def __init__(self, color):
+        super().__init__()
+        self._color = QColor(color)
+        self.setFixedSize(18, 18)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(self._color)
+        painter.drawEllipse(QRectF(5.0, 5.0, 8.0, 8.0))
+        painter.end()
 
 
 class InstrumentStatusPanel:
@@ -61,7 +140,7 @@ class InstrumentStatusPanel:
         """)
         bottom_layout.addWidget(divider)
 
-        self.help_btn = QPushButton("? Help")
+        self.help_btn = _HelpButton()
         self.help_btn.setObjectName("helpButton")
         self.help_btn.setToolTip("Help")
         self.help_btn.setCursor(Qt.PointingHandCursor)
@@ -103,15 +182,10 @@ class InstrumentStatusPanel:
 
     def set_nav_collapsed(self, collapsed):
         self._nav_collapsed = collapsed
-        self.help_btn.setText("?" if collapsed else "? Help")
-        for label in self._instrument_status_labels.values():
-            label.setVisible(not collapsed)
-        for dot in self._instrument_status_dots.values():
-            dot.setSizePolicy(
-                QSizePolicy.Expanding if collapsed else QSizePolicy.Maximum,
-                QSizePolicy.Fixed,
-            )
-            dot.setAlignment(Qt.AlignCenter if collapsed else Qt.AlignTop | Qt.AlignLeft)
+        self.set_visible_rail_width(52 if collapsed else 187)
+
+    def set_visible_rail_width(self, width):
+        self.help_btn.set_visible_rail_width(width - 6)
 
     def _add_instrument_status(self, key: str, text: str, dot_color: str = "#00d38a"):
         if key in self.instrument_status_items:
@@ -124,10 +198,10 @@ class InstrumentStatusPanel:
             }
         """)
         layout = QHBoxLayout(widget)
-        layout.setContentsMargins(0, 0, 0, 0)
-        layout.setSpacing(8)
+        layout.setContentsMargins(11, 0, 0, 0)
+        layout.setSpacing(17)
 
-        dot = QLabel("\u25cf")
+        dot = _StatusDot(dot_color)
         dot.setStyleSheet(f"""
             QLabel {{
                 color: {dot_color};
@@ -136,7 +210,6 @@ class InstrumentStatusPanel:
                 background: transparent;
             }}
         """)
-        dot.setAlignment(Qt.AlignCenter if self._nav_collapsed else Qt.AlignTop | Qt.AlignLeft)
         dot.setSizePolicy(
             QSizePolicy.Expanding if self._nav_collapsed else QSizePolicy.Maximum,
             QSizePolicy.Fixed,
@@ -150,7 +223,6 @@ class InstrumentStatusPanel:
 
         label = QLabel(display_text)
         label.setWordWrap(True)
-        label.setVisible(not self._nav_collapsed)
         widget.setToolTip(display_text)
         dot.setToolTip(display_text)
         label.setToolTip(display_text)

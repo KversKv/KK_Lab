@@ -115,7 +115,7 @@ from core.test_manager import TestManager
 from core.instruments import InstrumentManager, InstrumentSpec, ConnectionHub
 from instruments.base.visa_instrument import VisaInstrument
 from ui.styles import SCROLLBAR_STYLE
-from ui.nav_controller import NavController
+from ui.nav_controller import NavController, SIDEBAR_COLLAPSED_WIDTH
 from ui.instrument_status import InstrumentStatusPanel
 from ui.app_top_bar import AppTopBar
 from ui.widgets.toast_notification import ToastNotification
@@ -604,7 +604,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
         self.left_nav_slot = QWidget()
         self.left_nav_slot.setObjectName("leftNavSlot")
-        self.left_nav_slot.setFixedWidth(45)
+        self.left_nav_slot.setFixedWidth(SIDEBAR_COLLAPSED_WIDTH)
         main_splitter.addWidget(self.left_nav_slot)
 
         self.right_content = QWidget()
@@ -623,8 +623,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self.right_content_layout.addWidget(self.instrument_ui_container)
 
         main_splitter.addWidget(self.right_content)
-        # 初始比例 45 : 剩余（默认窗口 1600 宽），Hover 时导航覆盖展开，不挤压内容
-        main_splitter.setSizes([45, 1555])
+        # Unpinned 模式仅占收起宽度，Hover 展开浮盖主内容；Pinned 由 NavController 调整。
+        main_splitter.setSizes([SIDEBAR_COLLAPSED_WIDTH, 1600 - SIDEBAR_COLLAPSED_WIDTH])
         main_splitter.setStretchFactor(0, 0)
         main_splitter.setStretchFactor(1, 1)
         main_splitter.setChildrenCollapsible(False)
@@ -641,6 +641,13 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
         self.left_nav_overlay = QWidget(self.main_content_host)
         self.left_nav_overlay.setObjectName("leftNavOverlay")
+        self.left_nav_overlay.setStyleSheet("""
+            QWidget#leftNavOverlay {
+                background-color: #161a22;
+                border: none;
+                border-right: 1px solid #2a3140;
+            }
+        """)
         self.left_nav.setParent(self.left_nav_overlay)
         self.left_nav.move(0, 0)
         self.nav.setup_sidebar_hover(

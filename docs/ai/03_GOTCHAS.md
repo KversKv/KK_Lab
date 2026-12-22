@@ -501,18 +501,17 @@ app.installEventFilter(_WinFilter())
 - 参考实现：[main_window.py](../../../ui/main_window.py) `_COMPACT_VIEW_SIZE` / `_on_compact_view_toggled` / `_fit_compact_size`（2026-09，N6705C Quick Setup 最小视图）；冒烟脚本 [tests/diag_compact_view.py](../../../tests/diag_compact_view.py)。
 - 相关坑：**默认首页（N6705C）装载早于 `top_bar` 创建**，挂在 `_fade_in_widget` 的按钮可见性同步会因 `top_bar is None` 跳过且再无触发——初始化序列里 `top_bar` 创建后须补一次显式同步（`_sync_compact_view_button`）。
 
-## 35. QLabel 的 QSS `padding` 动态重 polish 后与尺寸约束失同步（分组标题被裁）
+## 35. 左侧导航必须固定实体宽度，由外层视口裁切（零跳变）
 
-**现象**：left_nav 分组标题用 QSS `min-height == max-height` 钉高、`padding-top` 充当组间距，并按窗口密度经 `setProperty("density")` + `unpolish/polish` 切档。切到 dense 后标题文字几乎不可见——实测标题总高 24px 但 `contentsRect()` 仅 2px。
+**现象**：旧实现逐帧同步 `left_nav.setGeometry()` 并切换 Logo / 分组标题显隐，导致全树重排、按钮 `y` 跳变、文字突然出现；QLabel 动态 QSS `padding` 重 polish 后还可能出现 `contentsRect` 与尺寸约束失同步。
 
-**根因**：QLabel 的 QSS `padding` 会在 polish 时物化进 `QWidget::contentsMargins`；动态属性切换重 polish 后，**min/max 尺寸约束按新规则（dense padding 8）更新，而 `contentsMargins` 仍按旧值（comfortable padding 20）扣减**，总高 24 − 旧 padding 22 = 2px 内容区。跨规则用 `padding` 简写整体覆盖亦非可靠路径（实测无效）。
-
-**修复**：**随密度变化的东西别放 QSS padding**。组间距改由布局内 `QSpacerItem` 承担（`_apply_density` 里 `changeSize` + 布局 `invalidate`），标题 QSS 仅保留恒定的 `min/max-height: 14px` 与 `padding: 0px 4px`。导航按钮不受影响：其 QSS `padding: 0` 恒定，且文字区由内部 layout 提供、不经 `contentsRect`。
+**修复**：`left_nav` 永远固定为展开宽 `187px`，动画只改变 `left_nav_overlay` 的 `52↔187px` 裁切宽度；实体导航仅在主内容区 Resize 时同步高度。顶部使用固定 `28px` 槽位，分组使用固定 `16px` 的 `SidebarGroupHeader` 自绘细线 / 英文标题，禁止靠 `setVisible()` 切换头部或分组来改高度。按钮与 Help 胶囊按可见轨道宽度自绘，右侧圆角在动画帧中保持完整。
 
 **要点**：
 
-- 经验法则：动态属性（`[density="..."]` 类）驱动的 QSS 变体中，`min/max-height` 切档可靠；**`padding` 切档对 QLabel 不可靠**（尺寸路径与 contentsMargins 路径可能各自解析）。
-- 参考实现：[nav_controller.py](../../../ui/nav_controller.py) `_LEFT_NAV_QSS` / `_add_group_title` / `_apply_density`；回归断言见 [tests/test_nav_layout_smoke.py](../../../tests/test_nav_layout_smoke.py)（dense 下标题内容区 ≥12px）。
+- 展开期禁止对 `left_nav` 做逐帧 `setGeometry()`、对头部做显隐或 `unpolish/polish`；密度变化只允许重刷按钮自身 QSS。
+- 覆盖阴影用主内容区上的渐变条，禁止给 overlay 挂 `QGraphicsDropShadowEffect`；Unpinned Hover 不得改变 `main_splitter.sizes()`，Pinned 才切换占位宽度。
+- 参考实现：[nav_controller.py](../../../ui/nav_controller.py)、[sidebar_nav_button.py](../../../ui/widgets/sidebar_nav_button.py)；回归见 [tests/test_nav_layout_smoke.py](../../../tests/test_nav_layout_smoke.py) 与 [tests/test_sidebar_hover_smoke.py](../../../tests/test_sidebar_hover_smoke.py)（12 按钮 `x/y` 零跳变及 640/760/900 三档密度）。
 
 ## 36. `QLineEdit.addAction` 内嵌图标必须按 16px 渲染（小尺寸放大发虚）
 
