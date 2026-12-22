@@ -12,11 +12,27 @@
 
 import os
 import sys
+import tempfile
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ["KK_LAB_WITH_AI"] = os.environ.get("SMOKE_AI", "0")
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import resource_path
+from core.instruments import InstrumentManager
+
+_SMOKE_USER_DATA = tempfile.TemporaryDirectory(prefix="kk_lab_nav_smoke_")
+
+
+def _isolated_user_data_dir(*parts):
+    path = os.path.join(_SMOKE_USER_DATA.name, *parts)
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+resource_path.get_user_data_dir = _isolated_user_data_dir
+InstrumentManager.connect_async = lambda self, *args, **kwargs: None
 
 from PySide6.QtWidgets import QApplication, QScrollArea
 from PySide6.QtWidgets import QSizePolicy

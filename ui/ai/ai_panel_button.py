@@ -8,11 +8,11 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import QSize, Qt
-from PySide6.QtGui import QCursor
+from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QPushButton
 
 from resource_path import get_resource_base
-from ui.utils.icon_utils import tinted_svg_icon
+from ui.utils.icon_utils import tinted_svg_pixmap
 
 _AI_SVG_DIR = os.path.join(get_resource_base(), "resources", "icons_svg", "ai")
 _PANEL_ICON = os.path.join(_AI_SVG_DIR, "ai_panel.svg")
@@ -29,10 +29,10 @@ QPushButton#aiPanelButton {
     background-color: transparent;
 }
 QPushButton#aiPanelButton:hover {
-    background-color: #1e293b;
+    background-color: #252c3a;
 }
 QPushButton#aiPanelButton:checked {
-    background-color: #2563eb;
+    background-color: rgba(20, 184, 166, 46);
 }
 """
 
@@ -47,5 +47,16 @@ class AIPanelButton(QPushButton):
         self.setToolTip("Open / close AI Assistant panel")
         self.setStyleSheet(_STYLE)
         if os.path.isfile(_PANEL_ICON):
-            self.setIcon(tinted_svg_icon(_PANEL_ICON, "#c6d4f2", 16))
+            icon = QIcon()
+            icon.addPixmap(
+                tinted_svg_pixmap(_PANEL_ICON, "#a1abb9", 16),
+                QIcon.Normal,
+                QIcon.Off,
+            )
+            icon.addPixmap(
+                tinted_svg_pixmap(_PANEL_ICON, "#2dd4bf", 16),
+                QIcon.Normal,
+                QIcon.On,
+            )
+            self.setIcon(icon)
             self.setIconSize(QSize(16, 16))

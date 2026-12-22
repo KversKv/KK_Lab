@@ -26,13 +26,13 @@ def _batch_input_style(slave_border=None):
     disabled_border = slave_border if slave_border else DISABLED_BTN_BORDER
     return f"""
         QLineEdit {{
-            background-color: #111d36; color: #99aacc;
-            border: 1px solid #1e3050; border-radius: {WIDGET_RADIUS};
+            background-color: #1a1f29; color: #d7dde8;
+            border: 1px solid #2f3747; border-radius: {WIDGET_RADIUS};
             padding: 3px 4px; font-size: 11px; font-weight: 600;
             text-align: center;
         }}
-        QLineEdit:focus {{ border: 1px solid #3a5a90; color: #b0c0e0; }}
-        QLineEdit:disabled {{ background-color: #0b1730; color: {DISABLED_TEXT}; border: 1px solid {disabled_border}; }}
+        QLineEdit:focus {{ border: 1px solid #14b8a6; color: #f3f6fc; }}
+        QLineEdit:disabled {{ background-color: #11141a; color: {DISABLED_TEXT}; border: 1px solid {disabled_border}; }}
     """
 
 
@@ -43,7 +43,7 @@ class BatchViewMixin:
         self.batch_collapsed = False
 
         outer = QWidget()
-        outer.setStyleSheet("QWidget { background: #0b1020; border: none; }")
+        outer.setStyleSheet("QWidget { background: #090b0e; border: none; }")
         outer_layout = QVBoxLayout(outer)
         outer_layout.setContentsMargins(0, 0, 0, 0)
         outer_layout.setSpacing(0)
@@ -112,21 +112,21 @@ class BatchViewMixin:
         """
 
         self._batch_measure_btn.setStyleSheet(_batch_btn_base.format(
-            bg="#0c1a38", fg="#8eb4e8", border="#23417a",
-            hover_bg="#122448", hover_fg="#b8d4ff", hover_border="#3a6cc8"
+            bg="#171c25", fg="#a1abb9", border="#2f3747",
+            hover_bg="#252c3a", hover_fg="#f3f6fc", hover_border="#3c4659"
         ))
         self._batch_set_btn.setStyleSheet(_batch_btn_base.format(
-            bg="#0c1a38", fg="#8eb4e8", border="#23417a",
-            hover_bg="#122448", hover_fg="#b8d4ff", hover_border="#3a6cc8"
+            bg="#171c25", fg="#a1abb9", border="#2f3747",
+            hover_bg="#252c3a", hover_fg="#f3f6fc", hover_border="#3c4659"
         ))
         _batch_auto_style = f"""
             QPushButton {{
-                background-color: #4318d9; color: #ffffff;
-                border: 1px solid #5a2ef0; border-radius: {WIDGET_RADIUS};
+                background-color: #0f766e; color: #f0fdfa;
+                border: 1px solid #14b8a6; border-radius: {WIDGET_RADIUS};
                 padding: 4px 12px; font-size: 11px; font-weight: 700;
             }}
-            QPushButton:hover {{ background-color: #5628f0; color: #ffffff; border: 1px solid #7040ff; }}
-            QPushButton:disabled {{ background-color: #1a1040; color: #4a3a7a; border: 1px solid #2a1860; }}
+            QPushButton:hover {{ background-color: #14b8a6; color: #031e1b; border: 1px solid #2dd4bf; }}
+            QPushButton:disabled {{ background-color: #11141a; color: #4b5565; border: 1px solid #262c38; }}
         """
         self._batch_auto_btn.setStyleSheet(_batch_auto_style)
         self._batch_auto_20mv_btn.setStyleSheet(_batch_auto_style)
@@ -203,9 +203,9 @@ class BatchViewMixin:
                 grid.addWidget(col_title, row, 0, 1, len(channels) + 1)
                 row += 1
 
-            ch_label = QLabel("通道选择")
+            ch_label = QLabel("Channels")
             ch_label.setStyleSheet(_label_style)
-            ch_label.setFixedWidth(56)
+            ch_label.setFixedWidth(72)
             grid.addWidget(ch_label, row, 0)
             for col_idx, ch_idx in enumerate(channels):
                 cb = QPushButton(f"CH {ch_idx}")
@@ -226,9 +226,9 @@ class BatchViewMixin:
                 grid.addWidget(cb, row, col_idx + 1)
             row += 1
 
-            v_label = QLabel("电压 (V)")
+            v_label = QLabel("Voltage (V)")
             v_label.setStyleSheet(_label_style)
-            v_label.setFixedWidth(56)
+            v_label.setFixedWidth(72)
             grid.addWidget(v_label, row, 0)
             self.batch_voltage_inputs[dev_label] = []
             for col_idx, v in enumerate(default_voltages[:len(channels)]):
@@ -244,9 +244,9 @@ class BatchViewMixin:
                 grid.addWidget(inp, row, col_idx + 1)
             row += 1
 
-            c_label = QLabel("限流 (A)")
+            c_label = QLabel("Current (A)")
             c_label.setStyleSheet(_label_style)
-            c_label.setFixedWidth(56)
+            c_label.setFixedWidth(72)
             grid.addWidget(c_label, row, 0)
             self.batch_current_inputs[dev_label] = []
             for col_idx, c in enumerate(default_currents[:len(channels)]):

@@ -43,7 +43,7 @@ _LABELS_ICON_SVG = os.path.join(
 
 _BAR_STYLE = """
 QWidget#appTopBar {
-    background-color: #222427;
+    background-color: #1e232d;
     border: none;
 }
 QWidget#appTopBar QLabel {
@@ -51,7 +51,7 @@ QWidget#appTopBar QLabel {
     border: none;
 }
 QLabel#appTitleText {
-    color: #c6d4f2;
+    color: #d7dde8;
     font-size: 12px;
     font-weight: 600;
     letter-spacing: 1px;
@@ -74,12 +74,12 @@ QPushButton#compactPageTab {
 }
 QPushButton#compactPageTab:hover {
     color: #e2e8f0;
-    background-color: #111c34;
+    background-color: #252c3a;
 }
 QPushButton#compactPageTab:checked {
     color: #f8fafc;
-    background-color: #1d2b4b;
-    border-color: #3b82f6;
+    background-color: rgba(20, 184, 166, 46);
+    border-color: transparent;
 }
 QPushButton#compactViewBtn {
     min-width: 28px;
@@ -92,10 +92,10 @@ QPushButton#compactViewBtn {
     background-color: transparent;
 }
 QPushButton#compactViewBtn:hover {
-    background-color: #1b2640;
+    background-color: #252c3a;
 }
 QPushButton#compactViewBtn:checked {
-    background-color: #2563eb;
+    background-color: rgba(20, 184, 166, 46);
 }
 QPushButton#pinViewBtn {
     min-width: 28px;
@@ -108,10 +108,10 @@ QPushButton#pinViewBtn {
     background-color: transparent;
 }
 QPushButton#pinViewBtn:hover {
-    background-color: #1b2640;
+    background-color: #252c3a;
 }
 QPushButton#pinViewBtn:checked {
-    background-color: #2563eb;
+    background-color: rgba(20, 184, 166, 46);
 }
 QPushButton#captureChartBtn {
     min-width: 28px;
@@ -124,13 +124,13 @@ QPushButton#captureChartBtn {
     background-color: transparent;
 }
 QPushButton#captureChartBtn:hover {
-    background-color: #1b2640;
+    background-color: #252c3a;
 }
 QPushButton#captureChartBtn:pressed {
-    background-color: #2563eb;
+    background-color: rgba(20, 184, 166, 46);
 }
 QFrame#titleBarSeparator {
-    background-color: #2a3a5f;
+    background-color: #2a3140;
     border: none;
 }
 QPushButton#labelsToggleBtn {
@@ -144,10 +144,10 @@ QPushButton#labelsToggleBtn {
     background-color: transparent;
 }
 QPushButton#labelsToggleBtn:hover {
-    background-color: #1b2640;
+    background-color: #252c3a;
 }
 QPushButton#labelsToggleBtn:checked {
-    background-color: #2563eb;
+    background-color: rgba(20, 184, 166, 46);
 }
 QPushButton#winCtrlBtn,
 QPushButton#winCloseBtn {
@@ -161,7 +161,7 @@ QPushButton#winCloseBtn {
     background-color: transparent;
 }
 QPushButton#winCtrlBtn:hover {
-    background-color: #1b2640;
+    background-color: #252c3a;
 }
 QPushButton#winCloseBtn:hover {
     background-color: #e81123;
@@ -215,6 +215,17 @@ def _caption_icon(kind: str, color: str = "#c6d4f2", size: int = 12) -> QIcon:
     return QIcon(pixmap)
 
 
+def _checkable_svg_icon(path: str, size: int = 16) -> QIcon:
+    icon = QIcon()
+    icon.addPixmap(
+        tinted_svg_pixmap(path, "#a1abb9", size), QIcon.Normal, QIcon.Off
+    )
+    icon.addPixmap(
+        tinted_svg_pixmap(path, "#2dd4bf", size), QIcon.Normal, QIcon.On
+    )
+    return icon
+
+
 class AppTopBar(QWidget):
     """自绘标题栏。承载应用标识、AI 面板按钮、窗口控制按钮，并代理窗口拖动 / 最大化。"""
 
@@ -236,7 +247,7 @@ class AppTopBar(QWidget):
         self._icon_label = QLabel()
         self._icon_label.setFixedSize(16, 16)
         if os.path.isfile(_APP_ICON_SVG):
-            self._icon_label.setPixmap(tinted_svg_pixmap(_APP_ICON_SVG, "#15d1a3", 16))
+            self._icon_label.setPixmap(tinted_svg_pixmap(_APP_ICON_SVG, "#14b8a6", 16))
         layout.addWidget(self._icon_label, 0, Qt.AlignVCenter)
 
         self._title_label = QLabel("KK LAB")
@@ -306,13 +317,13 @@ class AppTopBar(QWidget):
         caption_layout.setContentsMargins(0, 0, 0, 0)
         caption_layout.setSpacing(0)
 
-        self._min_btn = self._make_caption_button("winCtrlBtn", "min", "最小化", self._on_minimize)
+        self._min_btn = self._make_caption_button("winCtrlBtn", "min", "Minimize", self._on_minimize)
         caption_layout.addWidget(self._min_btn, 0, Qt.AlignVCenter)
 
-        self._max_btn = self._make_caption_button("winCtrlBtn", "max", "最大化", self._on_toggle_max)
+        self._max_btn = self._make_caption_button("winCtrlBtn", "max", "Maximize", self._on_toggle_max)
         caption_layout.addWidget(self._max_btn, 0, Qt.AlignVCenter)
 
-        self._close_btn = self._make_caption_button("winCloseBtn", "close", "关闭", self._on_close)
+        self._close_btn = self._make_caption_button("winCloseBtn", "close", "Close", self._on_close)
         caption_layout.addWidget(self._close_btn, 0, Qt.AlignVCenter)
         layout.addLayout(caption_layout)
 
@@ -345,7 +356,7 @@ class AppTopBar(QWidget):
         btn.setObjectName("captureChartBtn")
         btn.setCursor(QCursor(Qt.PointingHandCursor))
         btn.setFocusPolicy(Qt.NoFocus)
-        btn.setToolTip("截图当前页图表区域并复制到剪贴板")
+        btn.setToolTip("Capture chart area to clipboard")
         if os.path.isfile(_CAPTURE_ICON_SVG):
             btn.setIcon(tinted_svg_icon(_CAPTURE_ICON_SVG, "#c6d4f2", 16))
             btn.setIconSize(QSize(16, 16))
@@ -359,7 +370,7 @@ class AppTopBar(QWidget):
         btn.setFocusPolicy(Qt.NoFocus)
         btn.setToolTip("Custom Labels")
         if os.path.isfile(_LABELS_ICON_SVG):
-            btn.setIcon(tinted_svg_icon(_LABELS_ICON_SVG, "#c6d4f2", 16))
+            btn.setIcon(_checkable_svg_icon(_LABELS_ICON_SVG))
             btn.setIconSize(QSize(16, 16))
         btn.setVisible(False)
         return btn
@@ -370,9 +381,9 @@ class AppTopBar(QWidget):
         btn.setCheckable(True)
         btn.setCursor(QCursor(Qt.PointingHandCursor))
         btn.setFocusPolicy(Qt.NoFocus)
-        btn.setToolTip("最小视图（仅 Quick Setup）")
+        btn.setToolTip("Compact View (Quick Setup)")
         if os.path.isfile(_COMPACT_ICON_SVG):
-            btn.setIcon(tinted_svg_icon(_COMPACT_ICON_SVG, "#c6d4f2", 16))
+            btn.setIcon(_checkable_svg_icon(_COMPACT_ICON_SVG))
             btn.setIconSize(QSize(16, 16))
         btn.setVisible(False)
         return btn
@@ -383,9 +394,9 @@ class AppTopBar(QWidget):
         btn.setCheckable(True)
         btn.setCursor(QCursor(Qt.PointingHandCursor))
         btn.setFocusPolicy(Qt.NoFocus)
-        btn.setToolTip("窗口置顶")
+        btn.setToolTip("Always on Top")
         if os.path.isfile(_PIN_ICON_SVG):
-            btn.setIcon(tinted_svg_icon(_PIN_ICON_SVG, "#c6d4f2", 16))
+            btn.setIcon(_checkable_svg_icon(_PIN_ICON_SVG))
             btn.setIconSize(QSize(16, 16))
         btn.setVisible(False)
         return btn
@@ -404,10 +415,10 @@ class AppTopBar(QWidget):
     def sync_max_icon(self):
         if self._window is not None and self._window.isMaximized():
             self._max_btn.setIcon(_caption_icon("restore"))
-            self._max_btn.setToolTip("还原")
+            self._max_btn.setToolTip("Restore")
         else:
             self._max_btn.setIcon(_caption_icon("max"))
-            self._max_btn.setToolTip("最大化")
+            self._max_btn.setToolTip("Maximize")
 
     def _on_minimize(self):
         if self._window is not None:

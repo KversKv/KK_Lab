@@ -434,7 +434,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
     def _setup_style(self):
         palette = QPalette()
-        palette.setColor(QPalette.Window, QColor(2, 6, 24))
+        palette.setColor(QPalette.Window, QColor("#1e232d"))
         palette.setColor(QPalette.WindowText, QColor(200, 200, 200))
         palette.setColor(QPalette.Base, QColor(32, 35, 40))
         palette.setColor(QPalette.AlternateBase, QColor(40, 43, 48))
@@ -452,19 +452,19 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         font = QFont("Segoe UI", 9)
         self.setFont(font)
 
-        self.setWindowTitle("LabControl Pro")
         self.setStyleSheet("""
             QMainWindow {
-                background-color: #222427;
+                background-color: #1e232d;
                 border: none;
             }
             QWidget#rootWidget {
+                background-color: #1e232d;
                 color: #eaf1ff;
                 font-family: "Segoe UI", "Microsoft YaHei", sans-serif;
                 font-size: 14px;
             }
             QWidget#rightContent {
-                background-color: #020618;
+                background-color: #090b0e;
                 border: none;
             }
             QGroupBox {
@@ -582,7 +582,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
         main_splitter = QSplitter(Qt.Horizontal)
         main_splitter.setObjectName("mainContentSplitter")
-        main_splitter.setHandleWidth(5)
+        main_splitter.setHandleWidth(0)
         main_splitter.setStyleSheet("""
             QSplitter#mainContentSplitter {
                 border: none;
@@ -662,7 +662,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         top_bar_separator.setFixedHeight(1)
         top_bar_separator.setStyleSheet("""
             QFrame#appTopBarBottomSeparator {
-                background-color: #222427;
+                background-color: #2a3140;
                 border: none;
                 border-radius: 0px;
                 margin: 0px;
@@ -688,17 +688,21 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
         outer_splitter = QSplitter(Qt.Horizontal)
         outer_splitter.setObjectName("outerContentSplitter")
-        outer_splitter.setHandleWidth(5)
+        outer_splitter.setHandleWidth(2)
         outer_splitter.setStyleSheet("""
         QSplitter#outerContentSplitter {
             border: none;
             border-radius: 0px;
         }
-        QSplitter#outerContentSplitter::handle,
-        QSplitter#outerContentSplitter::handle:hover,
-        QSplitter#outerContentSplitter::handle:pressed {
-            background-color: #222427;
+        QSplitter#outerContentSplitter::handle {
+            background-color: #2a3140;
             border: none;
+        }
+        QSplitter#outerContentSplitter::handle:hover {
+            background-color: #3c4659;
+        }
+        QSplitter#outerContentSplitter::handle:pressed {
+            background-color: #14b8a6;
         }
         """)
         outer_splitter.addWidget(content_widget)
@@ -860,7 +864,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
     def _on_capture_chart(self):
         page = self._resolve_capture_page()
         if page is None:
-            self._show_capture_toast("当前无活动页面可截图", ToastNotification.TYPE_ERROR)
+            self._show_capture_toast("No active page to capture", ToastNotification.TYPE_ERROR)
             return
 
         pixmap = None
@@ -887,21 +891,21 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
                 pixmap = target.grab()
             except Exception:  # noqa: BLE001 - 截图/剪贴板失败转用户可读提示
                 logger.error("图表截图复制到剪贴板失败", exc_info=True)
-                self._show_capture_toast("截图失败，请查看日志", ToastNotification.TYPE_ERROR)
+                self._show_capture_toast("Capture failed, check logs", ToastNotification.TYPE_ERROR)
                 return
 
         try:
             QApplication.clipboard().setPixmap(pixmap)
         except Exception:  # noqa: BLE001 - 剪贴板失败转用户可读提示
             logger.error("图表截图复制到剪贴板失败", exc_info=True)
-            self._show_capture_toast("截图失败，请查看日志", ToastNotification.TYPE_ERROR)
+            self._show_capture_toast("Capture failed, check logs", ToastNotification.TYPE_ERROR)
             return
 
         logger.debug("Chart area captured: page=%s pixmap=%s size=%dx%d",
                      type(page).__name__, type(pixmap).__name__,
                      pixmap.width(), pixmap.height())
         self._show_capture_toast(
-            "图表区域已复制到剪贴板", ToastNotification.TYPE_SUCCESS)
+            "Chart copied to clipboard", ToastNotification.TYPE_SUCCESS)
 
     def _show_capture_toast(self, message, toast_type):
         if not hasattr(self, "_capture_toast"):
@@ -1279,9 +1283,9 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         supported = key in ("power_analyser", "oscilloscope")
         btn.setVisible(supported)
         if key == "oscilloscope":
-            btn.setToolTip("最小视图（Capture / Invert / Run&Stop / Single）")
+            btn.setToolTip("Compact View (Quick Controls)")
         else:
-            btn.setToolTip("最小视图（仅 Quick Setup）")
+            btn.setToolTip("Compact View (Quick Setup)")
         if self._compact_view and supported:
             suite = getattr(self, "n6705c_suite_ui", None)
             if suite is not None:
@@ -1516,7 +1520,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
     def _build_help_version_footer(self):
         module_version = self._current_module_version()
-        module_part = f"  |  模块版本 v{module_version}" if module_version else ""
+        module_part = f"  |  Module v{module_version}" if module_version else ""
         return (
             "<hr style='border:none;border-top:1px solid #2a3656;margin-top:18px;'>"
             f"<p style='color:#7b88a8;font-size:12px;'>{APP_NAME} v{__version__}{module_part}</p>"
@@ -1531,12 +1535,12 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             with open(help_file, "r", encoding="utf-8") as f:
                 content = f.read()
         else:
-            content = "<h2>帮助</h2><p>当前页面暂无帮助文档。</p>"
+            content = "<h2>Help</h2><p>No help document is available for this page.</p>"
 
         content += self._build_help_version_footer()
 
         dialog = QDialog(self)
-        dialog.setWindowTitle("帮助")
+        dialog.setWindowTitle("Help")
         dialog.setMinimumSize(560, 480)
         # 首帧防闪白：样式表 polish 前用调色板锁定深色背景，避免默认白底闪一下。
         dialog.setAttribute(Qt.WA_StyledBackground, True)
@@ -1582,7 +1586,9 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
         btn_layout = QHBoxLayout()
         btn_layout.addStretch()
-        close_btn = QPushButton("关闭")
+        close_btn = QPushButton("Close")
+        close_btn.setDefault(True)
+        close_btn.setAutoDefault(True)
         close_btn.clicked.connect(dialog.accept)
         btn_layout.addWidget(close_btn)
         btn_layout.setContentsMargins(0, 0, 12, 0)

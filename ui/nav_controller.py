@@ -4,12 +4,12 @@ from resource_path import get_resource_base
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QFrame, QButtonGroup,
-    QScrollArea, QSizePolicy, QApplication,
+    QScrollArea, QSizePolicy, QApplication, QGraphicsDropShadowEffect,
 )
 from PySide6.QtCore import (
     Qt, Signal, QEvent, QPoint, QTimer, QRect, QPropertyAnimation, QEasingCurve,
 )
-from PySide6.QtGui import QShortcut, QKeySequence, QCursor
+from PySide6.QtGui import QColor, QShortcut, QKeySequence, QCursor
 
 from ui.widgets.sidebar_nav_button import SidebarNavButton
 from ui.widgets.sidebar_submenu import SidebarSubMenu
@@ -52,12 +52,17 @@ _DENSITY_LAYOUT_SPACING = {"comfortable": 6, "compact": 4, "dense": 3}
 # 被裁）。故分组标题不设随密度变化的 padding，标题 QSS padding 保持恒定。
 _LEFT_NAV_QSS = """
 QFrame#leftNav {
-    background-color: #222427;
+    background-color: #161a22;
     border: none;
+    border-right: 1px solid #2a3140;
     border-radius: 0px;
 }
+QFrame#leftNav[expanded="true"] {
+    background-color: #1b202a;
+    border-right-color: #3c4659;
+}
 QLabel#navLogo {
-    color: #7ea1ff;
+    color: #f3f6fc;
     font-size: 14px;
     font-weight: 700;
     padding: 4px 4px 8px 4px;
@@ -72,7 +77,7 @@ QWidget#navScrollContent {
     background: transparent;
 }
 QLabel#navGroupTitle {
-    color: #7b93bf;
+    color: #8d96a6;
     font-size: 10px;
     font-weight: 700;
     letter-spacing: 1px;
@@ -83,7 +88,7 @@ QLabel#navGroupTitle {
     padding: 0px 4px;
 }
 QFrame#navGroupDivider {
-    background-color: #3a3d43;
+    background-color: #2a3140;
     border: none;
 }
 SidebarNavButton[density="comfortable"] {
@@ -204,7 +209,7 @@ class NavController:
         root_layout.setSpacing(6)
 
         # ── 段 1：Logo（垂直 Fixed，永不压缩、不进滚动区）
-        logo_label = QLabel("LabControl Pro")
+        logo_label = QLabel("KK LAB")
         logo_label.setObjectName("navLogo")
         logo_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         root_layout.addWidget(logo_label)
@@ -248,7 +253,7 @@ class NavController:
         self._add_group_title("AUTOMATION", nav_layout)
 
         self.pmu_test_btn = SidebarNavButton(
-            "PMU Test", "", os.path.join(_PAGE_SVGS_DIR, "settings.svg")
+            "PMU Test", "", os.path.join(_PAGE_SVGS_DIR, "sliders.svg")
         )
         self._register_nav_button(self.pmu_test_btn, nav_layout)
 
@@ -275,17 +280,17 @@ class NavController:
         self._add_group_title("TOOLS", nav_layout)
 
         self.pmu_btn = SidebarNavButton(
-            "PMU", "", os.path.join(_PAGE_SVGS_DIR, "zap.svg")
+            "PMU", "", os.path.join(_PAGE_SVGS_DIR, "cpu-bolt.svg")
         )
         self._register_nav_button(self.pmu_btn, nav_layout)
 
         self.collection_btn = SidebarNavButton(
-            "Collection", "", os.path.join(_PAGE_SVGS_DIR, "settings.svg")
+            "Collection", "", os.path.join(_PAGE_SVGS_DIR, "terminal.svg")
         )
         self._register_nav_button(self.collection_btn, nav_layout)
 
         self.gpio_btn = SidebarNavButton(
-            "GPIO", "", os.path.join(_PAGE_SVGS_DIR, "gpio.svg")
+            "GPIO", "", os.path.join(_PAGE_SVGS_DIR, "toggle-left.svg")
         )
         self._register_nav_button(self.gpio_btn, nav_layout)
 
@@ -347,6 +352,7 @@ class NavController:
         for widget in [self._left_nav, *self._left_nav.findChildren(QWidget)]:
             widget.installEventFilter(self._host)
 
+        self._set_sidebar_expanded_style(False)
         self._set_sidebar_presentation(False)
         self.sync_sidebar_geometry()
 
@@ -372,6 +378,26 @@ class NavController:
             self._left_nav is not None
             and (obj is self._left_nav or self._left_nav.isAncestorOf(obj))
         )
+
+    def _set_sidebar_expanded_style(self, expanded):
+        if (
+            self._left_nav is not None
+            and self._left_nav.property("expanded") != expanded
+        ):
+            self._left_nav.setProperty("expanded", expanded)
+            self._left_nav.style().unpolish(self._left_nav)
+            self._left_nav.style().polish(self._left_nav)
+            self._left_nav.update()
+        if self._sidebar_overlay is None:
+            return
+        if expanded and self._sidebar_overlay.graphicsEffect() is None:
+            shadow = QGraphicsDropShadowEffect(self._sidebar_overlay)
+            shadow.setBlurRadius(24)
+            shadow.setOffset(6, 0)
+            shadow.setColor(QColor(0, 0, 0, 110))
+            self._sidebar_overlay.setGraphicsEffect(shadow)
+        elif not expanded and self._sidebar_overlay.graphicsEffect() is not None:
+            self._sidebar_overlay.setGraphicsEffect(None)
 
     def _set_sidebar_presentation(self, expanded):
         if self._sidebar_presentation_expanded == expanded:
@@ -400,6 +426,7 @@ class NavController:
         if self._sidebar_overlay is None or self._sidebar_compact_hidden:
             return
         self._sidebar_target_expanded = expanded
+        self._set_sidebar_expanded_style(expanded)
         self._sidebar_overlay.raise_()
         if not expanded:
             self._pending_submenu = None
@@ -498,15 +525,14 @@ class NavController:
         self._sidebar_animation.stop()
         self._pending_submenu = None
         self.hide_all_submenus()
+        self._sidebar_target_expanded = False
+        self._set_sidebar_expanded_style(False)
+        self._set_sidebar_presentation(False)
         if hidden:
-            self._sidebar_target_expanded = False
-            self._set_sidebar_presentation(False)
             self.sync_sidebar_geometry()
             self._sidebar_overlay.hide()
             self._host.left_nav_slot.hide()
         else:
-            self._sidebar_target_expanded = False
-            self._set_sidebar_presentation(False)
             self._host.left_nav_slot.show()
             self._sidebar_overlay.show()
             self.sync_sidebar_geometry()

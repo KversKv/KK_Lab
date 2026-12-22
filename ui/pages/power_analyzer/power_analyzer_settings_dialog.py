@@ -424,16 +424,16 @@ def save_default_devices(devices: list[dict]) -> bool:
 
 _SETTINGS_QSS = """
     QTabWidget::pane {
-        border: 1px solid #1e3460;
+        border: 1px solid #2f3747;
         border-radius: 3px;
-        background-color: #0a1628;
+        background-color: #12151c;
         top: -1px;
     }
     QTabBar::tab {
-        background-color: #0c1a35;
-        color: #8eb0e3;
+        background-color: #1a1f29;
+        color: #a1abb9;
         padding: 6px 12px;
-        border: 1px solid #1e3460;
+        border: 1px solid #2f3747;
         border-bottom: none;
         border-top-left-radius: 3px;
         border-top-right-radius: 3px;
@@ -441,14 +441,14 @@ _SETTINGS_QSS = """
         font-size: 12px;
     }
     QTabBar::tab:selected {
-        background-color: #162d55;
+        background-color: #252c3a;
         color: #eaf2ff;
     }
     QTabBar::tab:hover:!selected {
-        background-color: #122448;
+        background-color: #252c3a;
     }
     QCheckBox {
-        color: #c8daf5;
+        color: #d7dde8;
         font-size: 12px;
         spacing: 6px;
     }
@@ -457,53 +457,53 @@ _SETTINGS_QSS = """
         height: 14px;
     }
     QCheckBox:disabled {
-        color: #3a5070;
+        color: #64748b;
     }
     QSpinBox, QDoubleSpinBox {
-        background-color: #0c1a35;
-        border: 1px solid #1e3460;
+        background-color: #1a1f29;
+        border: 1px solid #2f3747;
         border-radius: 3px;
         color: #eaf2ff;
         padding: 4px 8px;
         font-size: 12px;
     }
     QSpinBox:focus, QDoubleSpinBox:focus {
-        border-color: #3a6fd4;
+        border-color: #0f766e;
     }
     QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled, QComboBox:disabled {
-        background-color: #0a1428;
-        color: #3a5070;
-        border-color: #142542;
+        background-color: #11141a;
+        color: #64748b;
+        border-color: #262c38;
     }
     QTableWidget#settingsTable {
         background-color: transparent;
-        border: 1px solid #152040;
-        color: #c8daf5;
+        border: 1px solid #262c38;
+        color: #d7dde8;
         font-size: 12px;
-        gridline-color: #152040;
+        gridline-color: #262c38;
     }
     QTableWidget#settingsTable::item {
         padding: 2px 8px;
     }
     QTableWidget#settingsTable::item:selected {
-        background-color: #1e3460;
+        background-color: #2f3747;
     }
     QTableWidget#settingsTable QHeaderView::section {
-        background-color: #0b1528;
-        color: #5a7fad;
+        background-color: #171c25;
+        color: #8d96a6;
         font-weight: 600;
         font-size: 11px;
         padding: 4px 8px;
         border: none;
-        border-bottom: 2px solid #1a2b52;
-        border-right: 1px solid #12203a;
+        border-bottom: 2px solid #2a3140;
+        border-right: 1px solid #262c38;
     }
     QTableWidget#settingsTable QHeaderView::section:last {
         border-right: none;
     }
     QListWidget#settingsList {
-        background-color: #0c1a35;
-        border: 1px solid #1e3460;
+        background-color: #1a1f29;
+        border: 1px solid #2f3747;
         border-radius: 3px;
         color: #eaf2ff;
         font-size: 12px;
@@ -512,24 +512,24 @@ _SETTINGS_QSS = """
         padding: 4px 8px;
     }
     QListWidget#settingsList::item:selected {
-        background-color: #1e3460;
+        background-color: #2f3747;
     }
     QTextEdit#updateLogView {
         background: transparent;
         border: none;
     }
     QTextEdit#updateLogView QScrollBar:vertical {
-        background: #0a1628;
+        background: #12151c;
         width: 10px;
         margin: 0;
     }
     QTextEdit#updateLogView QScrollBar::handle:vertical {
-        background: #1e3460;
+        background: #2f3747;
         border-radius: 4px;
         min-height: 30px;
     }
     QTextEdit#updateLogView QScrollBar::handle:vertical:hover {
-        background: #2a4a80;
+        background: #3c4659;
     }
     QTextEdit#updateLogView QScrollBar::add-line:vertical,
     QTextEdit#updateLogView QScrollBar::sub-line:vertical {
@@ -1408,7 +1408,7 @@ class N6705CSettingsDialog(QDialog):
                 )
             parts.append(
                 '<table border="0" cellpadding="6" cellspacing="0" width="100%" '
-                'bgcolor="#0c1a35">' + "".join(rows) + "</table>"
+                'bgcolor="#1a1f29">' + "".join(rows) + "</table>"
             )
             parts.append('<p style="font-size:5px; margin:0;">&nbsp;</p>')
         self._update_log_view.setHtml("".join(parts))

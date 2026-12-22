@@ -292,10 +292,12 @@ def build_n6705c_inline_row(label, parent=None,
 
     status_label = QLabel("● Disconnected")
     status_label.setFixedWidth(120)
-    status_label.setStyleSheet("color: #8ea6cf; font-weight: bold; background: transparent; border: none;")
+    status_label.setStyleSheet("color: #8d96a6; font-weight: bold; background: transparent; border: none;")
     row.addWidget(status_label, 0, Qt.AlignVCenter)
 
-    visa_combo = DarkComboBox(bg="#091426", border="#17345f")
+    visa_combo = DarkComboBox(
+        bg="#1a1f29", border="#2f3747", arrow_color="#8d96a6", hover_color="#252c3a"
+    )
     visa_combo.setMinimumWidth(280)
     visa_combo.setSizeAdjustPolicy(DarkComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
     visa_combo.setMinimumContentsLength(10)
@@ -305,7 +307,7 @@ def build_n6705c_inline_row(label, parent=None,
     row.addWidget(visa_combo, 1, Qt.AlignVCenter)
 
     search_btn = SpinningSearchButton(parent=parent)
-    search_btn.setFixedHeight(h)
+    search_btn.setFixedSize(40, h)
     row.addWidget(search_btn, 0, Qt.AlignVCenter)
 
     connect_btn = QPushButton()

@@ -38,7 +38,7 @@ class InstrumentStatusPanel:
     def create_bottom_widget(self):
         bottom_widget = QWidget()
         # 垂直 Fixed：不随 left_nav 高度不足被压缩，也不吃拉伸；高度 = 内容
-        # sizeHint（空载约 55px = 分隔线1 + 间距12 + Help42），仪器连接行
+        # sizeHint（空载约 47px = 分隔线1 + 间距12 + Help34），仪器连接行
         # 增减时经 sizeHint 自适应，常驻可见于滚动区之外。
         bottom_widget.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         bottom_widget.setStyleSheet("""
@@ -55,31 +55,34 @@ class InstrumentStatusPanel:
         divider.setFixedHeight(1)
         divider.setStyleSheet("""
             QFrame {
-                background-color: #1a2238;
+                background-color: #2a3140;
                 border: none;
             }
         """)
         bottom_layout.addWidget(divider)
 
         self.help_btn = QPushButton("? Help")
+        self.help_btn.setObjectName("helpButton")
         self.help_btn.setToolTip("Help")
         self.help_btn.setCursor(Qt.PointingHandCursor)
         self.help_btn.setStyleSheet("""
-            QPushButton {
-                min-height: 42px;
-                background-color: #4f3df0;
-                color: white;
-                border: none;
-                border-radius: 10px;
+            QPushButton#helpButton {
+                min-height: 32px;
+                max-height: 32px;
+                background-color: rgba(255, 255, 255, 11);
+                color: #a1abb9;
+                border: 1px solid #303848;
+                border-radius: 6px;
                 font-weight: 600;
                 text-align: center;
                 padding: 0 8px;
             }
-            QPushButton:hover {
-                background-color: #5b49ff;
+            QPushButton#helpButton:hover {
+                background-color: #252c3a;
+                color: #f3f6fc;
             }
-            QPushButton:pressed {
-                background-color: #4534dd;
+            QPushButton#helpButton:pressed {
+                background-color: #1b202a;
             }
         """)
         bottom_layout.addWidget(self.help_btn)

@@ -1,15 +1,15 @@
 import os
 
 from PySide6.QtWidgets import QPushButton, QLabel, QHBoxLayout, QVBoxLayout, QWidget
-from PySide6.QtCore import Qt
+from PySide6.QtCore import QRectF, Qt
 from PySide6.QtGui import QCursor, QPixmap, QPainter, QColor
 from PySide6.QtSvg import QSvgRenderer
 
 
 class SidebarNavButton(QPushButton):
     _ICON_SIZE = 16
-    _UNCHECKED_ICON_COLOR = "#93a4c3"
-    _CHECKED_ICON_COLOR = "#ffffff"
+    _UNCHECKED_ICON_COLOR = "#8d96a6"
+    _CHECKED_ICON_COLOR = "#2dd4bf"
 
     def __init__(self, title, subtitle="", icon_text="◈", parent=None):
         super().__init__(parent)
@@ -39,7 +39,7 @@ class SidebarNavButton(QPushButton):
             self.icon_label.setText(icon_text)
         self.icon_label.setStyleSheet("""
             QLabel {
-                color: #93a4c3;
+                color: #8d96a6;
                 font-size: 14px;
                 background: transparent;
                 border: none;
@@ -68,7 +68,7 @@ class SidebarNavButton(QPushButton):
         self.subtitle_label = QLabel(subtitle)
         self.subtitle_label.setStyleSheet("""
             QLabel {
-                color: #8fa3c2;
+                color: #8d96a6;
                 font-size: 10px;
                 background: transparent;
                 border: none;
@@ -85,7 +85,7 @@ class SidebarNavButton(QPushButton):
         self.arrow_label.setFixedWidth(12)
         self.arrow_label.setStyleSheet("""
             QLabel {
-                color: #7f8fb0;
+                color: #8d96a6;
                 font-size: 14px;
                 background: transparent;
                 border: none;
@@ -109,6 +109,19 @@ class SidebarNavButton(QPushButton):
     def _update_arrow_visibility(self):
         self.arrow_label.setVisible(self._arrow_visible and not self._nav_collapsed)
 
+    def paintEvent(self, event):
+        super().paintEvent(event)
+        if not self.isChecked():
+            return
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        painter.setPen(Qt.NoPen)
+        painter.setBrush(QColor("#2dd4bf"))
+        indicator = QRectF(0.0, 5.0, 3.0, max(0.0, self.height() - 10.0))
+        painter.drawRoundedRect(indicator, 1.5, 1.5)
+        painter.end()
+
     def _render_svg_icon(self, color):
         size = self._ICON_SIZE
         pixmap = QPixmap(size, size)
@@ -126,13 +139,13 @@ class SidebarNavButton(QPushButton):
         if checked:
             self.setStyleSheet("""
                 QPushButton {
-                    background-color: #5b3df5;
+                    background-color: rgba(20, 184, 166, 36);
                     border: none;
                     border-radius: 12px;
                     text-align: left;
                 }
                 QPushButton:hover {
-                    background-color: #6548ff;
+                    background-color: rgba(20, 184, 166, 36);
                 }
             """)
             if self._svg_renderer:
@@ -158,7 +171,7 @@ class SidebarNavButton(QPushButton):
             """)
             self.subtitle_label.setStyleSheet("""
                 QLabel {
-                    color: #e4dcff;
+                    color: #a1abb9;
                     font-size: 10px;
                     background: transparent;
                     border: none;
@@ -166,7 +179,7 @@ class SidebarNavButton(QPushButton):
             """)
             self.arrow_label.setStyleSheet("""
                 QLabel {
-                    color: #d9d0ff;
+                    color: #2dd4bf;
                     font-size: 14px;
                     background: transparent;
                     border: none;
@@ -181,7 +194,7 @@ class SidebarNavButton(QPushButton):
                     text-align: left;
                 }
                 QPushButton:hover {
-                    background-color: #171c2b;
+                    background-color: #252c3a;
                 }
             """)
             if self._svg_renderer:
@@ -190,7 +203,7 @@ class SidebarNavButton(QPushButton):
                 )
             self.icon_label.setStyleSheet("""
                 QLabel {
-                    color: #93a4c3;
+                    color: #8d96a6;
                     font-size: 14px;
                     background: transparent;
                     border: none;
@@ -198,7 +211,7 @@ class SidebarNavButton(QPushButton):
             """)
             self.title_label.setStyleSheet("""
                 QLabel {
-                    color: #c7d3ee;
+                    color: #a1abb9;
                     font-size: 12px;
                     font-weight: 500;
                     background: transparent;
@@ -207,7 +220,7 @@ class SidebarNavButton(QPushButton):
             """)
             self.subtitle_label.setStyleSheet("""
                 QLabel {
-                    color: #8fa3c2;
+                    color: #8d96a6;
                     font-size: 10px;
                     background: transparent;
                     border: none;
@@ -215,7 +228,7 @@ class SidebarNavButton(QPushButton):
             """)
             self.arrow_label.setStyleSheet("""
                 QLabel {
-                    color: #7f8fb0;
+                    color: #8d96a6;
                     font-size: 14px;
                     background: transparent;
                     border: none;

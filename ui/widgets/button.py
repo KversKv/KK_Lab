@@ -5,6 +5,8 @@ from PySide6.QtGui import QIcon, QPainter, QPixmap, QTransform
 from PySide6.QtCore import QSize, QTimer, Qt, QRectF
 from PySide6.QtSvg import QSvgRenderer
 
+from ui.widgets.rounded_paint import install_connection_button_painting
+
 _ICONS_DIR = os.path.join(
     get_resource_base(),
     "resources", "icons"
@@ -18,24 +20,24 @@ _UNLINK_ICON_PATH = os.path.join(_ICONS_DIR, "unlink.svg")
 def search_button_style():
     return """
         QPushButton {
-            background-color: #13254b;
-            border: 1px solid #22376A;
+            background-color: #171c25;
+            border: 1px solid #2f3747;
             border-radius: 8px;
-            color: #dce7ff;
+            color: #d7dde8;
             font-weight: 600;
             padding: 2px 8px;
         }
         QPushButton:hover {
-            background-color: #1C2D55;
-            border: 1px solid #3A5A9F;
+            background-color: #252c3a;
+            border: 1px solid #3c4659;
         }
         QPushButton:pressed {
-            background-color: #102040;
+            background-color: #11141a;
         }
         QPushButton:disabled {
-            background-color: #0b1430;
-            color: #5c7096;
-            border: 1px solid #1a2850;
+            background-color: #11141a;
+            color: #64748b;
+            border: 1px solid #262c38;
         }
     """
 
@@ -44,7 +46,7 @@ def connect_button_style():
     return """
         QPushButton {
             background-color: #053b38;
-            border: 1px solid #08c9a5;
+            border: none;
             border-radius: 8px;
             color: #10e7bc;
             font-weight: 700;
@@ -52,7 +54,6 @@ def connect_button_style():
         }
         QPushButton:hover {
             background-color: #064744;
-            border: 1px solid #19f0c5;
             color: #43f3d0;
         }
         QPushButton:pressed {
@@ -61,7 +62,7 @@ def connect_button_style():
         QPushButton:disabled {
             background-color: #0D1734;
             color: #3a4a6a;
-            border: 1px solid #18264A;
+            border: none;
         }
     """
 
@@ -70,7 +71,7 @@ def disconnect_button_style():
     return """
         QPushButton {
             background-color: #3a0828;
-            border: 1px solid #d61b67;
+            border: none;
             border-radius: 8px;
             color: #ffb7d3;
             font-weight: 700;
@@ -78,7 +79,6 @@ def disconnect_button_style():
         }
         QPushButton:hover {
             background-color: #4a0b31;
-            border: 1px solid #f0287b;
             color: #ffd0e2;
         }
         QPushButton:pressed {
@@ -87,7 +87,7 @@ def disconnect_button_style():
         QPushButton:disabled {
             background-color: #0D1734;
             color: #3a4a6a;
-            border: 1px solid #18264A;
+            border: none;
         }
     """
 
@@ -161,6 +161,8 @@ def apply_search_button(btn: QPushButton, icon_size: int = 16):
 
 
 def update_connect_button_state(btn: QPushButton, connected: bool):
+    btn.setProperty("connectionVisualState", "disconnect" if connected else "connect")
+    install_connection_button_painting(btn)
     if connected:
         btn.setText("Disconnect")
         btn.setStyleSheet(disconnect_button_style())

@@ -120,9 +120,9 @@ class MiniSlideToggle(QWidget):
     toggled = Signal(str)
 
     _COLORS = {
-        "border": "#1e3460",
-        "background": "#0c1a35",
-        "knob": "#3a6fd4",
+        "border": "#2f3747",
+        "background": "#1a1f29",
+        "knob": "#14b8a6",
         "active_text": "#eaf2ff",
         "inactive_text": "#667ba0",
     }
@@ -267,7 +267,7 @@ class ChannelNameLabel(QWidget):
         self._edit = QLineEdit(display_name)
         self._edit.setAlignment(Qt.AlignRight)
         self._edit.setStyleSheet(
-            f"background: #0c1a35; color: {color}; font-size: 13px; font-weight: 800; "
+            f"background: #1a1f29; color: {color}; font-size: 13px; font-weight: 800; "
             f"border: 1px solid {color}; border-radius: 1px; padding: 0 2px;"
         )
         self._edit.hide()

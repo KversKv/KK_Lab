@@ -9,7 +9,7 @@
 - 页面：datalog
 - 来源：profile_migration
 - 状态：active
-- 模板：解读最近一次 Datalog 数据趋势
+- 模板：Analyze the latest Datalog trend
 - 占位符：无
 - 适用条件：
   - 当前有 Datalog 波形数据摘要
@@ -21,7 +21,7 @@
 - 页面：datalog
 - 来源：profile_migration
 - 状态：active
-- 模板：统计电流尖峰事件的位置与峰值
+- 模板：Locate current spikes and report their peaks
 - 占位符：无
 - 适用条件：
   - 当前有 Datalog 波形数据摘要且含尖峰事件
@@ -33,7 +33,7 @@
 - 页面：datalog
 - 来源：profile_migration
 - 状态：active
-- 模板：建议合适的采样率与时长
+- 模板：Recommend a sampling rate and duration
 - 占位符：无
 - 适用条件：
   - 用户准备配置 Datalog 采集

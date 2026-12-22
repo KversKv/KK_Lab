@@ -31,9 +31,9 @@ from ui.utils.icon_utils import tinted_svg_icon
 from core.n6705c import SearchThread as _SearchThread
 from core.instruments.address_presets import get_address_preset
 from ui.pages.power_analyzer.widgets import (
-    ChannelTabBar, SlideToggle, _ZAP_ICON_PATH,
+    ChannelTabBar, SlideToggle, RoundedFrame, _ZAP_ICON_PATH,
     channel_theme_for_instrument,
-    CONTENT_BG, ROOT_BG, PANEL_BG, PANEL_BORDER,
+    CONTENT_BG, ROOT_BG, PANEL_BG, PANEL_BORDER, CARD_BG, CARD_BORDER,
     INPUT_BG, INPUT_BORDER,
     DISABLED_BG, DISABLED_BORDER, DISABLED_TEXT,
     DISABLED_BTN_BG, DISABLED_BTN_BORDER,
@@ -740,29 +740,29 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         self.setObjectName("RootWidget")
         self.setStyleSheet(f"""
         QWidget#RootWidget {{ background-color: {ROOT_BG}; }}
-        QWidget {{ background-color: {ROOT_BG}; color: #d6e2ff; }}
-        QLabel {{ color: #c8d6f0; background: transparent; border: none; }}
+        QWidget {{ background-color: {ROOT_BG}; color: #d7dde8; }}
+        QLabel {{ color: #d7dde8; background: transparent; border: none; }}
         QLineEdit, QSpinBox, QDoubleSpinBox {{
             background-color: {INPUT_BG}; border: 1px solid {INPUT_BORDER};
-            border-radius: {WIDGET_RADIUS}; padding: 4px 6px; color: #d7e3ff;
+            border-radius: {WIDGET_RADIUS}; padding: 4px 6px; color: #d7dde8;
         }}
         QLineEdit:focus, QSpinBox:focus, QDoubleSpinBox:focus {{
-            border: 1px solid #3a6cc8;
+            border: 1px solid #14b8a6;
         }}
         QSpinBox::up-button, QSpinBox::down-button,
         QDoubleSpinBox::up-button, QDoubleSpinBox::down-button {{
             width: 0px; height: 0px; border: none;
         }}
         QLineEdit:disabled, QSpinBox:disabled, QDoubleSpinBox:disabled {{
-            background-color: #070F28; border: 1px solid #131D3A; color: {DISABLED_TEXT};
+            background-color: #11141a; border: 1px solid #202631; color: {DISABLED_TEXT};
         }}
         QPushButton {{
-            background-color: #0b1730; border: 1px solid #23417a;
-            border-radius: {WIDGET_RADIUS}; padding: 6px 14px; color: #dbe6ff;
+            background-color: #171c25; border: 1px solid #2f3747;
+            border-radius: {WIDGET_RADIUS}; padding: 6px 14px; color: #d7dde8;
         }}
-        QPushButton:hover {{ background-color: #10203e; }}
+        QPushButton:hover {{ background-color: #252c3a; }}
         QPushButton:disabled {{
-            background-color: #0b1730; color: {DISABLED_TEXT}; border: 1px solid {DISABLED_BTN_BORDER};
+            background-color: #11141a; color: {DISABLED_TEXT}; border: 1px solid {DISABLED_BTN_BORDER};
         }}
         QCheckBox:disabled {{ color: {DISABLED_TEXT}; }}
         """)
@@ -852,6 +852,41 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         self.arb_panel = self._create_arb_panel()
         main_layout.addWidget(self.arb_panel)
 
+        self.empty_state_host = QWidget(self._content_widget)
+        empty_host_layout = QVBoxLayout(self.empty_state_host)
+        empty_host_layout.setContentsMargins(0, 0, 0, 0)
+        empty_host_layout.addStretch(1)
+        empty_row = QHBoxLayout()
+        empty_row.addStretch(1)
+        self.empty_state_card = RoundedFrame(CARD_BG, CARD_BORDER, 8, self.empty_state_host)
+        self.empty_state_card.setMinimumHeight(160)
+        self.empty_state_card.setMaximumSize(560, 180)
+        empty_card_layout = QVBoxLayout(self.empty_state_card)
+        empty_card_layout.setContentsMargins(24, 20, 24, 20)
+        empty_card_layout.setSpacing(8)
+        empty_icon = QLabel()
+        empty_icon.setAlignment(Qt.AlignCenter)
+        empty_icon.setPixmap(
+            tinted_svg_icon(_ZAP_ICON_PATH, "#14b8a6", 28).pixmap(28, 28)
+        )
+        empty_card_layout.addWidget(empty_icon)
+        empty_title = QLabel("No Power Supply Connected")
+        empty_title.setAlignment(Qt.AlignCenter)
+        empty_title.setStyleSheet("color: #f3f6fc; font-size: 16px; font-weight: 700;")
+        empty_card_layout.addWidget(empty_title)
+        empty_body = QLabel(
+            "Select a VISA resource above and click Connect to view live channel controls."
+        )
+        empty_body.setAlignment(Qt.AlignCenter)
+        empty_body.setWordWrap(True)
+        empty_body.setStyleSheet("color: #8d96a6; font-size: 12px;")
+        empty_card_layout.addWidget(empty_body)
+        empty_row.addWidget(self.empty_state_card, 1)
+        empty_row.addStretch(1)
+        empty_host_layout.addLayout(empty_row)
+        empty_host_layout.addStretch(1)
+        main_layout.addWidget(self.empty_state_host, 1)
+
         main_layout.addStretch()
 
         self._scroll_area.setWidget(self._content_widget)
@@ -891,6 +926,19 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             self._compact_view_active and self.batch_collapsed
         )
 
+    def _sync_connection_empty_state(self, any_connected=None):
+        if any_connected is None:
+            any_connected = any(
+                self._supported_channels_for_device(device_label)
+                for device_label in self._connected_device_labels()
+            )
+        if hasattr(self, "empty_state_host"):
+            self.empty_state_host.setVisible(
+                not self._compact_view_active and not any_connected
+            )
+        if hasattr(self, "channel_tabs"):
+            self.channel_tabs.setVisible(any_connected)
+
     def set_compact_mode(self, compact: bool):
         """紧凑（最小）视图：仅显示 Quick Setup 面板，隐藏其余区块。
 
@@ -912,6 +960,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         # 紧凑态下面板是唯一内容，折叠无意义，隐藏折叠头省一行高度
         self.batch_toggle_btn.setVisible(not compact)
         self._sync_compact_empty_state()
+        self._sync_connection_empty_state()
         if compact:
             # 最小视图窗口宽 600，解除内容最小宽约束，避免横向滚动条
             self._content_widget.setMinimumWidth(0)
@@ -956,7 +1005,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             painter.setRenderHint(QPainter.SmoothPixmapTransform)
             renderer.render(painter)
             painter.setCompositionMode(QPainter.CompositionMode_SourceIn)
-            painter.fillRect(pixmap.rect(), QColor("#10b981"))
+            painter.fillRect(pixmap.rect(), QColor("#14b8a6"))
             painter.end()
             icon_label.setPixmap(pixmap)
         icon_label.setStyleSheet("QLabel { background: transparent; border: none; }")
@@ -967,12 +1016,13 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         header_layout.addWidget(title_label)
         header_layout.addStretch()
 
-        polling_label = QLabel("轮询")
-        polling_label.setStyleSheet("QLabel { color: #8ea6cf; font-size: 12px; font-weight: 700; background: transparent; border: none; }")
+        polling_label = QLabel("Polling")
+        polling_label.setStyleSheet("QLabel { color: #8d96a6; font-size: 12px; font-weight: 700; background: transparent; border: none; }")
         header_layout.addWidget(polling_label)
 
         self.polling_switch = SlideToggle(self)
         self.polling_switch.setFixedSize(52, 22)
+        self.polling_switch.setAccentColor("#14b8a6")
         self.polling_switch.setChecked(False)
         self.polling_switch.setToolTip("Poll the active power supply channel; disable to avoid state-read races during page switches")
         self.polling_switch.clicked.connect(self._on_polling_toggle_clicked)
@@ -1009,6 +1059,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
                 label, parent=self, default_resource=default_addresses[label]
             )
             widgets["combo"].setEditable(True)
+            widgets["combo"].setMaximumWidth(560)
             widgets["combo"].lineEdit().setPlaceholderText("Select or enter a VISA address")
             widgets["connect_btn"].clicked.connect(
                 lambda _checked=False, lb=label: self._on_toggle_connection(lb)
@@ -1160,8 +1211,8 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         for mode, btn in getattr(self, "channel_layout_buttons", {}).items():
             selected = mode == self._channel_layout_mode
             icon = QIcon()
-            normal_color = "#D4A514" if selected else "#8493AA"
-            active_color = "#E2BC3F" if selected else "#AAB8CB"
+            normal_color = "#2dd4bf" if selected else "#8d96a6"
+            active_color = "#5eead4" if selected else "#d7dde8"
             icon.addPixmap(
                 tinted_svg_icon(_CHANNEL_LAYOUT_ICONS[mode], normal_color, 16).pixmap(16, 16),
                 QIcon.Normal,
@@ -1172,13 +1223,12 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             )
             btn.setIcon(icon)
             btn.setChecked(selected)
-            background = "#1B263A" if selected else "transparent"
-            border_color = "#6B5A1D" if selected else "transparent"
-            hover_background = "#223047" if selected else "#141F31"
+            background = "rgba(20, 184, 166, 36)" if selected else "transparent"
+            hover_background = "#252c3a"
             btn.setStyleSheet(f"""
                 QPushButton#channelLayoutButton {{
                     background-color: {background};
-                    border: 1px solid {border_color};
+                    border: none;
                     border-radius: 6px;
                     padding: 0px;
                     min-width: 26px; max-width: 26px;
@@ -1259,15 +1309,8 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
 
         self._channel_tabs_layout.addStretch()
 
-        self.channel_layout_switcher = QFrame()
+        self.channel_layout_switcher = RoundedFrame("#11141a", "#2a3140", 8)
         self.channel_layout_switcher.setObjectName("channelLayoutSwitcher")
-        self.channel_layout_switcher.setStyleSheet("""
-            QFrame#channelLayoutSwitcher {
-                background-color: #0F172A;
-                border: 1px solid rgba(255, 255, 255, 20);
-                border-radius: 8px;
-            }
-        """)
         switcher_layout = QHBoxLayout(self.channel_layout_switcher)
         switcher_layout.setContentsMargins(4, 4, 4, 4)
         switcher_layout.setSpacing(2)
@@ -1841,7 +1884,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         if not hint:
             return
         self._scope_hint_shown = True
-        QMessageBox.information(self, "搜索范围提示", hint)
+        QMessageBox.information(self, "Search Scope", hint)
 
     def _on_toggle_connection(self, label):
         if self.devices[label]["is_connected"]:
@@ -1965,6 +2008,9 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             self._supported_channels_for_device(device_label)
             for device_label in self._connected_device_labels()
         )
+        self._sync_connection_empty_state(any_connected)
+        if hasattr(self, "channel_layout_switcher"):
+            self.channel_layout_switcher.setVisible(any_connected)
 
         for btn in self.channel_tab_buttons:
             dev_label = btn.property("device_label")

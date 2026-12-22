@@ -99,32 +99,32 @@ def channel_colors_for_instrument(instance, channel):
     return colors[channel]
 
 
-CONTENT_BG = "#0b1020"
-TAB_BAR_BG = "#07111f"
-INACTIVE_TAB_BG = "#0b1222"
-INACTIVE_TAB_HOVER_BG = "#0f1a30"
+CONTENT_BG = "#090b0e"
+TAB_BAR_BG = "#090b0e"
+INACTIVE_TAB_BG = "#11141a"
+INACTIVE_TAB_HOVER_BG = "#252c3a"
 
-ROOT_BG = "#07111f"
-PANEL_BG = "#0a1930"
-PANEL_BORDER = "#132849"
-CARD_BG = "#0b1b34"
-CARD_BORDER = "#102746"
-INPUT_BG = "#091426"
-INPUT_BORDER = "#17345f"
-DISABLED_BG = "#070f1e"
-DISABLED_BORDER = "#0d1a30"
-DISABLED_TEXT = "#4a5a7a"
-DISABLED_BTN_BG = "#0D1734"
-DISABLED_BTN_BORDER = "#18264A"
-MUTED_TEXT = "#8ea6cf"
-LABEL_DIM = "#7890bb"
-PREFIX_TEXT = "#6a8ab8"
-UNIT_TEXT = "#6a84b0"
-VALUE_OFF_COLOR = "#4a5a7a"
-MODE_INACTIVE_TEXT = "#8a9abb"
-CONTAINER_RADIUS = "12px"
+ROOT_BG = "#090b0e"
+PANEL_BG = "#12151c"
+PANEL_BORDER = "#262c38"
+CARD_BG = "#12151c"
+CARD_BORDER = "#262c38"
+INPUT_BG = "#1a1f29"
+INPUT_BORDER = "#2f3747"
+DISABLED_BG = "#11141a"
+DISABLED_BORDER = "#202631"
+DISABLED_TEXT = "#4b5565"
+DISABLED_BTN_BG = "#11141a"
+DISABLED_BTN_BORDER = "#262c38"
+MUTED_TEXT = "#8d96a6"
+LABEL_DIM = "#a1abb9"
+PREFIX_TEXT = "#8d96a6"
+UNIT_TEXT = "#8d96a6"
+VALUE_OFF_COLOR = "#596273"
+MODE_INACTIVE_TEXT = "#a1abb9"
+CONTAINER_RADIUS = "8px"
 CHANNEL_CARD_RADIUS = "8px"
-WIDGET_RADIUS = "8px"
+WIDGET_RADIUS = "6px"
 
 
 class RoundedFrame(QFrame):
@@ -214,6 +214,7 @@ class RoundedFrame(QFrame):
     def paintEvent(self, event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
         inset = self._border_width / 2.0
         rect = QRectF(self.rect()).adjusted(inset, inset, -inset, -inset)
         fill_path = self._rounded_path(rect, self._radii)
@@ -247,10 +248,10 @@ class SlideToggle(QWidget):
         super().__init__(parent)
         self._checked = False
         self._knob_x = 3.0
-        self._accent_color = QColor("#d4a514")
-        self._off_bg = QColor("#25314a")
-        self._off_border = QColor("#3a4f75")
-        self._knob_color = QColor("#ffffff")
+        self._accent_color = QColor("#14b8a6")
+        self._off_bg = QColor("#252c3a")
+        self._off_border = QColor("#3c4659")
+        self._knob_color = QColor("#a1abb9")
         self.setFixedSize(64, 28)
         self.setCursor(Qt.PointingHandCursor)
 
@@ -294,6 +295,7 @@ class SlideToggle(QWidget):
     def paintEvent(self, event):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
+        p.setRenderHint(QPainter.SmoothPixmapTransform)
 
         w, h = self.width(), self.height()
         radius = h / 2.0
@@ -302,21 +304,23 @@ class SlideToggle(QWidget):
         disabled = not self.isEnabled()
 
         if disabled:
-            bg = QColor("#0d1525")
-            border = QColor("#162038")
-            knob_color = QColor("#2a3a5a")
+            bg = QColor("#11141a")
+            border = QColor("#262c38")
+            knob_color = QColor("#596273")
         elif self._checked:
             bg = self._accent_color
-            border = self._accent_color.lighter(120)
-            knob_color = self._knob_color
+            border = self._accent_color
+            knob_color = QColor("#ffffff")
         else:
             bg = self._off_bg
             border = self._off_border
             knob_color = self._knob_color
 
-        p.setPen(QPen(border, 1.0))
+        border_pen = QPen(border, 1.5)
+        border_pen.setJoinStyle(Qt.RoundJoin)
+        p.setPen(border_pen)
         p.setBrush(bg)
-        p.drawRoundedRect(QRectF(0.5, 0.5, w - 1, h - 1), radius, radius)
+        p.drawRoundedRect(QRectF(0.75, 0.75, w - 1.5, h - 1.5), radius, radius)
 
         font = p.font()
         font.setPixelSize(10)
@@ -324,13 +328,13 @@ class SlideToggle(QWidget):
         p.setFont(font)
 
         if disabled:
-            p.setPen(QColor("#2a3a5a"))
+            p.setPen(QColor("#596273"))
             p.drawText(QRectF(knob_d + 6, 0, w - knob_d - 16, h), Qt.AlignVCenter | Qt.AlignRight, "OFF")
         elif self._checked:
-            p.setPen(QColor("#111111"))
+            p.setPen(QColor("#031e1b"))
             p.drawText(QRectF(8, 0, w - knob_d - 10, h), Qt.AlignVCenter | Qt.AlignLeft, "ON")
         else:
-            p.setPen(QColor("#8ea6cf"))
+            p.setPen(QColor("#8d96a6"))
             p.drawText(QRectF(knob_d + 6, 0, w - knob_d - 16, h), Qt.AlignVCenter | Qt.AlignRight, "OFF")
 
         p.setPen(Qt.NoPen)

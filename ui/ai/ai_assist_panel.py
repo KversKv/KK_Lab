@@ -30,6 +30,7 @@ from PySide6.QtGui import (
     QKeyEvent,
     QPainter,
     QPainterPath,
+    QPen,
 )
 from PySide6.QtWidgets import (
     QComboBox,
@@ -106,9 +107,16 @@ class _RoundedComposeBox(QFrame):
     def paintEvent(self, event) -> None:
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
         path = QPainterPath()
-        path.addRoundedRect(QRectF(self.rect()), 8.0, 8.0)
-        painter.fillPath(path, QColor("#202124"))
+        inset_rect = QRectF(self.rect()).adjusted(0.75, 0.75, -0.75, -0.75)
+        path.addRoundedRect(inset_rect, 8.0, 8.0)
+        painter.fillPath(path, QColor("#1a1f29"))
+        pen = QPen(QColor("#2f3747"), 1.5)
+        pen.setJoinStyle(Qt.RoundJoin)
+        painter.setPen(pen)
+        painter.drawPath(path)
+        painter.end()
 
 
 _PANEL_STYLE = """
@@ -116,17 +124,17 @@ QFrame#aiAssistPanel, QFrame#aiAssistPanel * {
     font-family: "Segoe UI", "Microsoft YaHei UI", "Inter", system-ui, sans-serif;
 }
 QFrame#aiAssistPanel {
-    background-color: #1a1b1d;
+    background-color: #11141a;
     border: none;
     border-radius: 0px;
 }
 QFrame#aiHeaderBar {
-    background-color: #1a1b1d;
+    background-color: #171b23;
     border: none;
     border-radius: 0px;
 }
 QFrame#aiBottomBar {
-    background-color: #1a1b1d;
+    background-color: #11141a;
     border: none;
 }
 QFrame#aiInputArea {
@@ -141,7 +149,7 @@ QFrame#aiAttachmentsArea {
 QFrame#aiControlsArea {
     background-color: transparent;
     border: none;
-    border-top: 1px solid #1e293b;
+    border-top: 1px solid #2a3140;
 }
 QLabel#aiPanelTitle {
     color: #e2e8f0;
@@ -156,7 +164,7 @@ QLabel#aiPanelTitleIcon {
     border: none;
 }
 QLabel#aiHeaderSep {
-    color: #1e293b;
+    color: #2a3140;
     font-size: 14px;
     background: transparent;
     border: none;
@@ -172,20 +180,20 @@ QPushButton#aiIconBtn {
     background-color: transparent;
 }
 QPushButton#aiIconBtn:hover {
-    background-color: #1e293b;
+    background-color: #252c3a;
 }
 QPushButton#aiSettingsBtn {
     min-height: 22px;
     padding: 4px 10px;
     border: none;
     border-radius: 6px;
-    background-color: #1e293b;
+    background-color: #171c25;
     color: #cbd5e1;
     font-size: 12px;
     font-weight: 600;
 }
 QPushButton#aiSettingsBtn:hover {
-    background-color: #334155;
+    background-color: #252c3a;
     color: #e2e8f0;
 }
 QPushButton#aiCloseBtn {
@@ -197,7 +205,7 @@ QPushButton#aiCloseBtn {
     font-weight: 700;
 }
 QPushButton#aiCloseBtn:hover {
-    background-color: #1e293b;
+    background-color: #252c3a;
     color: #e2e8f0;
 }
 QPlainTextEdit#aiInput {
@@ -218,16 +226,16 @@ QFrame#aiAttachmentChip {
     max-width: 198px;
     max-height: 46px;
     padding: 0px;
-    background-color: #202124;
-    border: 1px solid #3a3b3e;
+    background-color: #171c25;
+    border: 1px solid #2a3140;
     border-radius: 8px;
 }
 QFrame#aiAttachmentChip:hover {
-    background-color: #28292c;
-    border-color: #4b5563;
+    background-color: #252c3a;
+    border-color: #3c4659;
 }
 QLabel#aiAttachmentIconWrap {
-    background-color: #172a4f;
+    background-color: rgba(20, 184, 166, 36);
     border: none;
     border-radius: 6px;
 }
@@ -235,7 +243,7 @@ QLabel#aiAttachmentIconWrap[kind="pdf"] {
     background-color: #3f1d1d;
 }
 QLabel#aiAttachmentIconWrap[kind="md"] {
-    background-color: #292144;
+    background-color: rgba(20, 184, 166, 36);
 }
 QLabel#aiAttachmentName {
     background: transparent;
@@ -261,7 +269,7 @@ QPushButton#aiAttachmentRemove {
     background-color: transparent;
 }
 QPushButton#aiAttachmentRemove:hover {
-    background-color: #3a3b3e;
+    background-color: #252c3a;
 }
 QPushButton#aiSendBtn {
     min-width: 26px;
@@ -271,17 +279,17 @@ QPushButton#aiSendBtn {
     padding: 0px;
     border: none;
     border-radius: 6px;
-    background-color: #2563eb;
-    color: #ffffff;
+    background-color: #14b8a6;
+    color: #031e1b;
     font-size: 12px;
     font-weight: 700;
 }
 QPushButton#aiSendBtn:hover {
-    background-color: #1d4fd0;
+    background-color: #2dd4bf;
 }
 QPushButton#aiSendBtn:disabled {
-    background-color: #0f172a;
-    color: #475569;
+    background-color: #171c25;
+    color: #64748b;
 }
 QPushButton#aiToolIconBtn {
     min-width: 26px;
@@ -294,7 +302,7 @@ QPushButton#aiToolIconBtn {
     background-color: transparent;
 }
 QPushButton#aiToolIconBtn:hover {
-    background-color: #1e293b;
+    background-color: #252c3a;
 }
 QPushButton#aiToolIconBtn:disabled {
     background-color: transparent;
@@ -302,51 +310,51 @@ QPushButton#aiToolIconBtn:disabled {
 QPushButton#aiAnalyzeBtn {
     min-height: 28px;
     padding: 4px 12px;
-    border: 1px solid #1d2f52;
+    border: 1px solid #2a3140;
     border-radius: 6px;
-    background-color: #0e1b33;
-    color: #3b82f6;
+    background-color: #171c25;
+    color: #2dd4bf;
     font-size: 12px;
     font-weight: 700;
 }
 QPushButton#aiAnalyzeBtn:hover {
-    background-color: #172a4f;
+    background-color: #252c3a;
 }
 QPushButton#aiAnalyzeBtn:disabled {
-    background-color: #0f172a;
-    color: #475569;
-    border: 1px solid #1e293b;
+    background-color: #11141a;
+    color: #64748b;
+    border: 1px solid #2a3140;
 }
 QPushButton#aiScriptBtn {
     min-height: 28px;
     padding: 4px 12px;
-    border: 1px solid #2a2750;
+    border: 1px solid #2a3140;
     border-radius: 6px;
-    background-color: #171430;
-    color: #818cf8;
+    background-color: #171c25;
+    color: #2dd4bf;
     font-size: 12px;
     font-weight: 700;
 }
 QPushButton#aiScriptBtn:hover {
-    background-color: #211d44;
+    background-color: #252c3a;
 }
 QPushButton#aiScriptBtn:disabled {
-    background-color: #0f172a;
-    color: #475569;
-    border: 1px solid #1e293b;
+    background-color: #11141a;
+    color: #64748b;
+    border: 1px solid #2a3140;
 }
 QPushButton#aiExportBtn {
     min-height: 28px;
     padding: 4px 12px;
-    border: 1px solid #2a3344;
+    border: 1px solid #2a3140;
     border-radius: 6px;
-    background-color: #131a26;
+    background-color: #171c25;
     color: #94a3b8;
     font-size: 12px;
     font-weight: 600;
 }
 QPushButton#aiExportBtn:hover {
-    background-color: #1b2433;
+    background-color: #252c3a;
     color: #cbd5e1;
 }
 QLabel#aiRangeLabel {
@@ -368,17 +376,17 @@ QComboBox#aiLevelCombo {
     font-weight: 700;
 }
 QComboBox#aiLevelCombo QAbstractItemView {
-    background-color: #202123;
+    background-color: #171c25;
     color: #cbd5e1;
-    selection-background-color: #292b2d;
+    selection-background-color: #252c3a;
 }
 QSpinBox#aiLinesSpin {
     min-height: 15px;
     max-height: 15px;
     padding: 1px 4px;
-    border: 1px solid #1e293b;
+    border: 1px solid #2a3140;
     border-radius: 4px;
-    background-color: #1a1b1d;
+    background-color: #11141a;
     color: #cbd5e1;
     font-size: 10px;
     font-weight: 700;
@@ -397,30 +405,30 @@ QComboBox#aiModelCombo {
     font-weight: 700;
 }
 QComboBox#aiModelCombo:hover {
-    background-color: #1e293b;
+    background-color: #252c3a;
 }
 QComboBox#aiModelCombo::drop-down {
     border: none;
     width: 12px;
 }
 QComboBox#aiModelCombo QAbstractItemView {
-    background-color: #202123;
+    background-color: #171c25;
     color: #cbd5e1;
-    border: 1px solid #1e293b;
-    selection-background-color: #292b2d;
+    border: 1px solid #2a3140;
+    selection-background-color: #252c3a;
 }
 QPushButton#aiQuickBtn {
     min-height: 22px;
     padding: 4px 12px;
-    border: 1px solid #1e293b;
+    border: 1px solid #2a3140;
     border-radius: 999px;
-    background-color: #0f172a;
+    background-color: #171c25;
     color: #94a3b8;
     font-size: 12px;
     font-weight: 500;
 }
 QPushButton#aiQuickBtn:hover {
-    background-color: #1e293b;
+    background-color: #252c3a;
     color: #cbd5e1;
 }
 QLabel#aiUsageLabel {
@@ -433,8 +441,8 @@ QLabel#aiUsageLabel {
     padding: 1px 2px;
 }
 QMenu {
-    background-color: #0f172a;
-    border: 1px solid #1e293b;
+    background-color: #171c25;
+    border: 1px solid #2a3140;
     border-radius: 6px;
     padding: 4px;
     color: #cbd5e1;
@@ -446,7 +454,7 @@ QMenu::item {
     background: transparent;
 }
 QMenu::item:selected {
-    background-color: #1e293b;
+    background-color: #252c3a;
     color: #e2e8f0;
 }
 """
@@ -789,9 +797,9 @@ class _AttachmentWorker(QObject):
 
 _TASK_TRAY_STYLE = """
 QFrame#aiTaskTray {
-    background-color: #0b1428;
+    background-color: #171b23;
     border: none;
-    border-bottom: 1px solid #1e293b;
+    border-bottom: 1px solid #2a3140;
 }
 QLabel#aiTaskTraySummary {
     color: #94a3b8;
@@ -799,8 +807,8 @@ QLabel#aiTaskTraySummary {
     background: transparent;
 }
 QFrame#aiTaskTrayList {
-    background-color: #121629;
-    border: 1px solid #1e293b;
+    background-color: #171c25;
+    border: 1px solid #2a3140;
     border-radius: 8px;
 }
 QLabel#aiTaskTrayRow {
@@ -809,13 +817,13 @@ QLabel#aiTaskTrayRow {
     background: transparent;
 }
 QPushButton#aiTaskTrayBtn {
-    color: #93c5fd;
+    color: #2dd4bf;
     background: transparent;
     border: none;
     font-size: 11px;
     padding: 0 4px;
 }
-QPushButton#aiTaskTrayBtn:hover { color: #bfdbfe; }
+QPushButton#aiTaskTrayBtn:hover { color: #5eead4; }
 QPushButton#aiTaskTrayToggle {
     color: #94a3b8;
     background: transparent;
@@ -1084,7 +1092,7 @@ class AIAssistPanel(QFrame):
         icon.setObjectName("aiPanelTitleIcon")
         icon.setFixedSize(18, 18)
         if os.path.isfile(_PANEL_ICON):
-            icon.setPixmap(tinted_svg_pixmap(_PANEL_ICON, "#3b82f6", 18))
+            icon.setPixmap(tinted_svg_pixmap(_PANEL_ICON, "#2dd4bf", 18))
         layout.addWidget(icon)
 
         title = QLabel("AI Assistant")
@@ -1359,7 +1367,7 @@ class AIAssistPanel(QFrame):
             "Pick any element/data on the page (Ctrl+Shift+C) and attach it to the next message"
         )
         if os.path.isfile(_INSPECT_ICON):
-            self._select_btn.setIcon(tinted_svg_icon(_INSPECT_ICON, "#34d399", 14))
+            self._select_btn.setIcon(tinted_svg_icon(_INSPECT_ICON, "#2dd4bf", 14))
             self._select_btn.setIconSize(QSize(14, 14))
         self._select_btn.clicked.connect(self.pick_requested.emit)
 
@@ -1368,7 +1376,7 @@ class AIAssistPanel(QFrame):
         self._analyze_btn.setCursor(QCursor(Qt.PointingHandCursor))
         self._analyze_btn.setToolTip("Analyze based on recent run logs")
         if os.path.isfile(_ACTIVITY_ICON):
-            self._analyze_btn.setIcon(tinted_svg_icon(_ACTIVITY_ICON, "#3b82f6", 14))
+            self._analyze_btn.setIcon(tinted_svg_icon(_ACTIVITY_ICON, "#2dd4bf", 14))
             self._analyze_btn.setIconSize(QSize(14, 14))
         self._analyze_btn.clicked.connect(self._on_analyze_clicked)
 
@@ -1377,7 +1385,7 @@ class AIAssistPanel(QFrame):
         self._draft_btn.setCursor(QCursor(Qt.PointingHandCursor))
         self._draft_btn.setToolTip("Generate a test config/script draft from the input (applied only after preview validation)")
         if os.path.isfile(_CODE_ICON):
-            self._draft_btn.setIcon(tinted_svg_icon(_CODE_ICON, "#818cf8", 14))
+            self._draft_btn.setIcon(tinted_svg_icon(_CODE_ICON, "#2dd4bf", 14))
             self._draft_btn.setIconSize(QSize(14, 14))
         self._draft_btn.clicked.connect(self._on_draft_clicked)
         return self._attach_btn, self._select_btn, self._analyze_btn, self._draft_btn
@@ -1416,8 +1424,8 @@ class AIAssistPanel(QFrame):
         self._send_btn.setCursor(QCursor(Qt.PointingHandCursor))
         self._send_btn.setToolTip("Send")
         send_icon = _SEND_UP_ICON if os.path.isfile(_SEND_UP_ICON) else _SEND_ICON
-        self._send_icon = tinted_svg_icon(send_icon, "#ffffff", 14) if os.path.isfile(send_icon) else None
-        self._stop_icon = tinted_svg_icon(_STOP_ICON, "#ffffff", 14) if os.path.isfile(_STOP_ICON) else None
+        self._send_icon = tinted_svg_icon(send_icon, "#031e1b", 14) if os.path.isfile(send_icon) else None
+        self._stop_icon = tinted_svg_icon(_STOP_ICON, "#031e1b", 14) if os.path.isfile(_STOP_ICON) else None
         if self._send_icon is not None:
             self._send_btn.setIcon(self._send_icon)
             self._send_btn.setIconSize(QSize(14, 14))
@@ -2166,7 +2174,7 @@ class AIAssistPanel(QFrame):
         icon_wrap.setProperty("kind", kind)
         icon_wrap.setFixedSize(30, 30)
         icon_wrap.setAlignment(Qt.AlignCenter)
-        icon_color = {"pdf": "#f87171", "md": "#c4b5fd"}.get(kind, "#60a5fa")
+        icon_color = {"pdf": "#f87171", "md": "#2dd4bf"}.get(kind, "#2dd4bf")
         if os.path.isfile(_ATTACHMENT_FILE_ICON):
             icon_wrap.setPixmap(
                 tinted_svg_pixmap(_ATTACHMENT_FILE_ICON, icon_color, 16)

@@ -377,6 +377,7 @@ ui/
 │   ├── wheel_line_edit.py       # 滚轮调值输入框 (WheelLineEdit 十进制步进 / HexWheelLineEdit 十六进制 / UnitWheelLineEdit 带单位比例)
 │   ├── scrollbar.py             # 暗色滚动条样式 (SCROLLBAR_STYLE / SCROLL_AREA_STYLE)
 │   ├── button.py                # 搜索/连接/断开按钮样式与 SpinningSearchButton 组件
+│   ├── rounded_paint.py         # 抗锯齿圆角描边与 Connect/Disconnect 自绘事件过滤器
 │   ├── start_sequence.py        # 开始按钮样式 (START_BTN_STYLE) 与状态切换工具
 │   ├── progress_button.py       # 带进度条的按钮组件
 │   └── config_memory.py         # 页面配置自动记忆 (ConfigMemory: bind/bind_interface/watch/restore, user_data/page_configs/)
@@ -865,6 +866,7 @@ tests/
 ├── test_datalog_resample.py         # Datalog 按阶段重采样算法单测（PELT/后处理/stage_log/写盘）
 ├── diag_titlebar_white_strip.py      # 诊断：自绘标题栏顶部白条（抓屏逐行像素分析，复现概率性问题时用）
 ├── diag_compact_view.py              # 冒烟：N6705C 紧凑视图（最小视图）切换/还原/紧凑态切页
+├── diag_option_a_visual.py           # 诊断：Option A 原生字体离屏截图与 4x 圆角边框拼图
 ├── refactor/                        # 巨石重构期回归测试 (各文件 __main__ 可独立运行)
 │   ├── test_clk_analysis.py         # Phase 1: clk CSV 解析 / 频率分析纯函数单测
 │   ├── test_pmu_analysis.py         # Phase 1: gpadc/dcdc/isgain/oscp 算法纯函数单测

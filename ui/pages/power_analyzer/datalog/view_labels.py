@@ -194,7 +194,7 @@ class LabelsViewMixin:
         val_str = _auto_format(raw_val, ch_unit) if raw_val is not None else "—"
 
         label_item = pg.TextItem(
-            html=f"<div style='background:#0a1733ee; padding:2px 5px; "
+            html=f"<div style='background:#1a1f29ee; padding:2px 5px; "
                  f"border: 1px solid {color}; border-radius:1.5px; "
                  f"font-size:10px; font-weight:700; color:{color};'>"
                  f"{text}: {val_str}</div>",
@@ -299,7 +299,7 @@ class LabelsViewMixin:
 
             row_frame = QFrame()
             row_frame.setStyleSheet(
-                f"QFrame {{ background-color: #0c1a35; border-left: 3px solid {color}; "
+                f"QFrame {{ background-color: #1a1f29; border-left: 3px solid {color}; "
                 f"border-radius: 1.5px; padding: 0px; }}"
             )
             row_layout = QHBoxLayout(row_frame)
@@ -326,7 +326,7 @@ class LabelsViewMixin:
             del_btn.setStyleSheet(
                 "QPushButton { background: transparent; color: #3a5070; font-size: 12px; "
                 "border: none; border-radius: 1px; }"
-                "QPushButton:hover { background: #1e3460; color: #ff6b6b; }"
+                "QPushButton:hover { background: #2f3747; color: #ff6b6b; }"
             )
             del_btn.clicked.connect(lambda checked=False, idx=i: self._delete_custom_label(idx))
             row_layout.addWidget(del_btn)

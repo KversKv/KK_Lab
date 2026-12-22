@@ -122,7 +122,7 @@ class LayoutViewMixin:
         _cb_icons = self._get_checkmark_path("4f46e5")
         full_style = ("""
             QWidget {
-                background-color: #020817;
+                background-color: #090b0e;
                 color: #dbe7ff;
             }
 
@@ -134,7 +134,7 @@ class LayoutViewMixin:
 
             QLabel#pageSubtitle {
                 font-size: 12px;
-                color: #7da2d6;
+                color: #8d96a6;
                 background-color: transparent;
             }
 
@@ -147,7 +147,7 @@ class LayoutViewMixin:
             }
 
             QLabel#fieldLabel {
-                color: #9abee8;
+                color: #a1abb9;
                 font-size: 11px;
                 background-color: transparent;
             }
@@ -160,59 +160,59 @@ class LayoutViewMixin:
             }
 
             QLabel#analysisTitle {
-                color: #8eb0e3;
+                color: #8d96a6;
                 font-size: 12px;
                 background-color: transparent;
             }
 
             QLabel#analysisDelta {
-                color: #7da2d6;
+                color: #8d96a6;
                 font-size: 11px;
                 background-color: transparent;
             }
 
             QFrame#cardFrame {
-                background-color: #071127;
-                border: 1px solid #1a2b52;
+                background-color: #12151c;
+                border: 1px solid #262c38;
                 border-radius: 6px;
             }
 
             QFrame#topControlsFrame {
-                background-color: #0a1733;
-                border: 1px solid #1a2b52;
+                background-color: #1a1f29;
+                border: 1px solid #262c38;
                 border-radius: 6px;
             }
 
             QFrame#chartFrame {
-                background-color: #071127;
-                border: 1px solid #1a2b52;
+                background-color: #12151c;
+                border: 1px solid #262c38;
                 border-radius: 6px;
             }
 
             QFrame#chResultCard {
-                background-color: #0a1733;
-                border: 1px solid #1a2b52;
+                background-color: #1a1f29;
+                border: 1px solid #262c38;
                 border-radius: 6px;
             }
 
             QFrame#separator {
-                background-color: #1a2b52;
+                background-color: #262c38;
                 border: none;
                 max-height: 1px;
                 min-height: 1px;
             }
 
             QLineEdit, QComboBox {
-                background-color: #0a1733;
+                background-color: #1a1f29;
                 color: #eaf2ff;
-                border: 1px solid #27406f;
+                border: 1px solid #2f3747;
                 border-radius: 4px;
                 padding: 6px 10px;
-                selection-background-color: #4f46e5;
+                selection-background-color: #14b8a6;
             }
 
             QLineEdit:focus, QComboBox:focus {
-                border: 1px solid #4cc9f0;
+                border: 1px solid #14b8a6;
             }
 
             QComboBox {
@@ -228,73 +228,73 @@ class LayoutViewMixin:
             }
 
             QComboBox QAbstractItemView {
-                background-color: #0a1733;
+                background-color: #1a1f29;
                 color: #eaf2ff;
-                border: 1px solid #27406f;
-                selection-background-color: #334a7d;
+                border: 1px solid #2f3747;
+                selection-background-color: #2f3747;
                 outline: 0px;
             }
 
             QComboBox QAbstractItemView::item {
-                background-color: #0a1733;
+                background-color: #1a1f29;
                 color: #eaf2ff;
                 padding: 4px 8px;
             }
 
             QComboBox QAbstractItemView::item:hover {
-                background-color: #1a3260;
+                background-color: #252c3a;
             }
 
             QComboBox QAbstractItemView::item:selected {
-                background-color: #334a7d;
+                background-color: #2f3747;
             }
 
             QComboBox QFrame {
-                background-color: #0a1733;
-                border: 1px solid #27406f;
+                background-color: #1a1f29;
+                border: 1px solid #2f3747;
             }
 
             QPushButton {
                 min-height: 34px;
                 border-radius: 4px;
                 padding: 6px 14px;
-                border: 1px solid #2a4272;
-                background-color: #102042;
+                border: 1px solid #2f3747;
+                background-color: #171c25;
                 color: #dfeaff;
                 font-weight: 600;
             }
 
             QPushButton:hover {
-                background-color: #162a56;
-                border: 1px solid #3c5fa1;
+                background-color: #252c3a;
+                border: 1px solid #3c4659;
             }
 
             QPushButton:pressed {
-                background-color: #0d1a37;
+                background-color: #11141a;
             }
 
             QPushButton:disabled {
-                background-color: #0b1430;
+                background-color: #11141a;
                 color: #6b82a3;
-                border: 1px solid #1a2850;
+                border: 1px solid #262c38;
             }
 
             QPushButton#chartToolBtn {
                 min-height: 28px;
                 padding: 4px 12px;
                 border-radius: 4px;
-                background-color: #13254b;
+                background-color: #171c25;
                 color: #dce7ff;
                 font-size: 11px;
             }
 
             QPushButton#chartToolBtn:hover {
-                background-color: #1a3260;
-                border: 1px solid #3c5fa1;
+                background-color: #252c3a;
+                border: 1px solid #3c4659;
             }
 
             QPushButton#chartToolBtn:pressed {
-                background-color: #0d1a37;
+                background-color: #11141a;
             }
 
             QPushButton#chartIconBtn {
@@ -305,35 +305,35 @@ class LayoutViewMixin:
                 padding: 0px;
                 border-radius: 4px;
                 border: 1px solid transparent;
-                background-color: #13254b;
+                background-color: #171c25;
             }
 
             QPushButton#chartIconBtn:hover {
-                background-color: #1a3260;
-                border: 1px solid #3c5fa1;
+                background-color: #252c3a;
+                border: 1px solid #3c4659;
             }
 
             QPushButton#chartIconBtn:pressed {
-                background-color: #0d1a37;
+                background-color: #11141a;
             }
 
             QPushButton#chartIconBtn:checked {
-                background-color: rgba(56, 189, 248, 26);
-                border: 1px solid rgba(56, 189, 248, 128);
+                background-color: rgba(20, 184, 166, 36);
+                border: none;
             }
 
             QPushButton#chartIconBtn[accent="gold"]:checked {
                 background-color: rgba(234, 179, 8, 26);
-                border: 1px solid rgba(234, 179, 8, 128);
+                border: none;
             }
 
             QPushButton#chartIconBtn[accent="cyan"]:checked {
-                background-color: rgba(34, 211, 238, 26);
-                border: 1px solid rgba(34, 211, 238, 128);
+                background-color: rgba(20, 184, 166, 36);
+                border: none;
             }
 
             QPushButton#chartIconBtn:disabled {
-                background-color: #0e1c3a;
+                background-color: #11141a;
                 border: 1px solid transparent;
             }
 
@@ -346,61 +346,55 @@ class LayoutViewMixin:
             }
 
             QPushButton#primaryActionBtn[running="false"] {
-                border: 1px solid #645bff;
-                background-color: qlineargradient(
-                    x1:0, y1:0, x2:1, y2:0,
-                    stop:0 #5b5cf6,
-                    stop:1 #6a38ff
-                );
+                border: none;
+                background-color: #14b8a6;
+                color: #031e1b;
             }
 
             QPushButton#primaryActionBtn[running="false"]:hover {
-                background-color: qlineargradient(
-                    x1:0, y1:0, x2:1, y2:0,
-                    stop:0 #6b6cff,
-                    stop:1 #7d4cff
-                );
+                background-color: #2dd4bf;
+                color: #031e1b;
             }
 
             QPushButton#primaryActionBtn[running="true"] {
                 background-color: #8d0f3e;
-                border: 1px solid #df4a7a;
+                border: none;
                 color: #ffd9e6;
             }
 
             QPushButton#primaryActionBtn[running="true"]:hover {
                 background-color: #a11247;
-                border: 1px solid #f05a8c;
+                border: none;
             }
 
             QPushButton#exportBtn {
                 min-height: 30px;
                 padding: 4px 12px;
                 border-radius: 4px;
-                background-color: #16284f;
+                background-color: #171c25;
                 color: #dfe8ff;
             }
 
             QPushButton#exportBtn:hover {
-                background-color: #1e3466;
+                background-color: #252c3a;
             }
 
             QPushButton#addLabelBtn {
                 min-height: 30px;
                 padding: 0px 8px;
                 border-radius: 4px;
-                background-color: #5b5cf6;
-                color: white;
+                background-color: #14b8a6;
+                color: #031e1b;
                 font-size: 22px;
                 font-weight: 700;
             }
 
             QPushButton#addLabelBtn:hover {
-                background-color: #6b6cff;
+                background-color: #2dd4bf;
             }
 
             QPushButton#addLabelBtn:pressed {
-                background-color: #4a4be0;
+                background-color: #0f766e;
             }
 
             QRadioButton {
@@ -416,13 +410,13 @@ class LayoutViewMixin:
 
             QRadioButton::indicator:unchecked {
                 border: 2px solid #44608e;
-                background: #0a1733;
+                background: #1a1f29;
                 border-radius: 8px;
             }
 
             QRadioButton::indicator:checked {
-                border: 2px solid #4cc9f0;
-                background-color: #4f46e5;
+                border: 2px solid #14b8a6;
+                background-color: #14b8a6;
                 border-radius: 8px;
             }
 
@@ -454,13 +448,13 @@ class LayoutViewMixin:
             }
 
             QPushButton#railIconBtn:hover {
-                background-color: #16294f;
+                background-color: #252c3a;
                 border: 1px solid transparent;
             }
 
             QPushButton#railIconBtn:checked {
-                background-color: #1a3260;
-                border: 1px solid #3a6fd4;
+                background-color: rgba(20, 184, 166, 36);
+                border: none;
             }
 
             QPushButton#primaryActionBtn {
@@ -489,7 +483,7 @@ class LayoutViewMixin:
             }
 
             QPushButton#bottomSettingsBtn:hover {
-                background-color: #1a3260;
+                background-color: #252c3a;
             }
         """ + SCROLL_AREA_STYLE).replace("__UNCHECKED__", _cb_icons['unchecked']).replace("__CHECKED__", _cb_icons['checked'])
         self.setStyleSheet(full_style)
@@ -539,8 +533,8 @@ class LayoutViewMixin:
         rail_layout.setContentsMargins(0, 0, 0, 0)
         rail_layout.setSpacing(6)
 
-        self._rail_icon_normal = "#8eb0e3"
-        self._rail_icon_active = "#dce7ff"
+        self._rail_icon_normal = "#8d96a6"
+        self._rail_icon_active = "#2dd4bf"
 
         self.rail_settings_btn = QPushButton()
         self.rail_settings_btn.setObjectName("railIconBtn")
@@ -565,7 +559,8 @@ class LayoutViewMixin:
 
         # --- 左侧面板宿主：设置面板与仪器面板互斥单开，全收起时仅剩窄边栏 ---
         self.left_panel_host = QWidget()
-        self.left_panel_host.setStyleSheet("QWidget { background: transparent; }")
+        self.left_panel_host.setObjectName("leftPanelHost")
+        self.left_panel_host.setStyleSheet("QWidget#leftPanelHost { background: transparent; }")
         host_layout = QHBoxLayout(self.left_panel_host)
         host_layout.setContentsMargins(0, 0, 0, 0)
         host_layout.setSpacing(0)
@@ -579,7 +574,7 @@ class LayoutViewMixin:
         settings_inner.setSpacing(8)
 
         self.settings_panel_header = ClickableHeader(
-            "SETTINGS", svg_icon="settings.svg", svg_color="#8eb0e3"
+            "SETTINGS", svg_icon="settings.svg", svg_color="#8d96a6"
         )
         self.settings_panel_header.setToolTip("Collapse")
         self.settings_panel_header.clicked.connect(self._collapse_settings_panel)
@@ -597,11 +592,11 @@ class LayoutViewMixin:
         settings_panel_layout.setContentsMargins(0, 0, 4, 0)
         settings_panel_layout.setSpacing(12)
 
-        self.config_card = CardFrame("DATALOG CONFIG", svg_icon="settings.svg", svg_color="#8eb0e3")
+        self.config_card = CardFrame("DATALOG CONFIG", svg_icon="settings.svg", svg_color="#8d96a6")
         self._build_config_card()
         settings_panel_layout.addWidget(self.config_card)
 
-        self.meas_settings_card = CardFrame("Measurement Settings", svg_icon="crosshair.svg", svg_color="#8eb0e3")
+        self.meas_settings_card = CardFrame("Measurement Settings", svg_icon="crosshair.svg", svg_color="#8d96a6")
         self._build_meas_settings_card()
         settings_panel_layout.addWidget(self.meas_settings_card)
         settings_panel_layout.addStretch()
@@ -619,7 +614,7 @@ class LayoutViewMixin:
         instr_inner.setSpacing(8)
 
         self.instrument_panel_header = ClickableHeader(
-            "INSTRUMENT CONNECTION", svg_icon="link-connect.svg", svg_color="#8eb0e3"
+            "INSTRUMENT CONNECTION", svg_icon="link-connect.svg", svg_color="#8d96a6"
         )
         self.instrument_panel_header.setToolTip("Collapse")
         self.instrument_panel_header.clicked.connect(self._collapse_instrument_panel)
@@ -635,13 +630,13 @@ class LayoutViewMixin:
         search_row.addStretch()
 
         self.instr_more_btn = QToolButton()
-        self.instr_more_btn.setIcon(_make_svg_icon("more-horizontal.svg", "#8eb0e3", 18))
+        self.instr_more_btn.setIcon(_make_svg_icon("more-horizontal.svg", "#8d96a6", 18))
         self.instr_more_btn.setFixedSize(40, 40)
         self.instr_more_btn.setPopupMode(QToolButton.InstantPopup)
         self.instr_more_btn.setStyleSheet(dss.MORE_BTN_STYLE)
         instr_more_menu = QMenu(self.instr_more_btn)
         instr_more_menu.setStyleSheet(dss.INSTR_MENU_STYLE)
-        add_manual_action = instr_more_menu.addAction(_make_svg_icon("link-connect.svg", "#8eb0e3", 14), "Add Instrument Manually")
+        add_manual_action = instr_more_menu.addAction(_make_svg_icon("link-connect.svg", "#8d96a6", 14), "Add Instrument Manually")
         add_manual_action.triggered.connect(self._on_add_instrument_manually)
         self.instr_more_btn.setMenu(instr_more_menu)
         search_row.addWidget(self.instr_more_btn)
@@ -674,7 +669,7 @@ class LayoutViewMixin:
         slot_title_row = QHBoxLayout()
         slot_title_row.setSpacing(6)
         slot_title_row.setContentsMargins(0, 0, 0, 0)
-        slot_title_icon = self._svg_icon_label("zap.svg", "#8eb0e3", 14)
+        slot_title_icon = self._svg_icon_label("zap.svg", "#8d96a6", 14)
         slot_title = QLabel("Available Instruments")
         slot_title.setObjectName("cardTitle")
         slot_title_row.addWidget(slot_title_icon)
@@ -841,7 +836,7 @@ class LayoutViewMixin:
         center_col_layout.addLayout(chart_and_meas_layout, 1)
 
         # Custom Labels 展开/折叠入口在标题栏（一键截图右侧），页面内不再放切换按钮
-        self.label_card = CardFrame("CUSTOM LABELS", svg_icon="tag.svg", svg_color="#8eb0e3")
+        self.label_card = CardFrame("CUSTOM LABELS", svg_icon="tag.svg", svg_color="#8d96a6")
         self.label_card.setFixedWidth(240)
         self.label_card.set_header_clickable("Collapse")
         self.label_card.header_clicked.connect(self._collapse_label_card_panel)
@@ -861,7 +856,7 @@ class LayoutViewMixin:
         bottom_bar_layout.setSpacing(8)
 
         self.start_btn = QPushButton("Start Recording")
-        self.start_btn.setIcon(_make_svg_icon("play.svg", "#ffffff", 16))
+        self.start_btn.setIcon(_make_svg_icon("play.svg", "#031e1b", 16))
         self.start_btn.setObjectName("primaryActionBtn")
         self.start_btn.setProperty("running", "false")
         bottom_bar_layout.addWidget(self.start_btn)
@@ -882,20 +877,20 @@ class LayoutViewMixin:
 
         self.bottom_preview_btn = QPushButton()
         self.bottom_preview_btn.setObjectName("bottomSettingsBtn")
-        self.bottom_preview_btn.setIcon(_make_svg_icon("activity.svg", "#8eb0e3", 16))
+        self.bottom_preview_btn.setIcon(_make_svg_icon("activity.svg", "#8d96a6", 16))
         self.bottom_preview_btn.setToolTip("Preview Extracted Waveform")
         bottom_bar_layout.addWidget(self.bottom_preview_btn)
 
         self.bottom_settings_btn = QPushButton()
         self.bottom_settings_btn.setObjectName("bottomSettingsBtn")
-        self.bottom_settings_btn.setIcon(_make_svg_icon("settings.svg", "#8eb0e3", 16))
+        self.bottom_settings_btn.setIcon(_make_svg_icon("settings.svg", "#8d96a6", 16))
         self.bottom_settings_btn.setToolTip("Settings")
         self.bottom_settings_btn.clicked.connect(self._on_open_settings_dialog)
         bottom_bar_layout.addWidget(self.bottom_settings_btn)
 
         self.bottom_help_btn = QPushButton()
         self.bottom_help_btn.setObjectName("bottomSettingsBtn")
-        self.bottom_help_btn.setIcon(_make_svg_icon("help-circle.svg", "#8eb0e3", 16))
+        self.bottom_help_btn.setIcon(_make_svg_icon("help-circle.svg", "#8d96a6", 16))
         self.bottom_help_btn.setToolTip("Help / Guided Tour")
         self.bottom_help_btn.clicked.connect(self._on_open_help_dialog)
         bottom_bar_layout.addWidget(self.bottom_help_btn)
@@ -967,7 +962,7 @@ class LayoutViewMixin:
     def _build_measurement_card(self):
         layout = self.measurement_card.main_layout
 
-        self._meas_corner_icon = _make_svg_icon("crosshair.svg", "#8eb0e3", 12)
+        self._meas_corner_icon = _make_svg_icon("crosshair.svg", "#8d96a6", 12)
         self.meas_table = QTableWidget()
         self.meas_table.setObjectName("measTable")
         self.meas_table.setStyleSheet(dss.MEAS_TABLE_STYLE)
@@ -1017,15 +1012,15 @@ class LayoutViewMixin:
         header.addWidget(self.waveform_preview_summary)
         self.waveform_preview_close_btn = QPushButton()
         self.waveform_preview_close_btn.setObjectName("chartIconBtn")
-        self.waveform_preview_close_btn.setIcon(_make_svg_icon("x-close.svg", "#8eb0e3", 14))
+        self.waveform_preview_close_btn.setIcon(_make_svg_icon("x-close.svg", "#8d96a6", 14))
         self.waveform_preview_close_btn.setToolTip("Close Extraction Preview")
         header.addWidget(self.waveform_preview_close_btn)
         frame_layout.addLayout(header)
 
         self.waveform_preview_plot = pg.PlotWidget()
-        self.waveform_preview_plot.setBackground("#071127")
+        self.waveform_preview_plot.setBackground("#090b0e")
         self.waveform_preview_plot.showGrid(x=True, y=True, alpha=0.2)
-        self.waveform_preview_plot.setLabel("bottom", "Time (s)", color="#8eb0e3")
+        self.waveform_preview_plot.setLabel("bottom", "Time (s)", color="#8d96a6")
         self.waveform_preview_plot.setYRange(-0.02, 1.02, padding=0)
         plot_item = self.waveform_preview_plot.getPlotItem()
         plot_item.setXLink(self.plot_widget.getPlotItem())
@@ -1033,8 +1028,8 @@ class LayoutViewMixin:
         plot_item.getViewBox().setMenuEnabled(False)
         for axis_name in ("bottom", "left"):
             axis = plot_item.getAxis(axis_name)
-            axis.setPen(pg.mkPen(color="#2a4272", width=1))
-            axis.setTextPen(pg.mkPen("#8eb0e3"))
+            axis.setPen(pg.mkPen(color="#2f3747", width=1))
+            axis.setTextPen(pg.mkPen("#8d96a6"))
             axis.setStyle(tickLength=-5)
         plot_item.getAxis("left").setWidth(0)
         plot_item.getAxis("left").setTicks([])
@@ -1093,10 +1088,10 @@ class LayoutViewMixin:
             )
             y_center = (band_top + band_bottom) / 2.0
             text_item = pg.TextItem(
-                html=f"<div style='background:#071127; padding:1px 6px 1px 2px; border-radius:1px;'>"
+                html=f"<div style='background:#12151c; padding:1px 6px 1px 2px; border-radius:1px;'>"
                      f"<span style='color:{color}; font-size:11px; font-weight:700;'>"
                      f"{_display_label(label)}</span><br>"
-                     f"<span style='color:#8eb0e3; font-size:9px;'>{range_text}</span></div>",
+                     f"<span style='color:#8d96a6; font-size:9px;'>{range_text}</span></div>",
                 anchor=(0, 0.5),
             )
             text_item.setZValue(200)
@@ -1196,7 +1191,7 @@ class LayoutViewMixin:
         height = sum(pm.height() for pm in pieces) + round(gap * dpr) * (len(pieces) - 1)
         merged = QPixmap(width, height)
         merged.setDevicePixelRatio(dpr)
-        merged.fill(QColor("#020817"))  # 与 _setup_style 页面背景一致
+        merged.fill(QColor("#090b0e"))  # 与 _setup_style 页面背景一致
         painter = QPainter(merged)
         try:
             y = 0.0
@@ -1509,19 +1504,19 @@ class LayoutViewMixin:
         self.channel_config_tabbar.customContextMenuRequested.connect(self._on_ch_tabbar_context_menu)
 
         self._instruments_tab = QWidget()
-        self._instruments_tab.setStyleSheet("background: #071127;")
+        self._instruments_tab.setStyleSheet("background: #12151c;")
         self._instruments_tab_layout = QVBoxLayout(self._instruments_tab)
         self._instruments_tab_layout.setContentsMargins(0, 2, 0, 0)
         self._instruments_tab_layout.setSpacing(0)
         active_tab_idx = self.channel_config_tabbar.addTab("Active")
-        self.channel_config_tabbar.setTabIcon(active_tab_idx, _make_svg_icon("zap.svg", "#8eb0e3", 14))
+        self.channel_config_tabbar.setTabIcon(active_tab_idx, _make_svg_icon("zap.svg", "#8d96a6", 14))
         self.channel_config_tabbar.setTabData(active_tab_idx, "active")
         self.channel_config_stack.addWidget(self._instruments_tab)
         self._channel_config_last_tab_index = active_tab_idx
         self._add_channel_config_import_tab()
 
         self.channel_config_inner = QWidget()
-        self.channel_config_inner.setStyleSheet("background: #071127;")
+        self.channel_config_inner.setStyleSheet("background: #12151c;")
         self.channel_config_inner_layout = QHBoxLayout(self.channel_config_inner)
         self.channel_config_inner_layout.setContentsMargins(0, 0, 0, 0)
         self.channel_config_inner_layout.setSpacing(0)

@@ -107,8 +107,8 @@ _CAPTURE_ICON_SVG = os.path.join(
 # 控件高度单一权威：标题栏内按钮用 ID 选择器钉死尺寸，不写裸 QPushButton 规则
 _TITLE_BAR_STYLE = """
 QWidget#standaloneTitleBar {
-    background-color: #121417;
-    border-bottom: 1px solid #1a2b52;
+    background-color: #13161e;
+    border-bottom: 1px solid #2a3140;
 }
 QWidget#standaloneTitleBar QLabel {
     background: transparent;
@@ -134,10 +134,10 @@ QPushButton#captureChartBtn {
     background-color: transparent;
 }
 QPushButton#captureChartBtn:hover {
-    background-color: #1b2640;
+    background-color: #252c3a;
 }
 QPushButton#captureChartBtn:pressed {
-    background-color: #2563eb;
+    background-color: rgba(20, 184, 166, 46);
 }
 QPushButton#waveformSummaryBtn {
     min-width: 28px;
@@ -150,13 +150,13 @@ QPushButton#waveformSummaryBtn {
     background-color: transparent;
 }
 QPushButton#waveformSummaryBtn:hover {
-    background-color: #1b2640;
+    background-color: #252c3a;
 }
 QPushButton#waveformSummaryBtn:pressed {
-    background-color: #2563eb;
+    background-color: rgba(20, 184, 166, 46);
 }
 QFrame#titleBarSeparator {
-    background-color: #2a3a5f;
+    background-color: #2a3140;
     border: none;
 }
 QPushButton#labelsToggleBtn {
@@ -170,10 +170,10 @@ QPushButton#labelsToggleBtn {
     background-color: transparent;
 }
 QPushButton#labelsToggleBtn:hover {
-    background-color: #1b2640;
+    background-color: #252c3a;
 }
 QPushButton#labelsToggleBtn:checked {
-    background-color: #2563eb;
+    background-color: rgba(20, 184, 166, 46);
 }
 QPushButton#winCtrlBtn,
 QPushButton#winCloseBtn {
@@ -187,7 +187,7 @@ QPushButton#winCloseBtn {
     background-color: transparent;
 }
 QPushButton#winCtrlBtn:hover {
-    background-color: #1b2640;
+    background-color: #252c3a;
 }
 QPushButton#winCloseBtn:hover {
     background-color: #e81123;

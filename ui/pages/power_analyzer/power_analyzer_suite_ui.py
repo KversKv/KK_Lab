@@ -28,7 +28,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import (
     QPixmap, QCursor, QCloseEvent, QColor, QFont, QFontMetrics,
-    QPainter, QLinearGradient, QBrush, QPen,
+    QPainter, QPen,
 )
 
 from log_config import get_logger
@@ -129,29 +129,33 @@ class _SuitePageTab(QPushButton):
     def paintEvent(self, _event):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.Antialiasing, True)
-        rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+        painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        rect = QRectF(self.rect()).adjusted(0.75, 0.75, -0.75, -0.75)
 
         if self._hover_progress > 0.0:
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(255, 255, 255, round(10 * self._hover_progress)))
+            painter.setBrush(QColor(37, 44, 58, round(255 * self._hover_progress)))
             painter.drawRoundedRect(rect, 8, 8)
         if self._active_progress > 0.0:
             painter.setPen(Qt.NoPen)
-            painter.setBrush(QColor(99, 102, 241, round(36 * self._active_progress)))
+            painter.setBrush(QColor(20, 184, 166, round(46 * self._active_progress)))
             painter.drawRoundedRect(rect, 8, 8)
 
-            border = QLinearGradient(rect.topLeft(), rect.bottomLeft())
-            border.setColorAt(0, QColor(165, 180, 252, round(82 * self._active_progress)))
-            border.setColorAt(1, QColor(129, 140, 248, round(48 * self._active_progress)))
-            painter.setPen(QPen(QBrush(border), 1.0))
+            border_color = self._mix_color(
+                QColor("#13161e"), QColor("#1f6e68"), self._active_progress
+            )
+            border_color.setAlpha(255)
+            pen = QPen(border_color, 1.5)
+            pen.setJoinStyle(Qt.RoundJoin)
+            painter.setPen(pen)
             painter.setBrush(Qt.NoBrush)
             painter.drawRoundedRect(rect, 8, 8)
 
         text_color = self._mix_color(
-            QColor("#94A3B8"), QColor("#CBD5E1"), self._hover_progress
+            QColor("#8d96a6"), QColor("#d7dde8"), self._hover_progress
         )
         text_color = self._mix_color(
-            text_color, QColor("#F8FAFC"), self._active_progress
+            text_color, QColor("#f3f6fc"), self._active_progress
         )
         if not self.isEnabled():
             text_color.setAlpha(96)
@@ -167,7 +171,7 @@ class _SuitePageTab(QPushButton):
 # tab active/inactive 的 padding/border 盒模型一致（03§25），仅换色不改尺寸
 _TITLE_BAR_STYLE = """
 QWidget#suiteTitleBar {
-    background-color: #090d14;
+    background-color: #13161e;
     border: none;
 }
 QWidget#suiteTitleBar QLabel {
@@ -201,13 +205,13 @@ QPushButton#captureChartBtn {
     background-color: transparent;
 }
 QPushButton#captureChartBtn:hover {
-    background-color: #1b2640;
+    background-color: #252c3a;
 }
 QPushButton#captureChartBtn:pressed {
-    background-color: #2563eb;
+    background-color: rgba(20, 184, 166, 46);
 }
 QFrame#titleBarSeparator {
-    background-color: #2a3a5f;
+    background-color: #2a3140;
     border: none;
 }
 QPushButton#labelsToggleBtn {
@@ -221,10 +225,10 @@ QPushButton#labelsToggleBtn {
     background-color: transparent;
 }
 QPushButton#labelsToggleBtn:hover {
-    background-color: #1b2640;
+    background-color: #252c3a;
 }
 QPushButton#labelsToggleBtn:checked {
-    background-color: #2563eb;
+    background-color: rgba(20, 184, 166, 46);
 }
 QPushButton#winCtrlBtn,
 QPushButton#winCloseBtn {
@@ -238,7 +242,7 @@ QPushButton#winCloseBtn {
     background-color: transparent;
 }
 QPushButton#winCtrlBtn:hover {
-    background-color: #1b2640;
+    background-color: #252c3a;
 }
 QPushButton#winCloseBtn:hover {
     background-color: #e81123;
@@ -268,7 +272,7 @@ class _SuiteTitleBar(QWidget):
         self._caption_icon = _caption_icon
 
         layout = QHBoxLayout(self)
-        layout.setContentsMargins(4, 0, 0, 0)
+        layout.setContentsMargins(4 if standalone else 12, 0, 0, 0)
         layout.setSpacing(8)
 
         self._icon_label = QLabel(self)
@@ -283,7 +287,8 @@ class _SuiteTitleBar(QWidget):
         self._title_label.setObjectName("suiteTitleText")
         layout.addWidget(self._title_label, 0, Qt.AlignVCenter)
 
-        layout.addSpacing(12)
+        if standalone:
+            layout.addSpacing(12)
 
         self._tab_group = QButtonGroup(self)
         self._tab_group.setExclusive(True)
@@ -306,7 +311,7 @@ class _SuiteTitleBar(QWidget):
         self.capture_button.setObjectName("captureChartBtn")
         self.capture_button.setCursor(QCursor(Qt.PointingHandCursor))
         self.capture_button.setFocusPolicy(Qt.NoFocus)
-        self.capture_button.setToolTip("截图当前页图表区域并复制到剪贴板")
+        self.capture_button.setToolTip("Capture chart area to clipboard")
         if os.path.isfile(_CAPTURE_ICON_SVG):
             self.capture_button.setIcon(tinted_svg_icon(_CAPTURE_ICON_SVG, "#c6d4f2", 16))
             self.capture_button.setIconSize(QSize(16, 16))
@@ -335,13 +340,13 @@ class _SuiteTitleBar(QWidget):
         caption_layout.setContentsMargins(0, 0, 0, 0)
         caption_layout.setSpacing(0)
 
-        self._min_btn = self._make_caption_button("winCtrlBtn", "min", "最小化", self._on_minimize)
+        self._min_btn = self._make_caption_button("winCtrlBtn", "min", "Minimize", self._on_minimize)
         caption_layout.addWidget(self._min_btn, 0, Qt.AlignVCenter)
 
-        self._max_btn = self._make_caption_button("winCtrlBtn", "max", "最大化", self._on_toggle_max)
+        self._max_btn = self._make_caption_button("winCtrlBtn", "max", "Maximize", self._on_toggle_max)
         caption_layout.addWidget(self._max_btn, 0, Qt.AlignVCenter)
 
-        self._close_btn = self._make_caption_button("winCloseBtn", "close", "关闭", self._on_close)
+        self._close_btn = self._make_caption_button("winCloseBtn", "close", "Close", self._on_close)
         caption_layout.addWidget(self._close_btn, 0, Qt.AlignVCenter)
         layout.addLayout(caption_layout)
 
@@ -382,10 +387,10 @@ class _SuiteTitleBar(QWidget):
         win = self.window()
         if win is not None and win.isMaximized():
             self._max_btn.setIcon(self._caption_icon("restore"))
-            self._max_btn.setToolTip("还原")
+            self._max_btn.setToolTip("Restore")
         else:
             self._max_btn.setIcon(self._caption_icon("max"))
-            self._max_btn.setToolTip("最大化")
+            self._max_btn.setToolTip("Maximize")
 
     def _on_minimize(self):
         win = self.window()
@@ -560,7 +565,7 @@ class N6705CSuiteWindow(QWidget):
         self._resize_border = 6
         self._dwm_applied = False
         self.setStyleSheet(
-            "QWidget#n6705cSuiteWindow { background-color: #020817; }"
+            "QWidget#n6705cSuiteWindow { background-color: #090b0e; }"
         )
 
         # 连接状态共享中枢：传入 manager 而未传 top 时自建并托管，供全部子页注入
@@ -696,24 +701,24 @@ class N6705CSuiteWindow(QWidget):
         page = self._stack.currentWidget()
         grabber = getattr(page, "get_capture_pixmap", None)
         if not callable(grabber):
-            self._show_capture_toast("当前页面不支持一键截图", ToastNotification.TYPE_ERROR)
+            self._show_capture_toast("No active page to capture", ToastNotification.TYPE_ERROR)
             return
         try:
             pixmap = grabber()
         except Exception:
             logger.error("页面截图复制到剪贴板失败", exc_info=True)
-            self._show_capture_toast("截图失败，请查看日志", ToastNotification.TYPE_ERROR)
+            self._show_capture_toast("Capture failed, check logs", ToastNotification.TYPE_ERROR)
             return
         if not isinstance(pixmap, QPixmap) or pixmap.isNull():
-            self._show_capture_toast("当前无可截图区域", ToastNotification.TYPE_ERROR)
+            self._show_capture_toast("No chart area is available", ToastNotification.TYPE_ERROR)
             return
         try:
             QApplication.clipboard().setPixmap(pixmap)
         except Exception:
             logger.error("页面截图复制到剪贴板失败", exc_info=True)
-            self._show_capture_toast("截图失败，请查看日志", ToastNotification.TYPE_ERROR)
+            self._show_capture_toast("Capture failed, check logs", ToastNotification.TYPE_ERROR)
             return
-        self._show_capture_toast("图表区域已复制到剪贴板", ToastNotification.TYPE_SUCCESS)
+        self._show_capture_toast("Chart copied to clipboard", ToastNotification.TYPE_SUCCESS)
 
     def _show_capture_toast(self, message, toast_type):
         if not hasattr(self, "_capture_toast"):

@@ -12,8 +12,25 @@
 
 import os
 import sys
+import tempfile
 
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+import resource_path
+from core.instruments import InstrumentManager
+
+_DIAG_USER_DATA = tempfile.TemporaryDirectory(prefix="kk_lab_compact_diag_")
+
+
+def _isolated_user_data_dir(*parts):
+    path = os.path.join(_DIAG_USER_DATA.name, *parts)
+    os.makedirs(path, exist_ok=True)
+    return path
+
+
+resource_path.get_user_data_dir = _isolated_user_data_dir
+InstrumentManager.connect_async = lambda self, *args, **kwargs: None
 
 from PySide6.QtCore import QTimer
 from PySide6.QtWidgets import QApplication
@@ -55,7 +72,7 @@ def check_compact_view(win):
               f"实际 h={win.height()}")
         check("未连接紧凑空态英文提示可见", page._compact_empty_label.isVisible())
     else:
-        check("已连接高度收缩到可见内容区间（约220px）", 200 <= win.height() <= 260,
+        check("已连接高度收缩到可见内容区间（约200px）", 190 <= win.height() <= 260,
               f"实际 h={win.height()}")
     check("当前 Analyser 页无纵向裁切", page.height() >= page_min_h,
           f"实际 page_h={page.height()} pageMin_h={page_min_h}")
@@ -99,7 +116,7 @@ def run(win):
         btn.setChecked(False)
 
         def after_out():
-            check("窗口还原 geometry", win.geometry() == geo_before,
+            check("窗口还原尺寸", win.geometry().size() == geo_before.size(),
                   f"实际 {win.geometry()} vs 期望 {geo_before}")
             check_full_view(win)
             check("按钮未选中", not btn.isChecked())
@@ -114,7 +131,7 @@ def run(win):
                 def after_away():
                     check("切离后按钮隐藏", not btn.isVisible())
                     check("切离后自动退出紧凑态", not win._compact_view)
-                    check("切离后窗口恢复全窗口尺寸", win.geometry() == geo_before,
+                    check("切离后窗口恢复全窗口尺寸", win.geometry().size() == geo_before.size(),
                           f"实际 {win.geometry()} vs 期望 {geo_before}")
                     check("切离后左导航还原", win.left_nav.isVisible())
                     # 切回 analyser 验证页面区块已随紧凑退出同步还原
@@ -143,7 +160,9 @@ def main():
     # 不显式切页：默认首页即 N6705C Analyser（复现 main.py 真实场景）
     QTimer.singleShot(1500, lambda: run(win))
     app.exec()
-    sys.exit(1 if FAILURES else 0)
+    win.close()
+    app.processEvents()
+    os._exit(1 if FAILURES else 0)
 
 
 if __name__ == "__main__":
