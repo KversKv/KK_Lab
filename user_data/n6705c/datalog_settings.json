@@ -7,11 +7,6 @@
     "auto_increment": false,
     "next_seq": 1
   },
-  "waveform_summary": {
-    "max_stages": 40,
-    "lttb_threshold": 3000,
-    "pelt_max_n": 4000
-  },
   "stage_resample": {
     "min_size": 3,
     "beta": 10.0,

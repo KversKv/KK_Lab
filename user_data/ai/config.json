@@ -6,8 +6,8 @@
     "default_model": "hs-glm5.4",
     "model_mode": "fixed",
     "available_models": [
-      "hs-dsv4.1-flash",
-      "hs-glm5.4"
+      "hs-glm5.4",
+      "hs-dsv4.1-flash-1214"
     ],
     "stream": true,
     "timeout_seconds": 300,
@@ -21,8 +21,8 @@
     "panel_default_open": false,
     "panel_width": 360,
     "model_context_windows": {
-      "hs-dsv4.1-flash": 131072,
-      "hs-glm5.4": 1000000
+      "hs-glm5.4": 1000000,
+      "hs-dsv4.1-flash-1214": 131072
     },
     "default_context_window": 131072,
     "waveform_event_algo": "pelt",
