@@ -1,46 +1,29 @@
+import importlib
+
 MODULE_VERSION = "0.0.0"
 
-try:
-    from ui.modules.execution_logs_module_frame import ExecutionLogsFrame
-except ImportError:
-    pass
+_LAZY_EXPORTS = {
+    "ExecutionLogsFrame": ("ui.modules.execution_logs_module_frame", "ExecutionLogsFrame"),
+    "N6705CConnectionMixin": ("ui.modules.n6705c_module_frame", "N6705CConnectionMixin"),
+    "OscilloscopeConnectionMixin": ("ui.modules.oscilloscope_module_frame", "OscilloscopeConnectionMixin"),
+    "ChamberConnectionMixin": ("ui.modules.chamber_module_frame", "ChamberConnectionMixin"),
+    "SerialComMixin": ("ui.modules.serialCom_module.serialCom_module_frame", "SerialComMixin"),
+    "McuIoConnectionMixin": ("ui.modules.mcu_io_module_frame", "McuIoConnectionMixin"),
+    "I2cMixin": ("ui.modules.IIC_Module.i2c_mixin", "I2cMixin"),
+}
 
-try:
-    from ui.modules.n6705c_module_frame import N6705CConnectionMixin
-except ImportError:
-    pass
+__all__ = list(_LAZY_EXPORTS.keys())
 
-try:
-    from ui.modules.oscilloscope_module_frame import OscilloscopeConnectionMixin
-except ImportError:
-    pass
 
-try:
-    from ui.modules.chamber_module_frame import ChamberConnectionMixin
-except ImportError:
-    pass
+def __getattr__(name: str):
+    target = _LAZY_EXPORTS.get(name)
+    if target is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    mod_name, attr_name = target
+    value = getattr(importlib.import_module(mod_name), attr_name)
+    globals()[name] = value
+    return value
 
-try:
-    from ui.modules.serialCom_module.serialCom_module_frame import SerialComMixin
-except ImportError:
-    pass
 
-try:
-    from ui.modules.mcu_io_module_frame import McuIoConnectionMixin
-except ImportError:
-    pass
-
-try:
-    from ui.modules.IIC_Module.i2c_mixin import I2cMixin
-except ImportError:
-    pass
-
-__all__ = [
-    "ExecutionLogsFrame",
-    "N6705CConnectionMixin",
-    "OscilloscopeConnectionMixin",
-    "ChamberConnectionMixin",
-    "SerialComMixin",
-    "McuIoConnectionMixin",
-    "I2cMixin",
-]
+def __dir__():
+    return sorted(list(globals().keys()) + __all__)

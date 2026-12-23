@@ -41,9 +41,7 @@ if sys.stderr is None:
     sys.stderr = open(os.devnull, "w")
 
 faulthandler.enable()
-import pyvisa
-_startup_tick("import pyvisa")
-from PySide6.QtWidgets import QApplication, QProxyStyle
+from PySide6.QtWidgets import QApplication, QProxyStyle, QWidget
 from PySide6.QtCore import qInstallMessageHandler, QtMsgType, Qt, QTimer
 from PySide6.QtGui import QIcon
 _startup_tick("import PySide6")
@@ -83,29 +81,17 @@ sys.excepthook = _global_excepthook
 
 warnings.filterwarnings("ignore", module=r"pyvisa_py\.tcpip")
 
-_original_rm_del = pyvisa.ResourceManager.__del__
-
-def _safe_rm_del(self):
-    try:
-        _original_rm_del(self)
-    except Exception:
-        pass
-
-pyvisa.ResourceManager.__del__ = _safe_rm_del
 
 class HoverFixStyle(QProxyStyle):
     def __init__(self, base_style=None):
         super().__init__(base_style)
 
-
-
     def polish(self, obj):
         super().polish(obj)
-        from PySide6.QtWidgets import QWidget
         # 只给非顶层 widget 打 WA_Hover；顶层窗口（QComboBox popup 容器、
         # SidebarSubMenu、ToastNotification 等）若被原生化为独立 Window，
         # 会以空白"python 窗口"形式闪现。
-        if isinstance(obj, QWidget) and not obj.isWindow():
+        if isinstance(obj, QWidget) and not obj.isWindow() and not obj.testAttribute(Qt.WA_Hover):
             obj.setAttribute(Qt.WA_Hover, True)
 
 
@@ -158,8 +144,14 @@ def main():
         main_window.show()
     _startup_tick("main_window.show()")
     logger.debug("MainWindow shown, entering event loop")
-    # 事件循环首轮迭代 ≈ 窗口完成首帧绘制
-    QTimer.singleShot(0, lambda: _startup_tick("事件循环首轮迭代（首帧）"))
+    # 事件循环首轮迭代 ≈ 窗口完成首帧绘制，随后启动方案 A 后台预热
+    def _on_first_frame():
+        _startup_tick("事件循环首轮迭代（首帧）")
+        starter = getattr(main_window, "start_background_preload", None)
+        if callable(starter):
+            QTimer.singleShot(50, starter)
+
+    QTimer.singleShot(0, _on_first_frame)
 
     sys.exit(app.exec())
 

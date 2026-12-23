@@ -743,6 +743,14 @@ class ConnectionViewMixin:
                 and self.slot_frames[l].property("assigned_resource") == visa_resource
                 for l in ["A", "B"]
             )
+            if not already and self._instrument_manager is not None:
+                for snap in self._instrument_manager.sessions(instrument_type="n6705c"):
+                    if snap.resource == visa_resource and (
+                        snap.connected
+                        or self._instrument_manager.is_connecting(snap.session_id)
+                    ):
+                        already = True
+                        break
             if already or self._find_next_free_slot() is None:
                 continue
             # 本地连接路径仅单实例线程，等本轮完成后由 _on_connect_thread_done 链式补连

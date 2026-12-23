@@ -24,28 +24,102 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import (
     Qt, Signal, QSize, QEvent, QCoreApplication, QRectF, Property,
-    QPropertyAnimation, QEasingCurve,
+    QPropertyAnimation, QEasingCurve, QTimer,
 )
 from PySide6.QtGui import (
     QPixmap, QCursor, QCloseEvent, QColor, QFont, QFontMetrics,
     QPainter, QPen,
 )
 
+import json
+
 from log_config import get_logger
 from ui.utils.icon_utils import tinted_svg_icon
 from ui.widgets.toast_notification import ToastNotification
 from ui.pages.power_analyzer.power_analyzer_top import N6705CTop
 from ui.pages.power_analyzer.power_analyzer_analyser_ui import N6705CAnalyserUI
-from ui.pages.power_analyzer.datalog import N6705CDatalogUI
 
 logger = get_logger(__name__)
 
 
-# 页面注册表：(key, 标题栏 tab 文案, 页面类)；后续新增界面在此追加即可
+def _load_datalog_page_cls():
+    from ui.pages.power_analyzer.datalog import N6705CDatalogUI
+    return N6705CDatalogUI
+
+
+# 页面注册表：(key, 标题栏 tab 文案, 页面类或懒加载工厂, 是否立即构造)；
+# Analyser 作为首页立即可见，Datalog 走占位符懒加载（03§45），避免阻塞启动。
 _SUITE_PAGES = [
-    ("analyser", "Analyser", N6705CAnalyserUI),
-    ("datalog", "Datalog", N6705CDatalogUI),
+    ("analyser", "Analyser", lambda: N6705CAnalyserUI, True),
+    ("datalog", "Datalog", _load_datalog_page_cls, False),
 ]
+
+
+def trigger_default_power_auto_connect(instrument_manager):
+    """不依赖 Datalog UI，按 default_devices.json 触发开机自动连接电源。
+
+    在首帧后调用：既消除构造期 Datalog 同步加载阻塞，又完整保留
+    用户勾选的 Auto Connect 行为。
+    """
+    if instrument_manager is None:
+        return
+    try:
+        from ui.pages.power_analyzer.power_analyzer_settings_dialog import (
+            load_datalog_app_settings,
+        )
+        if not load_datalog_app_settings().get("auto_connect_enabled", True):
+            return
+    except Exception:
+        logger.debug("读取 datalog 自动连接设置失败", exc_info=True)
+        return
+
+    from resource_path import get_user_data_dir
+
+    devices_path = os.path.join(get_user_data_dir("n6705c"), "default_devices.json")
+    if not os.path.exists(devices_path):
+        return
+    try:
+        with open(devices_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        devices = data.get("devices", []) if isinstance(data, dict) else []
+    except Exception:
+        logger.debug("读取 default_devices.json 失败", exc_info=True)
+        return
+
+    existing_sessions = instrument_manager.sessions(instrument_type="n6705c")
+    occupied_slots = set()
+    active_resources = set()
+    for snap in existing_sessions:
+        slot = (snap.slot or "").upper()
+        if snap.connected or instrument_manager.is_connecting(snap.session_id):
+            if slot in ("A", "B"):
+                occupied_slots.add(slot)
+            if snap.resource:
+                active_resources.add(snap.resource)
+
+    from core.instruments import InstrumentSpec
+
+    for dev in devices:
+        if not isinstance(dev, dict) or not dev.get("auto_connect"):
+            continue
+        visa_resource = (dev.get("visa_resource") or "").strip()
+        if not visa_resource or visa_resource in active_resources:
+            continue
+        free_slot = next((s for s in ("A", "B") if s not in occupied_slots), None)
+        if free_slot is None:
+            break
+        occupied_slots.add(free_slot)
+        active_resources.add(visa_resource)
+        try:
+            instrument_manager.connect_async(InstrumentSpec(
+                instrument_type="n6705c",
+                role="power_analyzer",
+                connection_kind="visa",
+                slot=free_slot,
+                resource=visa_resource,
+            ))
+        except Exception:
+            logger.warning("启动自动连接电源失败: %s", visa_resource, exc_info=True)
 
 _TITLE_BAR_HEIGHT = 40
 _APP_ICON_SVG = os.path.join(
@@ -549,6 +623,7 @@ class N6705CSuiteWindow(QWidget):
     """
 
     page_changed = Signal(str)
+    datalog_page_created = Signal(object)
 
     def __init__(self, n6705c_top=None, instrument_manager=None,
                  ui_action_registry=None, standalone=True, parent=None):
@@ -581,7 +656,7 @@ class N6705CSuiteWindow(QWidget):
         root_layout.setSpacing(0)
 
         self._title_bar = _SuiteTitleBar(
-            [(key, text) for key, text, _cls in _SUITE_PAGES],
+            [(key, text) for key, text, _loader, _eager in _SUITE_PAGES],
             standalone=standalone, parent=self,
         )
         self._title_bar.page_switch_requested.connect(self.switch_page)
@@ -613,14 +688,24 @@ class N6705CSuiteWindow(QWidget):
         root_layout.addWidget(self._stack, 1)
 
         self._pages = {}
-        for key, _text, page_cls in _SUITE_PAGES:
-            page = page_cls(
-                n6705c_top=self._top,
-                instrument_manager=self._instrument_manager,
-                ui_action_registry=self._ui_action_registry,
-            )
-            self._pages[key] = page
-            self._stack.addWidget(page)
+        self._page_loaders = {}
+        self._placeholders = {}
+        for key, _text, loader, eager in _SUITE_PAGES:
+            self._page_loaders[key] = loader
+            if eager:
+                page_cls = loader()
+                page = page_cls(
+                    n6705c_top=self._top,
+                    instrument_manager=self._instrument_manager,
+                    ui_action_registry=self._ui_action_registry,
+                )
+                self._pages[key] = page
+                self._stack.addWidget(page)
+            else:
+                placeholder = QWidget(self._stack)
+                self._pages[key] = None
+                self._placeholders[key] = placeholder
+                self._stack.addWidget(placeholder)
 
         first_key = _SUITE_PAGES[0][0]
         self._stack.setCurrentWidget(self._pages[first_key])
@@ -632,6 +717,50 @@ class N6705CSuiteWindow(QWidget):
         if datalog is not None:
             datalog.labels_panel_toggled.connect(self._on_datalog_labels_toggled)
         self._sync_labels_button()
+
+        if standalone and self._instrument_manager is not None:
+            QTimer.singleShot(
+                50,
+                lambda: trigger_default_power_auto_connect(self._instrument_manager),
+            )
+
+    def ensure_page(self, key):
+        """按需构建懒加载子页并替换栈内占位符（幂等）。"""
+        if key not in self._page_loaders:
+            return None
+        existing = self._pages.get(key)
+        if existing is not None:
+            return existing
+        page_cls = self._page_loaders[key]()
+        page = page_cls(
+            n6705c_top=self._top,
+            instrument_manager=self._instrument_manager,
+            ui_action_registry=self._ui_action_registry,
+        )
+        placeholder = self._placeholders.pop(key, None)
+        if placeholder is not None:
+            idx = self._stack.indexOf(placeholder)
+            was_current = self._stack.currentWidget() is placeholder
+            self._stack.removeWidget(placeholder)
+            placeholder.deleteLater()
+            if idx >= 0:
+                self._stack.insertWidget(idx, page)
+            else:
+                self._stack.addWidget(page)
+            if was_current:
+                self._stack.setCurrentWidget(page)
+        else:
+            self._stack.addWidget(page)
+        self._pages[key] = page
+        if key == "datalog":
+            page.labels_panel_toggled.connect(self._on_datalog_labels_toggled)
+            if hasattr(page, "_sync_from_top"):
+                page._sync_from_top()
+            self.datalog_page_created.emit(page)
+        return page
+
+    def ensure_datalog_page(self):
+        return self.ensure_page("datalog")
 
     # ---- 页面访问 ----
     def page(self, key):
@@ -647,7 +776,7 @@ class N6705CSuiteWindow(QWidget):
 
     # ---- 页面切换 ----
     def switch_page(self, key):
-        page = self._pages.get(key)
+        page = self.ensure_page(key)
         if page is None:
             logger.warning("未知套件页面 key: %s", key)
             return
@@ -730,6 +859,8 @@ class N6705CSuiteWindow(QWidget):
         # QStackedWidget 非当前页不可见、close() 不会派发事件，故用 sendEvent；
         # 嵌入态 isWindow()=False，datalog 的几何记忆保存会空转，不污染独立运行记忆
         for page in self._pages.values():
+            if page is None:
+                continue
             try:
                 QCoreApplication.sendEvent(page, QCloseEvent())
             except Exception:

@@ -13,7 +13,6 @@ if __name__ == "__main__" and __package__ in (None, ""):
         sys.path.insert(0, _PROJECT_ROOT)
 
 from resource_path import get_resource_base
-from resource_path import get_resource_base
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
     QLabel, QFrame, QSizePolicy, QMessageBox
@@ -22,9 +21,6 @@ from PySide6.QtCore import Qt, QTimer, Signal, QThread, QObject, QRectF
 from PySide6.QtGui import QIcon, QPainter
 from PySide6.QtSvg import QSvgRenderer
 
-from instruments.factory import (
-    create_power_analyzer, get_power_analyzer_idn, get_power_analyzer_model,
-)
 from core.instruments.address_presets import get_address_preset
 from ui.widgets.dark_combobox import DarkComboBox
 from ui.widgets.button import SpinningSearchButton, update_connect_button_state
@@ -485,6 +481,7 @@ class N6705CConnectionMixin:
             if title_label is not None:
                 if connected:
                     try:
+                        from instruments.factory import get_power_analyzer_model
                         model = get_power_analyzer_model(inst)
                     except Exception:
                         model = ""
@@ -621,6 +618,9 @@ class N6705CConnectionMixin:
 
     def _on_n6705c_connect(self):
         if DEBUG_MOCK:
+            from instruments.factory import (
+                create_power_analyzer, get_power_analyzer_idn, get_power_analyzer_model,
+            )
             device_address = self.visa_resource_combo.currentText()
             self.n6705c = create_power_analyzer(device_address, analyzer_type="auto")
             idn = get_power_analyzer_idn(self.n6705c)
@@ -663,6 +663,9 @@ class N6705CConnectionMixin:
         self.connect_btn.setEnabled(False)
 
         try:
+            from instruments.factory import (
+                create_power_analyzer, get_power_analyzer_idn, get_power_analyzer_model,
+            )
             self.n6705c = create_power_analyzer(device_address, analyzer_type="auto")
             idn = get_power_analyzer_idn(self.n6705c)
             model = get_power_analyzer_model(self.n6705c)

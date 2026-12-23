@@ -4,11 +4,36 @@
 VISA 仪器控制
 """
 
-import pyvisa as visa
+import threading
 from instruments.base.instrument_base import InstrumentBase
 from log_config import get_logger
 
 logger = get_logger(__name__)
+
+_PYVISA_PATCH_LOCK = threading.Lock()
+_PYVISA_PATCHED = False
+
+
+def ensure_pyvisa_patched():
+    """按需导入 pyvisa 并为 ResourceManager.__del__ 打退出防崩补丁（幂等、线程安全）。"""
+    global _PYVISA_PATCHED
+    import pyvisa
+
+    if _PYVISA_PATCHED:
+        return pyvisa
+    with _PYVISA_PATCH_LOCK:
+        if not _PYVISA_PATCHED:
+            _original_rm_del = pyvisa.ResourceManager.__del__
+
+            def _safe_rm_del(self):
+                try:
+                    _original_rm_del(self)
+                except Exception:
+                    pass
+
+            pyvisa.ResourceManager.__del__ = _safe_rm_del
+            _PYVISA_PATCHED = True
+    return pyvisa
 
 
 class VisaInstrument(InstrumentBase):
@@ -23,6 +48,7 @@ class VisaInstrument(InstrumentBase):
         """扫描可用的 VISA 设备"""
         try:
             # rm 禁 close()（IVI 后端 RM 进程级共享，close 误杀其它仪器，03 §43）
+            visa = ensure_pyvisa_patched()
             self.rm = visa.ResourceManager()
             devices = self.rm.list_resources()
             logger.debug("VISA scan found %d device(s): %s", len(devices), devices)
@@ -36,6 +62,7 @@ class VisaInstrument(InstrumentBase):
         try:
             logger.debug("Connecting to VISA device: %s", device_address)
             if not self.rm:
+                visa = ensure_pyvisa_patched()
                 self.rm = visa.ResourceManager()
             
             self.instrument = self.rm.open_resource(device_address)

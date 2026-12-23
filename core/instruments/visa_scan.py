@@ -6,9 +6,9 @@ UI 连接 Mixin 的 Search 按钮统一经本模块后台扫描，UI 层禁止�
 见 core/AGENTS.md 局部坑点），禁止改为线程池并发。
 """
 
-import pyvisa
 from PySide6.QtCore import QObject, Signal
 
+from instruments.base.visa_instrument import ensure_pyvisa_patched
 from log_config import get_logger
 
 logger = get_logger(__name__)
@@ -24,6 +24,7 @@ def discover_visa_by_idn(keywords, timeout_ms=2000):
     rm = None
     matched = []
     try:
+        pyvisa = ensure_pyvisa_patched()
         rm = pyvisa.ResourceManager()
         all_resources = list(rm.list_resources()) or []
         for dev in all_resources:

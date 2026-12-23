@@ -10,8 +10,10 @@ from instruments.digitMultimeter.keysight.keysight_34461A import Keysight34461A
 from instruments.MCU_IO.YD_RP2040 import PicoGPIO
 from instruments.MCU_IO.ch9114f import CH9114F
 from instruments.wirelessConnectivityTester.rohde_schwarz import CMW270, CMW500
-from instruments.base.visa_instrument import VisaInstrument
+from instruments.base.visa_instrument import VisaInstrument, ensure_pyvisa_patched
 from log_config import get_logger
+
+ensure_pyvisa_patched()
 
 logger = get_logger(__name__)
 

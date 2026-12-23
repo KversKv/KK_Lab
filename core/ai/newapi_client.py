@@ -12,13 +12,24 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass, field
-from typing import Any, Callable
-
-import httpx
+from typing import Any, Callable, TYPE_CHECKING
 
 from log_config import get_logger
 
+if TYPE_CHECKING:
+    import httpx
+
 logger = get_logger(__name__)
+
+_HTTPX = None
+
+
+def _get_httpx():
+    global _HTTPX
+    if _HTTPX is None:
+        import httpx as _httpx
+        _HTTPX = _httpx
+    return _HTTPX
 
 _MIN_MAX_TOKENS = 1024
 
@@ -54,7 +65,7 @@ class NewAPIClient:
         """
         connect = min(10.0, self._timeout) if self._timeout > 0 else 10.0
         read = self._timeout if self._timeout > 0 else None
-        return httpx.Timeout(read, connect=connect, write=connect, pool=connect)
+        return _get_httpx().Timeout(read, connect=connect, write=connect, pool=connect)
 
     def _headers(self) -> dict[str, str]:
         return {
@@ -99,6 +110,7 @@ class NewAPIClient:
         if cancel_check and cancel_check():
             raise AIClientError("已取消")
 
+        httpx = _get_httpx()
         start = time.monotonic()
         try:
             with httpx.Client(
@@ -178,6 +190,7 @@ class NewAPIClient:
         resp_model = model
         usage: dict[str, Any] | None = None
 
+        httpx = _get_httpx()
         start = time.monotonic()
         try:
             with httpx.Client(
@@ -337,6 +350,7 @@ class NewAPIClient:
         if not self._api_key:
             raise AIClientError("未配置 API Key")
         url = f"{self._base_url}/models"
+        httpx = _get_httpx()
         try:
             with httpx.Client(
                 trust_env=False, timeout=self._timeout_config(stream=False)

@@ -2,7 +2,6 @@
 
 from PySide6.QtCore import QEventLoop, Qt, QTimer
 
-from core.ai.actions.registry import ToolFilterContext
 from core.ai.log_ring import get_log_ring
 from core.ai.page_contract import (
     CAP_APPLY_CONFIG,
@@ -37,7 +36,8 @@ class MainWindowAiMixin:
         from core.ai.actions import ActionDeps, build_action_system
 
         # §5b：UI 动作注册表（页面声明式白名单，供 list_ui_actions/ui_invoke）
-        self._ui_action_registry = UIActionRegistry()
+        if getattr(self, "_ui_action_registry", None) is None:
+            self._ui_action_registry = UIActionRegistry()
 
         deps = ActionDeps(
             instrument_manager=self.instrument_manager,
@@ -550,6 +550,8 @@ class MainWindowAiMixin:
         return self._get_current_help_key()
 
     def _get_ai_tool_filter_context(self):
+        from core.ai.actions.registry import ToolFilterContext
+
         connected_types = {
             str(snapshot.instrument_type)
             for snapshot in self.instrument_manager.sessions()

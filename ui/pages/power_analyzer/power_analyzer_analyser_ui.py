@@ -22,13 +22,11 @@ from PySide6.QtCore import Qt, QTimer, Signal, QObject, QThread, QSize
 from PySide6.QtGui import QFont, QPainter, QColor, QPixmap, QIcon
 from PySide6.QtSvg import QSvgRenderer
 
-from instruments.factory import create_power_analyzer, get_power_analyzer_idn
 from debug_config import DEBUG_MOCK
 from core.ai.ui_action_registry import UIActionSpec
 from log_config import get_logger
 from ui.theme import FONT_MONO
 from ui.utils.icon_utils import tinted_svg_icon
-from core.n6705c import SearchThread as _SearchThread
 from core.instruments.address_presets import get_address_preset
 from ui.pages.power_analyzer.widgets import (
     ChannelTabBar, SlideToggle, RoundedFrame, _ZAP_ICON_PATH,
@@ -89,6 +87,8 @@ class _ConnectWorker(QObject):
         self._resource = resource
 
     def run(self):
+        from instruments.factory import create_power_analyzer, get_power_analyzer_idn
+
         instance = None
         try:
             instance = create_power_analyzer(self._resource, analyzer_type="auto")
@@ -156,9 +156,9 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
 
         self._search_threads = {}
 
-        self._apply_channel_theme(self.current_device, self.current_channel)
+        # _rebuild_dynamic_sections 末尾已包含 _apply_channel_theme 与
+        # _update_ui_connection_state，无需在前后重复触发
         self._rebuild_dynamic_sections()
-        self._update_ui_connection_state("A", False)
 
         if self._top:
             self._sync_from_top()
@@ -179,11 +179,6 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         self._dynamic_cfg_keys = []
         self._bind_config_memory()
         self._config_memory.restore()
-        self._apply_dynamic_channel_constraints()
-        self._update_ui_connection_state(
-            self.current_device,
-            self.devices[self.current_device]["is_connected"],
-        )
         self._refresh_current_channel_once()
 
     def _bind_config_memory(self):
@@ -503,6 +498,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
     def _sync_from_top(self):
         if not self._top:
             return
+        state_changed = False
         for label, attr_suffix in [("A", "a"), ("B", "b")]:
             n6705c = getattr(self._top, f"n6705c_{attr_suffix}", None)
             is_conn = getattr(self._top, f"is_connected_{attr_suffix}", False)
@@ -510,6 +506,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             model = getattr(self._top, f"model_{attr_suffix}", "") or "Power Supply"
             w = self.conn_widgets[label]
             if is_conn and n6705c:
+                state_changed = True
                 self.devices[label]["n6705c"] = n6705c
                 self.devices[label]["is_connected"] = True
                 w["status"].setText(f"\u25cf Connected: {model}")
@@ -521,13 +518,15 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
                 self._update_ui_connection_state(label, True)
             else:
                 if self.devices[label]["is_connected"]:
+                    state_changed = True
                     self.devices[label]["n6705c"] = None
                     self.devices[label]["is_connected"] = False
                     w["status"].setText("\u25cf Disconnected")
                     w["status"].setStyleSheet("color: #8ea6cf; font-weight:bold;")
                     update_connect_button_state(w["connect_btn"], connected=False)
                     self._update_ui_connection_state(label, False)
-        self._rebuild_dynamic_sections()
+        if state_changed or self._prev_dual_mode is None:
+            self._rebuild_dynamic_sections()
         if self.devices[self.current_device]["is_connected"]:
             self._start_channel_sync()
             self._refresh_current_channel_once()
@@ -1850,6 +1849,8 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         if DEBUG_MOCK:
             QTimer.singleShot(600, lambda: self._on_search_finished(label, ["MOCK::N6705C"]))
             return
+
+        from core.n6705c import SearchThread as _SearchThread
 
         thread = _SearchThread(label, self)
         thread.search_result.connect(self._on_search_finished)

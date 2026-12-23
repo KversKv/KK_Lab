@@ -4,8 +4,10 @@
 主窗口界面
 """
 
+import importlib
 import os
 import sys
+import threading
 import time
 from resource_path import get_resource_base
 
@@ -92,37 +94,23 @@ if sys.platform == "win32":
     _DWMWCP_ROUND = 2
     _WINDOW_BORDER_COLOR = 0x00403420  # COLORREF 0x00BBGGRR -> 边框 #203440
 from PySide6.QtGui import QPalette, QColor, QFont, QPixmap
-from ui.pages.oscilloscope.oscilloscope_base_ui import OscilloscopeBaseUI
-from ui.pages.power_analyzer.power_analyzer_suite_ui import N6705CSuiteWindow
+from ui.pages.power_analyzer.power_analyzer_suite_ui import (
+    N6705CSuiteWindow,
+    trigger_default_power_auto_connect,
+)
 from ui.pages.power_analyzer.power_analyzer_top import N6705CTop
 from ui.pages.oscilloscope.mso64b_top import MSO64BTop
-from ui.pages.pmu_test.pmu_test_ui import PMUTestUI
-from ui.pages.chamber.chamber_control_ui import ChamberControlUI
-from ui.pages.consumption_test.consumption_test_wrapper import ConsumptionTestWrapper
-from ui.pages.charger_test.charger_test_ui import ChargerTestUI
-from ui.pages.module_test.module_test_ui import ModuleTestUI
-from ui.pages.orchestrator.orchestrator_ui import OrchestratorUI
-from ui.pages.vmin_hunter.vmin_hunter_container import VminHunterContainerUI
-from ui.pages.pmu.pmu_1811 import Pmu1811UI
-from ui.pages.pmu.pmu_1860_ui import Pmu1860UI
-from ui.pages.gpio.gpio_control_ui import GpioControlUI
-from ui.modules.serialCom_module.serialCom_module_frame import SerialComMixin
-from ui.modules.mcu_io_module_frame import McuIoConnectionMixin
-from ui.modules.IIC_Module.i2c_mixin import I2cMixin
-from ui.modules.IIC_Module.i2c_styles import _I2C_DARK_STYLE
-from ui.modules.execution_logs_module_frame import ExecutionLogsFrame
 from core.test_manager import TestManager
 from core.instruments import InstrumentManager, InstrumentSpec, ConnectionHub
-from instruments.base.visa_instrument import VisaInstrument
+from instruments.base.visa_instrument import VisaInstrument, ensure_pyvisa_patched
 from ui.styles import SCROLLBAR_STYLE
 from ui.nav_controller import NavController, SIDEBAR_COLLAPSED_WIDTH
 from ui.instrument_status import InstrumentStatusPanel
 from ui.app_top_bar import AppTopBar
 from ui.widgets.toast_notification import ToastNotification
-from ui.ai.ai_assist_panel import AIAssistPanel
 from ui.ai.panel_state import load_panel_state, save_panel_state, clamp_width
 from core.ai.config import AISettings
-from core.ai.ai_service import AIService
+from core.ai.ui_action_registry import UIActionRegistry
 from ui.cleanup_mixin import CleanupMixin
 from ui.main_window_ai_mixin import MainWindowAiMixin
 from ui.standalone import resize_and_center_window
@@ -132,6 +120,26 @@ from debug_config import DEBUG_MOCK
 
 logger = get_logger(__name__)
 
+# 方案 A 后台静默预导入的模块队列（首帧落屏后由守护线程逐一导入，不阻塞首页）
+_BG_PRELOAD_OTHER_MODULES = (
+    "ui.pages.oscilloscope.oscilloscope_base_ui",
+    "ui.pages.pmu_test.pmu_test_ui",
+    "ui.pages.module_test.module_test_ui",
+    "ui.pages.consumption_test.consumption_test_wrapper",
+    "ui.pages.charger_test.charger_test_ui",
+    "ui.pages.orchestrator.orchestrator_ui",
+    "ui.pages.vmin_hunter.vmin_hunter_container",
+    "ui.pages.chamber.chamber_control_ui",
+    "ui.pages.pmu.pmu_1811",
+    "ui.pages.pmu.pmu_1860_ui",
+    "ui.pages.gpio.gpio_control_ui",
+    "ui.modules.serialCom_module.serialCom_module_frame",
+    "ui.modules.mcu_io_module_frame",
+    "ui.modules.IIC_Module.i2c_mixin",
+    "ui.modules.IIC_Module.i2c_styles",
+    "ui.modules.execution_logs_module_frame",
+)
+
 # 紧凑（最小）视图窗口尺寸：仅容纳 Quick Setup 面板（双设备列收紧后 ~590 + 页边距）
 _COMPACT_VIEW_SIZE = (600, 200)
 
@@ -139,178 +147,211 @@ _COMPACT_VIEW_SIZE = (600, 200)
 # 可放的底线；低于 640 高时 left_nav 三段式（Logo/滚动区/状态面板）无法保证可读。
 _MIN_WINDOW_SIZE = (966, 640)
 
-
-class _KKSerialsPage(SerialComMixin, QWidget):
-    serial_connection_changed = Signal(bool)
-    serial_data_received = Signal(bytes)
-
-    def __init__(self, parent=None):
-        QWidget.__init__(self, parent)
-        from ui.modules.serialCom_module.serialCom_module_frame import MODE_FULL
-        self.init_serial_connection(mode=MODE_FULL, prefix="KKSerials")
-        self.setStyleSheet("""
-            QWidget {
-                background-color: #020817;
-                color: #dbe7ff;
-            }
-            QLabel {
-                background-color: transparent;
-                color: #dbe7ff;
-                border: none;
-            }
-            QLabel#statusOk {
-                color: #15d1a3;
-                font-weight: 600;
-                background-color: transparent;
-            }
-            QLabel#statusWarn {
-                color: #ffb84d;
-                font-weight: 600;
-                background-color: transparent;
-            }
-            QLabel#statusErr {
-                color: #ff5e7a;
-                font-weight: 600;
-                background-color: transparent;
-            }
-        """)
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        self.complete_serialComWidget(root)
-        self._sc_on_refresh()
-        self._sc_append_system("[INFO] KK Serials 已初始化")
-
-    def append_log(self, msg):
-        self._sc_append_system(msg)
+_KK_SERIALS_PAGE_CLS = None
+_I2C_CONTROL_PAGE_CLS = None
+_COLLECTION_PAGE_CLS = None
 
 
-class _I2cControlPage(I2cMixin, QWidget):
-    def __init__(self, parent=None):
-        QWidget.__init__(self, parent)
-        self.init_i2c()
-        self.setStyleSheet(_I2C_DARK_STYLE)
-        root = QVBoxLayout(self)
-        root.setContentsMargins(0, 0, 0, 0)
-        root.setSpacing(0)
-        self.build_i2c_widgets(root)
-        self.bind_i2c_signals()
-
-    def closeEvent(self, event):
-        try:
-            self.close_i2c()
-        except Exception:
-            logger.error("I2C close failed", exc_info=True)
-        super().closeEvent(event)
-
-
-class _CollectionPage(McuIoConnectionMixin, QWidget):
-    def __init__(self, parent=None, instrument_manager=None):
-        QWidget.__init__(self, parent)
-        self.init_mcu_io_connection(instrument_manager=instrument_manager)
-        self.setStyleSheet("""
-            QWidget {
-                background-color: #020817;
-                color: #dbe7ff;
-            }
-            QLabel {
-                background-color: transparent;
-                color: #dbe7ff;
-                border: none;
-            }
-            QLabel#statusOk {
-                color: #15d1a3;
-                font-weight: 600;
-                background-color: transparent;
-            }
-            QLabel#statusWarn {
-                color: #ffb84d;
-                font-weight: 600;
-                background-color: transparent;
-            }
-            QLabel#statusErr {
-                color: #ff5e7a;
-                font-weight: 600;
-                background-color: transparent;
-            }
-        """)
-
-        root = QVBoxLayout(self)
-        root.setContentsMargins(16, 16, 16, 16)
-        root.setSpacing(8)
-
-        body_layout = QVBoxLayout()
-        body_layout.setContentsMargins(0, 0, 0, 0)
-        body_layout.setSpacing(8)
-
-        title_row = QHBoxLayout()
-        title_row.setSpacing(8)
-        self.mcu_io_title_label = QLabel("MCU IO (CH9114F)")
-        self.mcu_io_title_label.setStyleSheet("font-size: 15px; font-weight: 700;")
-        title_row.addWidget(self.mcu_io_title_label)
-        title_row.addStretch(1)
-        body_layout.addLayout(title_row)
-
-        panel = QFrame()
-        panel.setStyleSheet(
-            "QFrame { background-color: #060f24; border: 1px solid #17345f;"
-            " border-radius: 8px; }"
-        )
-        panel.setMaximumWidth(380)
-        panel_layout = QVBoxLayout(panel)
-        panel_layout.setContentsMargins(12, 12, 12, 12)
-        panel_layout.setSpacing(6)
-        self.build_mcu_io_connection_widgets(panel_layout, title_row=title_row)
-
-        content_row = QHBoxLayout()
-        content_row.addWidget(panel, 0, Qt.AlignTop)
-        content_row.addStretch(1)
-        body_layout.addLayout(content_row)
-        body_layout.addStretch(1)
-
-        body_widget = QWidget()
-        body_widget.setStyleSheet("background: transparent; border: none;")
-        body_widget.setLayout(body_layout)
-
-        self.execution_logs = ExecutionLogsFrame(
-            title="MCU IO Logs", show_progress=False
+def _build_kk_serials_page(parent=None):
+    global _KK_SERIALS_PAGE_CLS
+    if _KK_SERIALS_PAGE_CLS is None:
+        from ui.modules.serialCom_module.serialCom_module_frame import (
+            MODE_FULL,
+            SerialComMixin,
         )
 
-        splitter = QSplitter(Qt.Vertical)
-        splitter.setObjectName("mcuIoContentSplitter")
-        splitter.setHandleWidth(4)
-        splitter.setStyleSheet("""
-            QSplitter#mcuIoContentSplitter {
-                border: none;
-                border-radius: 0px;
-            }
-            QSplitter::handle { background-color: transparent; }
-            QSplitter::handle:hover { background-color: #18284d; }
-            QSplitter::handle:pressed { background-color: #5b7cff; }
-        """)
-        splitter.addWidget(body_widget)
-        splitter.addWidget(self.execution_logs)
-        splitter.setStretchFactor(0, 1)
-        splitter.setStretchFactor(1, 0)
-        splitter.setCollapsible(0, False)
-        splitter.setCollapsible(1, False)
-        splitter.setSizes([600, 140])
+        class _KKSerialsPage(SerialComMixin, QWidget):
+            serial_connection_changed = Signal(bool)
+            serial_data_received = Signal(bytes)
 
-        root.addWidget(splitter, 1)
+            def __init__(self, p=None):
+                QWidget.__init__(self, p)
+                self.init_serial_connection(mode=MODE_FULL, prefix="KKSerials")
+                self.setStyleSheet("""
+                    QWidget {
+                        background-color: #020817;
+                        color: #dbe7ff;
+                    }
+                    QLabel {
+                        background-color: transparent;
+                        color: #dbe7ff;
+                        border: none;
+                    }
+                    QLabel#statusOk {
+                        color: #15d1a3;
+                        font-weight: 600;
+                        background-color: transparent;
+                    }
+                    QLabel#statusWarn {
+                        color: #ffb84d;
+                        font-weight: 600;
+                        background-color: transparent;
+                    }
+                    QLabel#statusErr {
+                        color: #ff5e7a;
+                        font-weight: 600;
+                        background-color: transparent;
+                    }
+                """)
+                root = QVBoxLayout(self)
+                root.setContentsMargins(0, 0, 0, 0)
+                self.complete_serialComWidget(root)
+                self._sc_on_refresh()
+                self._sc_append_system("[INFO] KK Serials 已初始化")
 
-        self.bind_mcu_io_signals()
+            def append_log(self, msg):
+                self._sc_append_system(msg)
 
-    def append_log(self, msg):
-        self.execution_logs.append_log(msg)
+        _KK_SERIALS_PAGE_CLS = _KKSerialsPage
+    return _KK_SERIALS_PAGE_CLS(parent)
 
-    def _on_mcu_io_type_changed_extra(self):
-        # MCU 类型切换时同步页面标题
-        mcu_type = self._current_mcu_io_type()
-        label = "YD-RP2040" if mcu_type == "yd_rp2040" else "CH9114F"
-        if hasattr(self, "mcu_io_title_label"):
-            self.mcu_io_title_label.setText(f"MCU IO ({label})")
+
+def _build_i2c_control_page(parent=None):
+    global _I2C_CONTROL_PAGE_CLS
+    if _I2C_CONTROL_PAGE_CLS is None:
+        from ui.modules.IIC_Module.i2c_mixin import I2cMixin
+        from ui.modules.IIC_Module.i2c_styles import _I2C_DARK_STYLE
+
+        class _I2cControlPage(I2cMixin, QWidget):
+            def __init__(self, p=None):
+                QWidget.__init__(self, p)
+                self.init_i2c()
+                self.setStyleSheet(_I2C_DARK_STYLE)
+                root = QVBoxLayout(self)
+                root.setContentsMargins(0, 0, 0, 0)
+                root.setSpacing(0)
+                self.build_i2c_widgets(root)
+                self.bind_i2c_signals()
+
+            def closeEvent(self, event):
+                try:
+                    self.close_i2c()
+                except Exception:
+                    logger.error("I2C close failed", exc_info=True)
+                super().closeEvent(event)
+
+        _I2C_CONTROL_PAGE_CLS = _I2cControlPage
+    return _I2C_CONTROL_PAGE_CLS(parent)
+
+
+def _build_collection_page(parent=None, instrument_manager=None):
+    global _COLLECTION_PAGE_CLS
+    if _COLLECTION_PAGE_CLS is None:
+        from ui.modules.execution_logs_module_frame import ExecutionLogsFrame
+        from ui.modules.mcu_io_module_frame import McuIoConnectionMixin
+
+        class _CollectionPage(McuIoConnectionMixin, QWidget):
+            def __init__(self, p=None, instrument_manager=None):
+                QWidget.__init__(self, p)
+                self.init_mcu_io_connection(instrument_manager=instrument_manager)
+                self.setStyleSheet("""
+                    QWidget {
+                        background-color: #020817;
+                        color: #dbe7ff;
+                    }
+                    QLabel {
+                        background-color: transparent;
+                        color: #dbe7ff;
+                        border: none;
+                    }
+                    QLabel#statusOk {
+                        color: #15d1a3;
+                        font-weight: 600;
+                        background-color: transparent;
+                    }
+                    QLabel#statusWarn {
+                        color: #ffb84d;
+                        font-weight: 600;
+                        background-color: transparent;
+                    }
+                    QLabel#statusErr {
+                        color: #ff5e7a;
+                        font-weight: 600;
+                        background-color: transparent;
+                    }
+                """)
+
+                root = QVBoxLayout(self)
+                root.setContentsMargins(16, 16, 16, 16)
+                root.setSpacing(8)
+
+                body_layout = QVBoxLayout()
+                body_layout.setContentsMargins(0, 0, 0, 0)
+                body_layout.setSpacing(8)
+
+                title_row = QHBoxLayout()
+                title_row.setSpacing(8)
+                self.mcu_io_title_label = QLabel("MCU IO (CH9114F)")
+                self.mcu_io_title_label.setStyleSheet("font-size: 15px; font-weight: 700;")
+                title_row.addWidget(self.mcu_io_title_label)
+                title_row.addStretch(1)
+                body_layout.addLayout(title_row)
+
+                panel = QFrame()
+                panel.setStyleSheet(
+                    "QFrame { background-color: #060f24; border: 1px solid #17345f;"
+                    " border-radius: 8px; }"
+                )
+                panel.setMaximumWidth(380)
+                panel_layout = QVBoxLayout(panel)
+                panel_layout.setContentsMargins(12, 12, 12, 12)
+                panel_layout.setSpacing(6)
+                self.build_mcu_io_connection_widgets(panel_layout, title_row=title_row)
+
+                content_row = QHBoxLayout()
+                content_row.addWidget(panel, 0, Qt.AlignTop)
+                content_row.addStretch(1)
+                body_layout.addLayout(content_row)
+                body_layout.addStretch(1)
+
+                body_widget = QWidget()
+                body_widget.setStyleSheet("background: transparent; border: none;")
+                body_widget.setLayout(body_layout)
+
+                self.execution_logs = ExecutionLogsFrame(
+                    title="MCU IO Logs", show_progress=False
+                )
+
+                splitter = QSplitter(Qt.Vertical)
+                splitter.setObjectName("mcuIoContentSplitter")
+                splitter.setHandleWidth(4)
+                splitter.setStyleSheet("""
+                    QSplitter#mcuIoContentSplitter {
+                        border: none;
+                        border-radius: 0px;
+                    }
+                    QSplitter::handle { background-color: transparent; }
+                    QSplitter::handle:hover { background-color: #18284d; }
+                    QSplitter::handle:pressed { background-color: #5b7cff; }
+                """)
+                splitter.addWidget(body_widget)
+                splitter.addWidget(self.execution_logs)
+                splitter.setStretchFactor(0, 1)
+                splitter.setStretchFactor(1, 0)
+                splitter.setCollapsible(0, False)
+                splitter.setCollapsible(1, False)
+                splitter.setSizes([600, 140])
+
+                root.addWidget(splitter, 1)
+
+                self.bind_mcu_io_signals()
+
+            def append_log(self, msg):
+                self.execution_logs.append_log(msg)
+
+            def _on_mcu_io_type_changed_extra(self):
+                mcu_type = self._current_mcu_io_type()
+                label = "YD-RP2040" if mcu_type == "yd_rp2040" else "CH9114F"
+                if hasattr(self, "mcu_io_title_label"):
+                    self.mcu_io_title_label.setText(f"MCU IO ({label})")
+
+        _COLLECTION_PAGE_CLS = _CollectionPage
+    return _COLLECTION_PAGE_CLS(parent, instrument_manager=instrument_manager)
 
 
 class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
+    _preload_datalog_ready = Signal()
+    _preload_ai_ready = Signal()
 
     def __init__(self, with_ai: bool = True):
         super().__init__()
@@ -400,22 +441,23 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self.status_panel = InstrumentStatusPanel(self)
         _init_tick("NavController/InstrumentStatusPanel")
 
+        self._closing = False
+        self._preload_started = False
+        self._preload_stop_event = threading.Event()
+        self._preload_thread = None
+        self._ui_action_registry = UIActionRegistry() if self.with_ai else None
+
         if self.with_ai:
             self.ai_settings = AISettings.load()
-            self.ai_service = AIService(
-                self.ai_settings,
-                page_key_getter=self._get_ai_page_key,
-                parent=self,
-            )
-            self.ai_service.set_serial_status_getter(self._get_ai_serial_status)
-            self.ai_service.set_execution_logs_getter(self._get_ai_execution_logs)
         else:
             self.ai_settings = None
-            self.ai_service = None
-        _init_tick("AISettings/AIService")
+        self.ai_service = None
+        _init_tick("AISettings")
         self.ai_panel = None
         self.outer_splitter = None
         self._ai_panel_resize_in_progress = False
+        self._ai_panel_open_initial = False
+        self._ai_panel_width = 360
 
         self._setup_style()
         _init_tick("_setup_style")
@@ -430,6 +472,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self.nav.create_submenus()
         _init_tick("nav.create_submenus")
         self._connect_signals()
+        self._preload_datalog_ready.connect(self._on_preload_datalog_ready)
+        self._preload_ai_ready.connect(self._on_preload_ai_ready)
         _init_tick("_connect_signals")
 
     def _setup_style(self):
@@ -580,6 +624,30 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
                         label, now - _cmc_last[0], now - _cmc_t0)
             _cmc_last[0] = now
 
+        # 先搭主窗顶栏与容器骨架并挂入 MainWindow，最后再装入首页内容：
+        # 避免把数百个子控件的首页树逐层 reparent 4 次引发整树级联 QSS 重算与 polish。
+        self.top_bar = AppTopBar(self)
+        _cmc_tick("AppTopBar")
+        self.top_bar.compact_view_button.toggled.connect(self._on_compact_view_toggled)
+        self.top_bar.compact_page_requested.connect(self._on_compact_page_requested)
+        self.top_bar.pin_button.toggled.connect(self._on_pin_toggled)
+        self.top_bar.capture_chart_button.clicked.connect(self._on_capture_chart)
+        self.top_bar.labels_button.clicked.connect(self._on_labels_button_toggled)
+        self.main_layout.addWidget(self.top_bar)
+        top_bar_separator = QFrame(self)
+        top_bar_separator.setObjectName("appTopBarBottomSeparator")
+        top_bar_separator.setFixedHeight(1)
+        top_bar_separator.setStyleSheet("""
+            QFrame#appTopBarBottomSeparator {
+                background-color: #2a3140;
+                border: none;
+                border-radius: 0px;
+                margin: 0px;
+                padding: 0px;
+            }
+        """)
+        self.main_layout.addWidget(top_bar_separator)
+
         main_splitter = QSplitter(Qt.Horizontal)
         main_splitter.setObjectName("mainContentSplitter")
         main_splitter.setHandleWidth(0)
@@ -617,9 +685,6 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self.instrument_ui_container = QWidget()
         self.instrument_ui_container_layout = QVBoxLayout(self.instrument_ui_container)
         self.instrument_ui_container_layout.setContentsMargins(0, 0, 0, 0)
-
-        self._create_n6705c_suite_ui()
-        _cmc_tick("_create_n6705c_suite_ui (N6705C首页)")
         self.right_content_layout.addWidget(self.instrument_ui_container)
 
         main_splitter.addWidget(self.right_content)
@@ -657,34 +722,13 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self.left_nav_overlay.show()
         self.left_nav_overlay.raise_()
 
-        self.top_bar = AppTopBar(self)
-        _cmc_tick("AppTopBar")
-        self.top_bar.compact_view_button.toggled.connect(self._on_compact_view_toggled)
-        self.top_bar.compact_page_requested.connect(self._on_compact_page_requested)
-        self.top_bar.pin_button.toggled.connect(self._on_pin_toggled)
-        self.top_bar.capture_chart_button.clicked.connect(self._on_capture_chart)
-        self.top_bar.labels_button.clicked.connect(self._on_labels_button_toggled)
-        self.main_layout.addWidget(self.top_bar)
-        top_bar_separator = QFrame(self)
-        top_bar_separator.setObjectName("appTopBarBottomSeparator")
-        top_bar_separator.setFixedHeight(1)
-        top_bar_separator.setStyleSheet("""
-            QFrame#appTopBarBottomSeparator {
-                background-color: #2a3140;
-                border: none;
-                border-radius: 0px;
-                margin: 0px;
-                padding: 0px;
-            }
-        """)
-        self.main_layout.addWidget(top_bar_separator)
-        # 默认首页（N6705C）装载早于 top_bar 创建，_fade_in_widget 时
-        # top_bar 尚不存在会跳过同步，此处补一次让缩略按钮正确显示
-        self._sync_compact_view_button()
-        self._sync_labels_toggle_button()
-
         self._setup_ai_panel(self.main_content_host)
         _cmc_tick("_setup_ai_panel")
+
+        self._create_n6705c_suite_ui()
+        _cmc_tick("_create_n6705c_suite_ui (N6705C首页)")
+        self._sync_compact_view_button()
+        self._sync_labels_toggle_button()
 
     def _setup_ai_panel(self, content_widget):
         if not self.with_ai:
@@ -714,6 +758,49 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         }
         """)
         outer_splitter.addWidget(content_widget)
+        outer_splitter.setStretchFactor(0, 1)
+        outer_splitter.setChildrenCollapsible(False)
+        outer_splitter.setCollapsible(0, False)
+        self.outer_splitter = outer_splitter
+        self.main_layout.addWidget(outer_splitter)
+
+        panel_open, panel_width = load_panel_state()
+        self._ai_panel_open_initial = bool(panel_open)
+        self._ai_panel_width = clamp_width(panel_width)
+        outer_splitter.splitterMoved.connect(self._on_ai_splitter_moved)
+
+        if not self.ai_settings.enabled:
+            self.top_bar.ai_panel_button.setVisible(False)
+            return
+
+        self.top_bar.ai_panel_button.toggled.connect(self._on_ai_panel_toggled)
+        self._setup_element_picker()
+        # 面板上次为展开态时立即构建以保证首屏一致；折叠态延后至首帧后台预热或首次点击构建
+        if panel_open:
+            self._ensure_ai_panel()
+            self.top_bar.ai_panel_button.setChecked(True)
+            self._apply_ai_panel_visibility(True)
+        else:
+            self.top_bar.ai_panel_button.setChecked(False)
+
+    def _ensure_ai_panel(self):
+        """按需构造 AIService / AIAssistPanel / Action 系统（幂等）。"""
+        if not self.with_ai or self.ai_settings is None or not self.ai_settings.enabled:
+            return None
+        if self.ai_panel is not None:
+            return self.ai_panel
+        if self.ai_service is None:
+            from core.ai.ai_service import AIService
+
+            self.ai_service = AIService(
+                self.ai_settings,
+                page_key_getter=self._get_ai_page_key,
+                parent=self,
+            )
+            self.ai_service.set_serial_status_getter(self._get_ai_serial_status)
+            self.ai_service.set_execution_logs_getter(self._get_ai_execution_logs)
+
+        from ui.ai.ai_assist_panel import AIAssistPanel
 
         self.ai_panel = AIAssistPanel(self.ai_service, parent=self)
         self.ai_panel.request_close.connect(self._on_ai_panel_close_requested)
@@ -721,29 +808,18 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self.ai_panel.pick_requested.connect(self._on_pick_requested)
         self.ai_panel.set_config_apply_callback(self._apply_ai_config_draft)
         self._setup_ai_action_system()
-        outer_splitter.addWidget(self.ai_panel)
-
-        outer_splitter.setStretchFactor(0, 1)
-        outer_splitter.setStretchFactor(1, 0)
-        outer_splitter.setChildrenCollapsible(False)
-        outer_splitter.setCollapsible(0, False)
-        outer_splitter.setCollapsible(1, False)
         self.ai_panel.setMinimumWidth(260)
-        self.outer_splitter = outer_splitter
-        self.main_layout.addWidget(outer_splitter)
-
-        panel_open, panel_width = load_panel_state()
-        self._ai_panel_width = clamp_width(panel_width)
-        outer_splitter.splitterMoved.connect(self._on_ai_splitter_moved)
-
-        if not self.ai_settings.enabled:
-            self.top_bar.ai_panel_button.setVisible(False)
-            self.ai_panel.setVisible(False)
-        else:
-            self.top_bar.ai_panel_button.toggled.connect(self._on_ai_panel_toggled)
-            self.top_bar.ai_panel_button.setChecked(panel_open)
-            self._apply_ai_panel_visibility(panel_open)
-            self._setup_element_picker()
+        self.ai_panel.setVisible(False)
+        if self.outer_splitter is not None:
+            self.outer_splitter.addWidget(self.ai_panel)
+            self.outer_splitter.setStretchFactor(1, 0)
+            self.outer_splitter.setCollapsible(1, False)
+        if self.kk_serials_ui is not None:
+            self._wire_serial_rx_to_ai(self.kk_serials_ui)
+        self.ai_service.set_page_context(self._get_current_help_key())
+        self._update_ai_apply_callbacks()
+        self.ai_panel.refresh_quick_actions()
+        return self.ai_panel
 
     def _setup_element_picker(self):
         from ui.ai.element_picker import ElementPicker
@@ -753,9 +829,10 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         )
 
     def _on_element_picked(self, label, content):
-        if getattr(self, "ai_panel", None) is None:
+        panel = self._ensure_ai_panel()
+        if panel is None:
             return
-        self.ai_panel.attach_picked_context(label, content)
+        panel.attach_picked_context(label, content)
 
     def _on_pick_requested(self):
         if getattr(self, "element_picker", None) is None:
@@ -763,6 +840,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self.element_picker.start()
 
     def _on_ai_panel_open_requested(self):
+        self._ensure_ai_panel()
         button = self.top_bar.ai_panel_button
         if button.isChecked():
             self._apply_ai_panel_visibility(True)
@@ -804,6 +882,10 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             self._set_ai_splitter_width(total, width)
 
     def _apply_ai_panel_visibility(self, visible):
+        if visible:
+            self._ensure_ai_panel()
+        if self.ai_panel is None:
+            return
         self.ai_panel.setVisible(visible)
         if visible:
             total = self.outer_splitter.width() or self.width()
@@ -811,7 +893,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             self._set_ai_splitter_width(total, width)
 
     def _on_ai_splitter_moved(self, _pos, _index):
-        if self._ai_panel_resize_in_progress or not self.ai_panel.isVisible():
+        if self._ai_panel_resize_in_progress or self.ai_panel is None or not self.ai_panel.isVisible():
             return
         sizes = self.outer_splitter.sizes()
         if len(sizes) == 2 and sizes[1] > 0:
@@ -819,6 +901,111 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
     def _on_ai_panel_toggled(self, checked):
         self._apply_ai_panel_visibility(checked)
+
+    # ------------------------------------------------------------------
+    # 方案 A 两阶段后台预热：
+    #   1. 后台守护线程静默导入全部功能页模块（不阻塞首屏操作）；
+    #   2. 主线程空闲预建高频同套件 Datalog 页与折叠态 AI 面板，切页瞬开。
+    # ------------------------------------------------------------------
+    def start_background_preload(self):
+        if self._preload_started or self._closing:
+            return
+        self._preload_started = True
+        if not DEBUG_MOCK:
+            trigger_default_power_auto_connect(self.instrument_manager)
+        self._preload_thread = threading.Thread(
+            target=self._bg_preload_worker,
+            name="KKLabPreloader",
+            daemon=True,
+        )
+        self._preload_thread.start()
+
+    def _bg_preload_worker(self):
+        stop = self._preload_stop_event
+        t0 = time.perf_counter()
+        try:
+            if not stop.is_set():
+                try:
+                    ensure_pyvisa_patched()
+                except Exception:
+                    logger.debug("后台预加载 pyvisa 失败", exc_info=True)
+
+            if not stop.is_set():
+                try:
+                    importlib.import_module("ui.pages.power_analyzer.datalog")
+                    if not stop.is_set():
+                        self._preload_datalog_ready.emit()
+                except Exception:
+                    logger.debug("后台预加载 datalog 模块失败", exc_info=True)
+
+            if (
+                not stop.is_set()
+                and self.with_ai
+                and self.ai_settings is not None
+                and self.ai_settings.enabled
+            ):
+                for mod in (
+                    "core.ai.ai_service",
+                    "core.ai.actions",
+                    "ui.ai.ai_assist_panel",
+                    "httpx",
+                ):
+                    if stop.is_set():
+                        break
+                    try:
+                        importlib.import_module(mod)
+                    except Exception:
+                        logger.debug("后台预加载 %s 失败", mod, exc_info=True)
+                    stop.wait(0.01)
+                if not stop.is_set() and self.ai_panel is None:
+                    self._preload_ai_ready.emit()
+
+            for mod in _BG_PRELOAD_OTHER_MODULES:
+                if stop.is_set():
+                    break
+                try:
+                    importlib.import_module(mod)
+                except Exception:
+                    logger.debug("后台预加载 %s 失败", mod, exc_info=True)
+                stop.wait(0.015)
+        finally:
+            logger.debug(
+                "[PRELOAD] 后台模块预导入完成（stopped=%s, %.3f s）",
+                stop.is_set(),
+                time.perf_counter() - t0,
+            )
+
+    def _on_preload_datalog_ready(self):
+        if self._closing:
+            return
+        QTimer.singleShot(200, self._preload_build_datalog)
+
+    def _preload_build_datalog(self):
+        if self._closing or self.n6705c_suite_ui is None:
+            return
+        if self.n6705c_suite_ui.datalog_page is not None:
+            return
+        try:
+            t0 = time.perf_counter()
+            self.n6705c_suite_ui.ensure_datalog_page()
+            logger.debug("[PRELOAD] 主线程空闲预建 Datalog 完成 (%.3f s)", time.perf_counter() - t0)
+        except Exception:
+            logger.debug("[PRELOAD] 预建 Datalog 失败", exc_info=True)
+
+    def _on_preload_ai_ready(self):
+        if self._closing:
+            return
+        QTimer.singleShot(350, self._preload_build_ai_panel)
+
+    def _preload_build_ai_panel(self):
+        if self._closing or self.ai_panel is not None:
+            return
+        try:
+            t0 = time.perf_counter()
+            self._ensure_ai_panel()
+            logger.debug("[PRELOAD] 主线程空闲预建 AIAssistPanel 完成 (%.3f s)", time.perf_counter() - t0)
+        except Exception:
+            logger.debug("[PRELOAD] 预建 AIAssistPanel 失败", exc_info=True)
 
     def _on_ai_panel_close_requested(self):
         self.top_bar.ai_panel_button.setChecked(False)
@@ -960,19 +1147,30 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
                 standalone=False,
             )
             self.n6705c_suite_ui.page_changed.connect(self._on_suite_page_changed)
+            self.n6705c_suite_ui.datalog_page_created.connect(
+                self._on_suite_datalog_created
+            )
             self.instrument_ui_container_layout.addWidget(self.n6705c_suite_ui)
             # 子页引用：compact / AI 回调 / 截图链 / 功耗更新等既有代码直连
             self.n6705c_analyser_ui = self.n6705c_suite_ui.analyser_page
             self.n6705c_datalog_ui = self.n6705c_suite_ui.datalog_page
-            self.n6705c_datalog_ui.labels_panel_toggled.connect(self._on_datalog_labels_toggled)
-            self.n6705c_analyser_ui._sync_from_top()
-            self.n6705c_datalog_ui._sync_from_top()
+            if self.n6705c_datalog_ui is not None:
+                self.n6705c_datalog_ui.labels_panel_toggled.connect(
+                    self._on_datalog_labels_toggled
+                )
         else:
             self.n6705c_suite_ui.show()
         key = self.n6705c_suite_ui.current_page_key()
         self.current_instrument_ui = "power_analyser" if key == "analyser" else "datalog"
         self.channels = self.n6705c_analyser_ui.channels if hasattr(self.n6705c_analyser_ui, 'channels') else []
         self._fade_in_widget(self.n6705c_suite_ui)
+
+    def _on_suite_datalog_created(self, page):
+        """Datalog 子页懒加载/预建完成时回填引用并接通顶栏 Labels 联动。"""
+        self.n6705c_datalog_ui = page
+        if page is not None:
+            page.labels_panel_toggled.connect(self._on_datalog_labels_toggled)
+        self._sync_labels_toggle_button()
 
     def _on_suite_page_changed(self, key):
         """suite 内 tab 切换：同步页面键（compact 按钮 / AI 上下文 / 帮助页随动）。"""
@@ -992,6 +1190,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         logger.debug("Switching to Oscilloscope UI")
         self._hide_all_instrument_uis()
         if self.oscilloscope_ui is None:
+            from ui.pages.oscilloscope.oscilloscope_base_ui import OscilloscopeBaseUI
+
             self.oscilloscope_ui = OscilloscopeBaseUI(
                 mso64b_top=self.mso64b_top,
                 instrument_manager=self.instrument_manager,
@@ -1008,6 +1208,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         logger.debug("Switching to Thermal Chamber UI")
         self._hide_all_instrument_uis()
         if self.chamber_ui is None:
+            from ui.pages.chamber.chamber_control_ui import ChamberControlUI
+
             self.chamber_ui = ChamberControlUI(
                 instrument_manager=self.instrument_manager,
             )
@@ -1022,6 +1224,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         logger.debug("Switching to PMU Test UI: selected_test=%s", selected_test)
         self._hide_all_instrument_uis()
         if self.pmu_test_ui is None:
+            from ui.pages.pmu_test.pmu_test_ui import PMUTestUI
+
             self.pmu_test_ui = PMUTestUI(
                 n6705c_top=self.n6705c_top,
                 mso64b_top=self.mso64b_top,
@@ -1045,6 +1249,10 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self._hide_all_instrument_uis()
         if self.consumption_test_ui is None:
             try:
+                from ui.pages.consumption_test.consumption_test_wrapper import (
+                    ConsumptionTestWrapper,
+                )
+
                 self.consumption_test_ui = ConsumptionTestWrapper(
                     n6705c_top=self.n6705c_top,
                     instrument_manager=self.instrument_manager,
@@ -1068,6 +1276,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         logger.debug("Switching to Charger Test UI: selected_test=%s", selected_test)
         self._hide_all_instrument_uis()
         if self.charger_test_ui is None:
+            from ui.pages.charger_test.charger_test_ui import ChargerTestUI
+
             self.charger_test_ui = ChargerTestUI(
                 n6705c_top=self.n6705c_top,
                 chamber_ui=self.chamber_ui,
@@ -1089,6 +1299,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         logger.debug("Switching to Module Test UI: selected_test=%s", selected_test)
         self._hide_all_instrument_uis()
         if self.module_test_ui is None:
+            from ui.pages.module_test.module_test_ui import ModuleTestUI
+
             self.module_test_ui = ModuleTestUI(
                 n6705c_top=self.n6705c_top,
                 mso64b_top=self.mso64b_top,
@@ -1111,6 +1323,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         logger.debug("Switching to Orchestrator UI")
         self._hide_all_instrument_uis()
         if self.orchestrator_ui is None:
+            from ui.pages.orchestrator.orchestrator_ui import OrchestratorUI
+
             self.orchestrator_ui = OrchestratorUI(
                 n6705c_top=self.n6705c_top,
                 mso64b_top=self.mso64b_top,
@@ -1138,6 +1352,10 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         logger.debug("Switching to VminHunter UI: selected_test=%s", selected_test)
         self._hide_all_instrument_uis()
         if self.vmin_hunter_ui is None:
+            from ui.pages.vmin_hunter.vmin_hunter_container import (
+                VminHunterContainerUI,
+            )
+
             self.vmin_hunter_ui = VminHunterContainerUI(
                 n6705c_top=self.n6705c_top,
                 instrument_manager=self.instrument_manager,
@@ -1157,7 +1375,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         logger.debug("Switching to KK Serials UI")
         self._hide_all_instrument_uis()
         if self.kk_serials_ui is None:
-            self.kk_serials_ui = _KKSerialsPage()
+            self.kk_serials_ui = _build_kk_serials_page()
             self.instrument_ui_container_layout.addWidget(self.kk_serials_ui)
             self._wire_serial_rx_to_ai(self.kk_serials_ui)
         else:
@@ -1177,7 +1395,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         logger.debug("Switching to Collection (MCU IO) UI")
         self._hide_all_instrument_uis()
         if self.collection_ui is None:
-            self.collection_ui = _CollectionPage(
+            self.collection_ui = _build_collection_page(
                 instrument_manager=self.instrument_manager
             )
             self.instrument_ui_container_layout.addWidget(self.collection_ui)
@@ -1190,7 +1408,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         logger.debug("Switching to IIC Control UI")
         self._hide_all_instrument_uis()
         if self.i2c_control_ui is None:
-            self.i2c_control_ui = _I2cControlPage()
+            self.i2c_control_ui = _build_i2c_control_page()
             self.instrument_ui_container_layout.addWidget(self.i2c_control_ui)
         else:
             self.i2c_control_ui.show()
@@ -1204,6 +1422,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             logger.debug("Switching to PMU 1860 UI")
             self._hide_all_instrument_uis()
             if self.pmu_1860_ui is None:
+                from ui.pages.pmu.pmu_1860_ui import Pmu1860UI
+
                 self.pmu_1860_ui = Pmu1860UI()
                 self.instrument_ui_container_layout.addWidget(self.pmu_1860_ui)
             else:
@@ -1214,6 +1434,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         logger.debug("Switching to PMU 1811 UI")
         self._hide_all_instrument_uis()
         if self.pmu_1811_ui is None:
+            from ui.pages.pmu.pmu_1811 import Pmu1811UI
+
             self.pmu_1811_ui = Pmu1811UI()
             self.instrument_ui_container_layout.addWidget(self.pmu_1811_ui)
         else:
@@ -1225,6 +1447,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         logger.debug("Switching to GPIO UI")
         self._hide_all_instrument_uis()
         if self.gpio_ui is None:
+            from ui.pages.gpio.gpio_control_ui import GpioControlUI
+
             self.gpio_ui = GpioControlUI(
                 ui_action_registry=getattr(self, "_ui_action_registry", None),
             )
@@ -1991,6 +2215,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             logger.warning("Save main window geometry failed", exc_info=True)
 
     def closeEvent(self, event):
+        self._closing = True
+        self._preload_stop_event.set()
         self.status_panel.suppress_toasts()
         self._save_window_geometry()
         self._save_ai_panel_state()
@@ -2010,7 +2236,10 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         super().closeEvent(event)
 
     def _save_ai_panel_state(self):
-        if self.outer_splitter is None or self.ai_panel is None:
+        if self.outer_splitter is None:
             return
-        panel_open = self.ai_panel.isVisible()
+        if self.ai_panel is None:
+            panel_open = bool(getattr(self, "_ai_panel_open_initial", False))
+        else:
+            panel_open = self.ai_panel.isVisible()
         save_panel_state(panel_open, self._ai_panel_width)

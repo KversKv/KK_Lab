@@ -103,6 +103,9 @@ class InstrumentManager(QObject):
             result.append(session.to_snapshot())
         return result
 
+    def is_connecting(self, session_id: str) -> bool:
+        return session_id in self._threads
+
     def _make_session_id(self, spec: InstrumentSpec) -> str:
         slot = spec.slot
         if not slot or slot == "default":
