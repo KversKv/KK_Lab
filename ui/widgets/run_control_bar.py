@@ -63,27 +63,27 @@ class RunControlBar(QFrame):
         lay.setContentsMargins(12, 8, 12, 8)
         lay.setSpacing(10)
 
-        self.start_btn = QPushButton("开始测试")
+        self.start_btn = QPushButton("Start Test")
         self.start_btn.setProperty("variant", "primary")
         self.start_btn.setCursor(Qt.PointingHandCursor)
-        self.start_btn.setToolTip("开始执行勾选的测试项（F5）")
+        self.start_btn.setToolTip("Run selected test items (F5)")
         self.start_btn.setIcon(tinted_svg_icon(_ICON_PLAY, _ICON_COLOR, 14))
         self.start_btn.setIconSize(_ICON_SIZE)
         self.start_btn.clicked.connect(self.startRequested)
         lay.addWidget(self.start_btn)
 
-        self.pause_btn = QPushButton("暂停")
+        self.pause_btn = QPushButton("Pause")
         self.pause_btn.setProperty("variant", "ghost")
         self.pause_btn.setEnabled(False)
-        self.pause_btn.setToolTip("Runner 暂不支持暂停（预留）")
+        self.pause_btn.setToolTip("Pause is not supported by runner")
         self.pause_btn.clicked.connect(self.pauseRequested)
         lay.addWidget(self.pause_btn)
 
-        self.stop_btn = QPushButton("停止")
+        self.stop_btn = QPushButton("Stop")
         self.stop_btn.setProperty("variant", "danger-ghost")
         self.stop_btn.setCursor(Qt.PointingHandCursor)
         self.stop_btn.setEnabled(False)
-        self.stop_btn.setToolTip("停止当前测试（Esc）")
+        self.stop_btn.setToolTip("Stop current test run (Esc)")
         self.stop_btn.setIcon(tinted_svg_icon(_ICON_STOP, _ICON_COLOR, 14))
         self.stop_btn.setIconSize(_ICON_SIZE)
         self.stop_btn.clicked.connect(self._on_stop_clicked)
@@ -98,22 +98,22 @@ class RunControlBar(QFrame):
         self.progress.setValue(0)
         self.progress.setTextVisible(True)
         self.progress.setFormat("%p%")
-        self.progress.setMinimumWidth(160)
+        self.progress.setMinimumWidth(140)
         lay.addWidget(self.progress, 1)
 
         self._total_label = QLabel("-/-")
         self._total_label.setProperty("role", "mono")
         lay.addWidget(self._total_label)
 
-        self._current_label = QLabel("就绪")
+        self._current_label = QLabel("Ready")
         self._current_label.setProperty("role", "caption")
-        lay.addWidget(self._current_label, 1)
+        lay.addWidget(self._current_label)
 
-        self._elapsed_label = QLabel("已用 --:--")
+        self._elapsed_label = QLabel("00:00")
         self._elapsed_label.setProperty("role", "mono")
         lay.addWidget(self._elapsed_label)
 
-        self._eta_label = QLabel("剩余 --:--")
+        self._eta_label = QLabel("ETA --:--")
         self._eta_label.setProperty("role", "mono")
         lay.addWidget(self._eta_label)
 
@@ -153,32 +153,32 @@ class RunControlBar(QFrame):
 
         if state is RunState.IDLE:
             self._set_buttons(start=True, pause=False, stop=False)
-            self.start_btn.setText("开始测试")
+            self.start_btn.setText("Start Test")
             self._set_progress_busy(False)
             self.progress.setValue(0)
-            self._current_label.setText("就绪")
+            self._current_label.setText("Ready")
         elif state is RunState.PRECHECK:
             self._set_buttons(start=False, pause=False, stop=False)
-            self.start_btn.setText("检查中…")
+            self.start_btn.setText("Checking...")
             self._set_progress_busy(True)
         elif state is RunState.RUNNING:
             self._set_buttons(start=False, pause=False, stop=True)
-            self.start_btn.setText("运行中…")
+            self.start_btn.setText("Running...")
             self._set_progress_busy(False)
         elif state is RunState.PAUSED:  # 预留
             self._set_buttons(start=False, pause=True, stop=True)
-            self.start_btn.setText("已暂停")
+            self.start_btn.setText("Paused")
         elif state is RunState.STOPPING:
             self._set_buttons(start=False, pause=False, stop=False)
-            self.stop_btn.setText("停止中…")
+            self.stop_btn.setText("Stopping...")
         elif state is RunState.FINISHED:
             self._set_buttons(start=True, pause=False, stop=False)
-            self.start_btn.setText("开始测试")
+            self.start_btn.setText("Start Test")
             self._set_progress_busy(False)
             self.progress.setProperty("state", "done")
         elif state is RunState.ERROR:
             self._set_buttons(start=True, pause=False, stop=False)
-            self.start_btn.setText("开始测试")
+            self.start_btn.setText("Start Test")
             self._set_progress_busy(False)
             self.progress.setProperty("state", "error")
 
@@ -186,11 +186,10 @@ class RunControlBar(QFrame):
 
     def _set_buttons(self, *, start: bool, pause: bool, stop: bool) -> None:
         self.start_btn.setEnabled(start)
-        # 暂停为占位（Runner 无 pause API），任何状态都保持禁用
         self.pause_btn.setEnabled(False)
         self.stop_btn.setEnabled(stop)
         if stop:
-            self.stop_btn.setText("停止")
+            self.stop_btn.setText("Stop")
 
     def _set_progress_busy(self, busy: bool) -> None:
         self.progress.setRange(0, 0 if busy else 100)
@@ -214,8 +213,8 @@ class RunControlBar(QFrame):
 
     def set_timing(self, elapsed_s: float | None = None,
                    eta_s: float | None = None) -> None:
-        self._elapsed_label.setText(f"已用 {self._fmt(elapsed_s)}")
-        self._eta_label.setText(f"剩余 {self._fmt(eta_s)}")
+        self._elapsed_label.setText(self._fmt(elapsed_s))
+        self._eta_label.setText(f"ETA {self._fmt(eta_s)}")
 
     def set_current_item(self, text: str) -> None:
         self._current_label.setText(text or "—")
@@ -234,7 +233,7 @@ class RunControlBar(QFrame):
     def _on_stop_clicked(self) -> None:
         if not self._stop_armed:
             self._stop_armed = True
-            self.stop_btn.setText("确认停止？")
+            self.stop_btn.setText("Confirm Stop?")
             self._confirm_timer.start(_STOP_CONFIRM_MS)
             return
         self._disarm_stop()
@@ -244,7 +243,7 @@ class RunControlBar(QFrame):
         self._stop_armed = False
         self._confirm_timer.stop()
         if self._state is RunState.RUNNING:
-            self.stop_btn.setText("停止")
+            self.stop_btn.setText("Stop")
 
 
 if __name__ == "__main__":

@@ -73,8 +73,8 @@ QPushButton[variant="success"] {
     padding: 0 $space_4;
 }
 QPushButton[variant="success"]:hover {
-    background-color: $state_success_border;
-    border-color: $state_success_fg;
+    background-color: $accent_hover;
+    border-color: $accent_hover;
 }
 QPushButton[variant="success"]:pressed { background-color: $state_success_fg; }
 QPushButton[variant="success"]:disabled {
@@ -176,8 +176,8 @@ QComboBox QAbstractItemView {
     selection-color: $text_primary;
     outline: none;
 }
-/* 搜索框：左侧内嵌放大镜（addAction 注入），清除按钮 = 圆形 ghost 图标 */
-QLineEdit#searchEdit { padding-left: 26px; }
+/* 搜索框：左侧内嵌放大镜（addAction 已占图标位），清除按钮 = 圆形 ghost 图标 */
+QLineEdit#searchEdit { padding-left: 6px; }
 QLineEdit QToolButton {
     background: transparent;
     border: none;
@@ -250,36 +250,53 @@ QLabel#runStateLabel {
     background-color: $surface_raised;
     border: 1px solid $border_default;
     border-radius: $badge_radius;
-    padding: 0 $space_2;
-    color: $text_muted;
+    padding: 0 10px;
+    color: $text_secondary;
     font-size: $font_caption;
-    min-height: $badge_h;
-    max-height: $badge_h;
+    min-height: 22px;
+    max-height: 22px;
 }
 
-/* RunControlBar 计数 chips：√/×/⊘（值 0 时 [zero] 降弱色） */
-QLabel[role="chip-pass"], QLabel[role="chip-fail"], QLabel[role="chip-skip"] {
-    border-radius: $radius_sm;
-    padding: 0 $space_2;
-    font-family: $font_mono;
-    font-size: $font_caption;
+/* RunControlBar 计数 chips：SVG 图标与数值收进同一紧凑圆角胶囊 */
+QFrame#runChipPass, QFrame#runChipFail, QFrame#runChipSkip {
+    border-radius: $radius_md;
+    min-height: 24px;
+    max-height: 24px;
 }
-QLabel[role="chip-pass"] {
-    color: $state_success_fg; background-color: $state_success_bg;
+QFrame#runChipPass {
+    background-color: $state_success_bg;
     border: 1px solid $state_success_border;
 }
-QLabel[role="chip-fail"] {
-    color: $state_error_fg; background-color: $state_error_bg;
+QFrame#runChipFail {
+    background-color: $state_error_bg;
     border: 1px solid $state_error_border;
 }
-QLabel[role="chip-skip"] {
-    color: $state_skipped_fg; background-color: $state_skipped_bg;
+QFrame#runChipSkip {
+    background-color: $state_skipped_bg;
     border: 1px solid $state_skipped_border;
 }
-QLabel[role="chip-pass"][zero="true"],
-QLabel[role="chip-fail"][zero="true"],
-QLabel[role="chip-skip"][zero="true"] {
-    color: $text_muted; background-color: transparent; border-color: transparent;
+QFrame#runChipPass[zero="true"],
+QFrame#runChipFail[zero="true"],
+QFrame#runChipSkip[zero="true"] {
+    background-color: transparent;
+    border-color: transparent;
+}
+QFrame#runChipPass QLabel {
+    color: $state_success_fg; font-family: $font_mono; font-size: $font_caption;
+    border: none; background: transparent;
+}
+QFrame#runChipFail QLabel {
+    color: $state_error_fg; font-family: $font_mono; font-size: $font_caption;
+    border: none; background: transparent;
+}
+QFrame#runChipSkip QLabel {
+    color: $state_skipped_fg; font-family: $font_mono; font-size: $font_caption;
+    border: none; background: transparent;
+}
+QFrame#runChipPass[zero="true"] QLabel,
+QFrame#runChipFail[zero="true"] QLabel,
+QFrame#runChipSkip[zero="true"] QLabel {
+    color: $text_muted;
 }
 
 /* ======================= 进度条（4px / 渐变） ======================= */
@@ -395,7 +412,66 @@ QTabBar::tab:selected {
     font-weight: 600;
     border-bottom: 2px solid $accent_default;
 }
-QTabWidget#detailTabs::pane { border: none; background: transparent; }
+QFrame#detailTabHeader {
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid $border_subtle;
+    border-radius: 0px;
+    min-height: 35px;
+    max-height: 35px;
+}
+QTabBar#detailTabBar {
+    background: transparent;
+    border: none;
+}
+QTabBar#detailTabBar::tab {
+    background-color: transparent;
+    color: $text_muted;
+    font-size: $font_body;
+    padding: 0 $space_4;
+    min-height: 33px;
+    max-height: 33px;
+    border: none;
+    border-bottom: 2px solid transparent;
+    margin-right: $space_1;
+}
+QTabBar#detailTabBar::tab:hover:!selected {
+    color: $text_primary;
+}
+QTabBar#detailTabBar::tab:selected {
+    color: $text_primary;
+    font-weight: 600;
+    border-bottom: 2px solid $accent_default;
+}
+QFrame#detailSummaryPill {
+    background-color: transparent;
+    border: 1px solid $border_subtle;
+    border-radius: 11px;
+    min-height: 22px;
+    max-height: 22px;
+}
+QFrame#detailSummaryPill[hasData="true"] {
+    background-color: $surface_raised;
+    border-color: $border_default;
+}
+QLabel#detailSummaryIcon {
+    background: transparent;
+    border: none;
+}
+QLabel#detailSummaryText {
+    background: transparent;
+    border: none;
+    color: $text_muted;
+    font-family: $font_mono;
+    font-size: $font_caption;
+}
+QFrame#detailSummaryPill[hasData="true"] QLabel#detailSummaryText {
+    color: $text_secondary;
+}
+QStackedWidget#detailDockStack {
+    background: transparent;
+    border: none;
+}
 
 /* ======================= 表单标签 ======================= */
 QLabel#formLabel { color: $text_muted; font-size: $font_caption; }
@@ -449,21 +525,61 @@ QLabel#formUnit { color: $text_disabled; font-size: $font_caption; }
     font-size: $font_caption;
     font-weight: 600;
 }
-/* 结果表（透明底融入 Tab pane） */
+/* 结果表（透明底融入 Tab pane；补齐表头样式防黑字融底） */
+#resultTablePanel QHeaderView::section {
+    background-color: $surface_raised;
+    color: $text_muted;
+    border: none;
+    border-bottom: 1px solid $border_default;
+    border-right: 1px solid $border_subtle;
+    padding: $space_1 $space_2;
+    font-size: $font_caption;
+    font-weight: 600;
+}
+#resultTablePanel QHeaderView::section:last {
+    border-right: none;
+}
 #resultTablePanel QTableView {
     background: transparent;
     alternate-background-color: transparent;
     border: none;
+    color: $text_secondary;
     gridline-color: $border_subtle;
     selection-background-color: $surface_selected;
     selection-color: $text_primary;
     outline: none;
 }
 #resultTablePanel QTableView::item {
-    min-height: $table_row_h;
-    max-height: $table_row_h;
+    min-height: 32px;
+    max-height: 32px;
+    padding: 0 6px;
     border: none;
     border-bottom: 1px solid $border_subtle;
+}
+
+/* 右侧面板卡片化 + 去除 MainWindow 全局 QFrame 边框与白点分割线 */
+QSplitter#moduleRightSplitter {
+    background: transparent;
+    border: none;
+    border-radius: 0px;
+}
+QSplitter#moduleRightSplitter::handle {
+    background: transparent;
+    height: 8px;
+}
+QSplitter#moduleRightSplitter::handle:hover {
+    background: $border_default;
+    border-radius: 2px;
+}
+QWidget#testPlanPanel, QWidget#detailDockCard {
+    background-color: $surface_card;
+    border: 1px solid $border_subtle;
+    border-radius: $radius_lg;
+}
+QFrame#detailSep {
+    background-color: $border_default;
+    border: none;
+    max-width: 1px;
 }
 
 /* ============================================================

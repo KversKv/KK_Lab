@@ -60,8 +60,8 @@ def test_two_groups_built():
     stand = m.index(1, 0)
     assert m.rowCount(auto) == 3
     assert m.rowCount(stand) == 1
-    assert "自动测试序列" in m.index(0, 1).data(Qt.DisplayRole)
-    assert "单项测试" in m.index(1, 1).data(Qt.DisplayRole)
+    assert "Auto Test Sequence" in m.index(0, 1).data(Qt.DisplayRole)
+    assert "Standalone Tests" in m.index(1, 1).data(Qt.DisplayRole)
 
 
 def test_default_checked_from_registry():

@@ -1,34 +1,30 @@
-"""Module Test 页面专属暗色主题装配（纯视觉，零逻辑）。
+"""Module Test 页面专属 Option A 暗色主题装配（纯视觉，零业务逻辑）。
 
-集中承接「子页装配处对共享控件的视觉追加」，从而**不修改任何共享控件源文件**
-（run_control_bar / card / form / result_table / dark_combobox / status_pill /
-banner / log 模块等均保持原样）。所有改动仅限：
-- ``setProperty("variant"/objectName/…)`` 追加动态属性（QSS 选择器目标）；
-- 进度条 ``setTextVisible`` 等**显示**开关（不改数据/状态流）；
-- 通过 ``apply_qss(theme=module_dark_tokens(), **overrides)`` 注入本页 token。
-
-对外仅 ``apply_subpage_theme(subpage)`` 一个入口，由子页基类在 ``_build_ui``
-末尾调用。控件查找一律经**已有的公开属性句柄**（``subpage.run_bar`` 等），
-不动控件树、不重命名任何 objectName。
+集中承接「子页装配处对共享控件的视觉追加」，不改动主窗口、左侧边栏及其他页面：
+- 合并注入 ``["controls", "table", "module_dark"]``，避免多次 ``apply_qss`` 覆盖；
+- 使用 Option A 冷黑曜石 + Precision Teal（``module_dark_tokens()``）；
+- 全部图标走 ``resources/icons/*.svg``（无 Emoji）。
 """
 from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import QObject
-from PySide6.QtWidgets import QLabel, QTableView
+from PySide6.QtCore import QEvent, QObject, QSize, Qt
+from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPen
+from PySide6.QtWidgets import (
+    QFrame, QHBoxLayout, QLabel, QStyle, QStyleOptionComboBox, QTableView,
+)
 
 from ui.theme import apply_qss, dp, refresh_style
 
-# Module Dark 新增语义 token（未进共享 Tokens，经 overrides 注入 module_dark.qss）
-# 色值随 2026-09 主题适配归一到全局 dark 调色板族（紫主色 #5b3df5 / 深蓝田）。
+# Module Dark（Option A 冷黑曜石 + Precision Teal）语义覆盖 token
 _OVERRIDES = {
-    "command_bar_bg": "#020618",
+    "command_bar_bg": "#0f131a",
     "surface_hover": "rgba(255, 255, 255, 10)",
-    "surface_selected": "rgba(63, 58, 138, 96)",
+    "surface_selected": "rgba(21, 209, 163, 36)",
     "text_data": "#15d1a3",
-    "focus_glow": "rgba(91, 61, 245, 51)",
-    "progress_track": "#07111f",
+    "focus_glow": "rgba(21, 209, 163, 45)",
+    "progress_track": "#1b2230",
     "progress_h": f"{dp(4)}px",
     "progress_radius": f"{dp(2)}px",
     "badge_h": f"{dp(20)}px",
@@ -36,120 +32,341 @@ _OVERRIDES = {
 }
 
 
-def _icon_overrides() -> dict[str, str]:
+def _icons_dir() -> str:
     from resource_path import get_resource_base
-    icons = os.path.join(get_resource_base(), "resources", "icons")
-    names = ("combo_chevron", "branch_open", "branch_closed", "clear_circle",
-             "switch_on", "switch_off", "module_check_on", "module_check_off",
-             "module_check_partial")
-    return {f"{n}_svg": os.path.join(icons, f"{n}.svg").replace(os.sep, "/")
-            for n in names}
+    return os.path.join(get_resource_base(), "resources", "icons")
+
+
+def _icon_overrides() -> dict[str, str]:
+    icons = _icons_dir()
+    mapping = {
+        "combo_chevron_svg": "combo_chevron.svg",
+        "branch_open_svg": "branch_open.svg",
+        "branch_closed_svg": "branch_closed.svg",
+        "clear_circle_svg": "clear_circle.svg",
+        "switch_on_svg": "switch_on_teal.svg",
+        "switch_off_svg": "switch_off.svg",
+        "module_check_on_svg": "checked_18b67a.svg",
+        "module_check_off_svg": "unchecked_18b67a.svg",
+        "module_check_partial_svg": "module_check_partial_teal.svg",
+    }
+    return {k: os.path.join(icons, v).replace(os.sep, "/") for k, v in mapping.items()}
 
 
 def apply_qss_theme(widget) -> None:
-    """向指定子页根注入 module_dark 主题（叠加共享 controls/table 之上）。"""
+    """向子页根合并注入 controls + table + module_dark（单次注入不覆盖）。"""
     from ui.theme.tokens import module_dark_tokens
-    apply_qss(widget, "module_dark", theme=module_dark_tokens(),
-              **_OVERRIDES, **_icon_overrides())
+    apply_qss(widget, ["controls", "table", "module_dark"],
+              theme=module_dark_tokens(), **_OVERRIDES, **_icon_overrides())
 
 
 def apply_shell_theme(container) -> None:
-    """向顶层容器（ModuleTestUI）注入 共享 controls + module_dark 合并样式。
-
-    顶栏 CommandBar / StatusPill / 标题 / 配置名 chip 的规则在 module_dark.qss，
-    只注入子页根时命中不了顶层 CommandBar（非子页后代）——此处合并注入修复
-    顶栏主题断层；controls.qss 保留给 Toast/Segmented 等共享控件。
-    """
+    """向顶层容器（ModuleTestUI）合并注入 controls + module_dark。"""
     from ui.theme.tokens import module_dark_tokens
-    apply_qss(container, ["controls", "module_dark"], theme=module_dark_tokens(),
-              **_OVERRIDES, **_icon_overrides())
+    apply_qss(container, ["controls", "module_dark"],
+              theme=module_dark_tokens(), **_OVERRIDES, **_icon_overrides())
+
+
+# ------------------------------------------------------------------ RunControlBar
+class _ButtonIconStateWatcher(QObject):
+    """随按钮 enabled 状态自动切换 SVG 图标颜色（避免禁用态图标刺眼）。"""
+
+    def __init__(self, btn, icon_path: str, enabled_color: str,
+                 disabled_color: str, size: int, parent=None):
+        super().__init__(parent)
+        self._btn = btn
+        self._path = icon_path
+        self._enabled_color = enabled_color
+        self._disabled_color = disabled_color
+        self._size = size
+        self._sync()
+
+    def _sync(self) -> None:
+        from ui.utils.icon_utils import tinted_svg_icon
+        color = self._enabled_color if self._btn.isEnabled() else self._disabled_color
+        self._btn.setIcon(tinted_svg_icon(self._path, color, self._size))
+        self._btn.setIconSize(QSize(self._size, self._size))
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self._btn and event.type() == QEvent.Type.EnabledChange:
+            self._sync()
+        return False
+
+
+class _ChipZeroWatcher(QObject):
+    """监听 chip 数值变化，值 0 时在胶囊容器上打 zero 属性降弱色。"""
+
+    def __init__(self, pill: QFrame, label: QLabel, parent=None):
+        super().__init__(parent)
+        self._pill = pill
+        self._label = label
+
+    def eventFilter(self, obj, event) -> bool:
+        if obj is self._label and event.type() == QEvent.Type.Paint:
+            zero = "true" if self._label.text() == "0" else "false"
+            if self._pill.property("zero") != zero:
+                self._pill.setProperty("zero", zero)
+                refresh_style(self._pill)
+                refresh_style(self._label)
+        return False
 
 
 def style_run_bar(run_bar) -> None:
-    """RunControlBar 视觉追加：开始=success 实心、进度条外置百分比徽章。
+    """RunControlBar 视觉优化：移除死暂停按钮、图标随禁用态变色、紧凑胶囊与计数。"""
+    from ui.theme.tokens import module_dark_tokens
+    from ui.utils.icon_utils import tinted_svg_icon
 
-    进度条为 4px 高细条（QSS），不内嵌文字；新增百分比等宽标签插到其右侧，
-    并经 ``valueChanged`` 同步（**纯显示**，不改 set_progress 数据流）。
-    """
+    theme = module_dark_tokens()
+    icons = _icons_dir()
+
     run_bar.start_btn.setProperty("variant", "success")
+    run_bar.pause_btn.hide()
     run_bar.progress.setTextVisible(False)
-    # 就绪徽章 + 百分比徽章（沿用已有公开句柄，仅追加属性/控件）
+
+    start_w = _ButtonIconStateWatcher(
+        run_bar.start_btn, os.path.join(icons, "play.svg"),
+        theme.text_on_accent, theme.text_disabled, 14, parent=run_bar)
+    run_bar.start_btn.installEventFilter(start_w)
+
+    stop_w = _ButtonIconStateWatcher(
+        run_bar.stop_btn, os.path.join(icons, "square.svg"),
+        theme.state_error.fg, theme.text_disabled, 13, parent=run_bar)
+    run_bar.stop_btn.installEventFilter(stop_w)
+
     run_bar._current_label.setObjectName("runStateLabel")
     pct = QLabel("0%")
     pct.setProperty("role", "mono")
     run_bar._percent_label = pct
     run_bar.progress.valueChanged.connect(lambda v: pct.setText(f"{v}%"))
+
     lay = run_bar.layout()
     lay.insertWidget(lay.indexOf(run_bar.progress) + 1, pct)
-    # 计数 chips：role 由容器修正到数值 QLabel（原共享实现把 role 打在容器上，
-    # QSS QLabel[role=chip-*] 从未命中——纯视觉修复）；并由 watcher 在值 0 时
-    # 追加 zero 弱色属性（不包 set_counts，避免破坏共享方法的替换语义）。
-    for chip in (run_bar._pass_chip, run_bar._fail_chip, run_bar._skip_chip):
-        role = chip.property("role")
-        lbl = getattr(chip, "_count_label", None)
-        if role and lbl is not None:
-            chip.setProperty("role", None)
-            lbl.setProperty("role", role)
-            refresh_style(lbl)
+    # 进度条弹性拉伸，状态胶囊按文本自适应，避免拉成超宽空框
+    prog_idx = lay.indexOf(run_bar.progress)
+    if prog_idx >= 0:
+        lay.setStretch(prog_idx, 1)
+    cur_idx = lay.indexOf(run_bar._current_label)
+    if cur_idx >= 0:
+        lay.setStretch(cur_idx, 0)
 
+    # 计数 chips：图标与数值放入同一个 QFrame 胶囊，统一描边与零值弱化
+    chip_specs = (
+        ("_pass_chip", "runChipPass", "check.svg", theme.state_success.fg),
+        ("_fail_chip", "runChipFail", "x-close.svg", theme.state_error.fg),
+        ("_skip_chip", "runChipSkip", "more-horizontal.svg", theme.state_skipped.fg),
+    )
+    for attr, obj_name, svg_name, fg in chip_specs:
+        old_chip = getattr(run_bar, attr, None)
+        if old_chip is None:
+            continue
+        idx = lay.indexOf(old_chip)
+        val_text = old_chip._count_label.text()
+        old_chip.hide()
 
-# ------------------------------------------------------------------ 计数零值弱色
-class _ChipZeroWatcher(QObject):
-    """监听 chip 数值 QLabel 文本变化，值 0 时打 zero 属性（QSS 降弱色）。
-
-    用 ``installEventFilter`` 在子页侧观察，不改共享 RunControlBar.set_counts。
-    """
-
-    def __init__(self, label: QLabel, parent=None):
-        super().__init__(parent)
-        self._label = label
-
-    def eventFilter(self, obj, event) -> bool:
-        if obj is self._label and event.type() == event.Type.Paint:
-            zero = "true" if self._label.text() == "0" else "false"
-            if self._label.property("zero") != zero:
-                self._label.setProperty("zero", zero)
-                refresh_style(self._label)
-        return False
+        pill = QFrame(run_bar)
+        pill.setObjectName(obj_name)
+        pill.setProperty("zero", "true" if val_text == "0" else "false")
+        p_lay = QHBoxLayout(pill)
+        p_lay.setContentsMargins(7, 0, 7, 0)
+        p_lay.setSpacing(4)
+        ic = QLabel(pill)
+        ic.setPixmap(tinted_svg_icon(os.path.join(icons, svg_name), fg, 12).pixmap(12, 12))
+        num = QLabel(val_text, pill)
+        p_lay.addWidget(ic)
+        p_lay.addWidget(num)
+        pill._count_label = num
+        setattr(run_bar, attr, pill)
+        if idx >= 0:
+            lay.insertWidget(idx, pill)
+        else:
+            lay.addWidget(pill)
+        refresh_style(pill)
 
 
 def watch_chip_zero(run_bar) -> None:
-    """为 √/×/⊘ 计数 chip 挂零值弱色观察器（挂在 run_bar 生命周期上）。"""
+    """为 Pass/Fail/Skip 胶囊挂零值弱色观察器。"""
     for chip in (run_bar._pass_chip, run_bar._fail_chip, run_bar._skip_chip):
         lbl = getattr(chip, "_count_label", None)
-        if lbl is not None:
-            w = _ChipZeroWatcher(lbl, parent=run_bar)
+        if isinstance(chip, QFrame) and lbl is not None:
+            w = _ChipZeroWatcher(chip, lbl, parent=run_bar)
             lbl.installEventFilter(w)
 
 
-# ------------------------------------------------------------------ 结果表行高
+# ------------------------------------------------------------------ ResultTable
 def style_result_table(result_table) -> None:
-    """结果表行高 34px（与本页树表一致；共享 ResultTable 默认 26 不动）。"""
+    """结果表行高 32px，与本页树表节奏协调。"""
     view = result_table.view
     if isinstance(view, QTableView):
         vh = view.verticalHeader()
-        vh.setDefaultSectionSize(dp(34))
-        vh.setMinimumSectionSize(dp(34))
+        vh.setDefaultSectionSize(dp(32))
+        vh.setMinimumSectionSize(dp(32))
 
 
-# ------------------------------------------------------------------ 表单（仅本页实例，零共享改动）
+# ------------------------------------------------------------------ 表单（必填红星）
 def style_form_rows(form_grid) -> None:
-    """对指定 FormGrid 的既有行：标签右对齐 + 必填红星（仅作用于本页实例）。
-
-    遍历 ``form_grid.rows()`` 拿到的 FormRow 实例，直接重设其 ``_label``
-    的对齐/富文本——不 monkey-patch 共享 FormRow，不影响其它页面。
-    """
-    from PySide6.QtCore import Qt as _Qt
+    """对 FormGrid 既有行：标签右对齐 + 真正的必填红星。"""
     from ui.theme.tokens import module_dark_tokens
     err = module_dark_tokens().state_error.fg
     for row in form_grid.rows():
         lbl = getattr(row, "_label", None)
         if lbl is None:
             continue
-        lbl.setAlignment(_Qt.AlignRight | _Qt.AlignVCenter)
-        if row.is_required() and "*" not in lbl.text():
-            base = lbl.text()
-            lbl.setText(f'{base} <span style="color:{err};">*</span>')
+        lbl.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        if row.is_required() and "<span" not in lbl.text():
+            base = lbl.text().rstrip("* ").strip()
+            lbl.setText(f'{base} <span style="color:{err}; font-weight:700;">*</span>')
+
+
+# ------------------------------------------------------------------ DarkComboBox 适配
+def _apply_option_a_combobox(combo, theme) -> None:
+    """统一本页 DarkComboBox 高度(32px)/字号(12px)/Option A 色值与 9px 左文字留白。"""
+    oid = combo.objectName()
+    combo._popup_bg = theme.surface_raised
+    combo._popup_border = theme.border_default
+    combo._arrow_color = theme.text_muted
+    combo._hover_color = theme.border_strong
+    combo.setStyleSheet(f"""
+        QComboBox#{oid} {{
+            background-color: {theme.surface_input};
+            border: 1px solid {theme.border_default};
+            border-radius: 6px;
+            padding: 0px 24px 0px 8px;
+            color: {theme.text_primary};
+            font-size: 12px;
+            min-height: 30px;
+            max-height: 30px;
+        }}
+        QComboBox#{oid}:hover {{
+            border-color: {theme.border_strong};
+        }}
+        QComboBox#{oid}:disabled {{
+            background-color: {theme.surface_page};
+            color: {theme.text_disabled};
+            border-color: {theme.border_subtle};
+        }}
+        QComboBox#{oid}::drop-down {{
+            border: none;
+            width: 22px;
+        }}
+        QComboBox#{oid}::down-arrow {{
+            image: none;
+            width: 0px;
+            height: 0px;
+        }}
+    """)
+
+    def _paint(event, c=combo, t=theme):
+        painter = QPainter(c)
+        painter.setRenderHint(QPainter.Antialiasing)
+        r = c.rect().adjusted(0.5, 0.5, -0.5, -0.5)
+        bg = QColor(t.surface_input if c.isEnabled() else t.surface_page)
+        bd = QColor(t.border_strong if c.underMouse() and c.isEnabled() else t.border_default)
+        painter.setPen(QPen(bd, 1.0))
+        painter.setBrush(bg)
+        painter.drawRoundedRect(r, 6, 6)
+
+        opt = QStyleOptionComboBox()
+        c.initStyleOption(opt)
+        if not c.isEditable():
+            text_rect = c.rect().adjusted(9, 0, -24, 0)
+            fm = QFontMetrics(c.font())
+            elided = fm.elidedText(c.currentText(), Qt.ElideMiddle, text_rect.width())
+            painter.setPen(QColor(t.text_primary) if c.isEnabled() else QColor(t.text_disabled))
+            painter.drawText(text_rect, Qt.AlignVCenter | Qt.AlignLeft, elided)
+
+        arrow_rect = c.style().subControlRect(
+            QStyle.CC_ComboBox, opt, QStyle.SC_ComboBoxArrow, c)
+        pen = QPen(QColor(t.text_muted if c.isEnabled() else t.text_disabled), 1.5)
+        pen.setCapStyle(Qt.RoundCap)
+        pen.setJoinStyle(Qt.RoundJoin)
+        painter.setPen(pen)
+        cx, cy = arrow_rect.center().x(), arrow_rect.center().y()
+        painter.drawLine(cx - 4, cy - 2, cx, cy + 2)
+        painter.drawLine(cx, cy + 2, cx + 4, cy - 2)
+        painter.end()
+
+    combo.paintEvent = _paint
+
+
+def style_comboboxes(subpage) -> None:
+    """仅适配本子页左栏内的 DarkComboBox，不改共享类定义。"""
+    from ui.theme.tokens import module_dark_tokens
+    from ui.widgets.dark_combobox import DarkComboBox
+    theme = module_dark_tokens()
+    for combo in subpage.left_rail.findChildren(DarkComboBox):
+        _apply_option_a_combobox(combo, theme)
+
+
+# ------------------------------------------------------------------ Compact LogPanel
+def style_log_panel(log_panel) -> None:
+    """DetailDock 内紧凑日志面板：去掉重复标题/进度条/折叠按钮，统一 Option A。"""
+    from ui.theme.tokens import module_dark_tokens
+    from ui.utils.icon_utils import tinted_svg_icon
+
+    theme = module_dark_tokens()
+    icons = _icons_dir()
+    lf = log_panel.frame
+    lf.log_title.hide()
+    if hasattr(lf, "progress_bar"):
+        lf.progress_bar.hide()
+    if hasattr(lf, "progress_text_label"):
+        lf.progress_text_label.hide()
+    if hasattr(lf, "collapse_btn"):
+        lf.collapse_btn.hide()
+    if hasattr(lf, "_toolbar_layout") and lf._toolbar_layout.count() > 0:
+        first_w = lf._toolbar_layout.itemAt(0).widget()
+        if isinstance(first_w, QLabel) and first_w is not lf.log_title:
+            first_w.hide()
+    if hasattr(lf, "_search_input"):
+        for act in lf._search_input.actions():
+            act.setIcon(tinted_svg_icon(os.path.join(icons, "search.svg"), theme.text_muted, 16))
+    lf.setStyleSheet(lf.styleSheet() + f"""
+        QFrame#logContainer {{ background: transparent; border: none; border-radius: 0px; }}
+        QFrame#logContainer QTextEdit#logEdit {{
+            background-color: {theme.surface_input};
+            border: 1px solid {theme.border_subtle};
+            border-radius: 6px;
+            color: {theme.text_secondary};
+        }}
+        QFrame#logContainer QLineEdit#searchInput {{
+            background-color: {theme.surface_input};
+            border: 1px solid {theme.border_default};
+            border-radius: 6px;
+            color: {theme.text_primary};
+            padding-left: 4px;
+            min-height: 24px;
+            max-height: 24px;
+        }}
+        QFrame#logContainer QPushButton#levelChip {{
+            background-color: transparent;
+            border: 1px solid {theme.border_default};
+            border-radius: 11px;
+            color: {theme.text_muted};
+            padding: 0 10px;
+            min-height: 22px;
+            max-height: 22px;
+            font-size: 11px;
+        }}
+        QFrame#logContainer QPushButton#levelChip:checked {{
+            background-color: {theme.accent_default};
+            border-color: {theme.accent_default};
+            color: {theme.text_on_accent};
+            font-weight: 600;
+        }}
+        QFrame#logContainer QPushButton#logToolBtn {{
+            background-color: transparent;
+            border: 1px solid {theme.border_default};
+            border-radius: 6px;
+            color: {theme.text_secondary};
+            padding: 0 10px;
+            min-height: 24px;
+            max-height: 24px;
+        }}
+        QFrame#logContainer QPushButton#logToolBtn:hover {{
+            background-color: rgba(255, 255, 255, 10);
+            border-color: {theme.border_strong};
+        }}
+    """)
 
 
 # ------------------------------------------------------------------ Card 折叠箭头图标
@@ -166,17 +383,11 @@ def _set_card_arrow(card, expanded: bool) -> None:
     name = _CARD_ARROW["open" if expanded else "closed"]
     path = os.path.join(_icons_dir(), name)
     btn.setIcon(tinted_svg_icon(path, module_dark_tokens().text_muted, 12))
-    # 去掉文本里的箭头前缀（Card._refresh_title 生成 "▼  标题"）
     text = btn.text()
     for arrow in ("▼", "▶"):
         if text.startswith(arrow):
             btn.setText(text[1:].lstrip())
             break
-
-
-def _icons_dir() -> str:
-    from resource_path import get_resource_base
-    return os.path.join(get_resource_base(), "resources", "icons")
 
 
 def style_cards(subpage) -> None:
@@ -192,12 +403,13 @@ def style_cards(subpage) -> None:
 
 # ------------------------------------------------------------------ 统一入口
 def apply_subpage_extras(subpage) -> None:
-    """子页装配末尾的纯视觉增强（全部由本页 helper 完成，不改共享控件源）。"""
+    """子页装配末尾的纯视觉增强（仅作用于本页实例，不改主窗口/侧边栏）。"""
     style_run_bar(subpage.run_bar)
     watch_chip_zero(subpage.run_bar)
     style_result_table(subpage.detail_dock.result_table)
     style_cards(subpage)
-    # DUT 配置各分组 FormGrid（含高低温）的标签右对齐 / 必填红星（仅本页实例）
+    style_comboboxes(subpage)
+    style_log_panel(subpage.detail_dock.log_panel)
     dut = subpage.left_rail.dut_panel
     for grid in dut._grids:
         style_form_rows(grid)

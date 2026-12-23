@@ -17,7 +17,7 @@ from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QWidget
 
 from resource_path import get_resource_base
-from ui.theme import current_theme
+from ui.theme.tokens import module_dark_tokens
 from ui.utils.icon_utils import tinted_svg_icon
 from ui.widgets.segmented import Segmented
 from ui.widgets.status_pill import StatusPill
@@ -62,19 +62,19 @@ class CommandBar(QFrame):
         sep1.hide()
         lay.addWidget(sep1)
 
-        lay.addWidget(self._make_caption("配置:"))
-        self.config_name_label = QLabel("（未加载）")
+        lay.addWidget(self._make_caption("Config:"))
+        self.config_name_label = QLabel("(None)")
         self.config_name_label.setObjectName("configNameChip")
-        self.config_name_label.setToolTip("当前生效的完整配置（设置 + 测试项）")
+        self.config_name_label.setToolTip("Active test configuration (DUT settings + test plan)")
         lay.addWidget(self.config_name_label, 0, Qt.AlignVCenter)
 
-        self.open_btn = self._make_btn("打开", "按芯片分类浏览并加载已保存的配置（Ctrl+O）",
+        self.open_btn = self._make_btn("Open", "Browse and load saved configurations (Ctrl+O)",
                                        self.openConfigRequested,
                                        icon="folder-open.svg")
-        self.save_btn = self._make_btn("保存", "保存当前完整配置；已加载的配置直接覆盖（Ctrl+S）",
+        self.save_btn = self._make_btn("Save", "Save active configuration (Ctrl+S)",
                                        self.saveConfigRequested,
                                        icon="save.svg")
-        self.save_as_btn = self._make_btn("另存为", "基于当前设置生成新的配置文件",
+        self.save_as_btn = self._make_btn("Save As", "Save current settings as a new configuration",
                                           self.saveAsConfigRequested,
                                           icon="save-as.svg")
         lay.addWidget(self.open_btn)
@@ -84,12 +84,13 @@ class CommandBar(QFrame):
         lay.addStretch()
 
         self.pill_n6705c = StatusPill("N6705C", "idle")
-        self.pill_scope = StatusPill("示波器", "idle")
-        self.pill_chamber = StatusPill("温箱", "idle")
+        self.pill_scope = StatusPill("Scope", "idle")
+        self.pill_chamber = StatusPill("Chamber", "idle")
+        self.pill_chamber.hide()
         for pill in (self.pill_n6705c, self.pill_scope, self.pill_chamber):
             lay.addWidget(pill, 0, Qt.AlignVCenter)
 
-        self.conn_btn = self._make_btn("连接设置", "滚动到仪器连接区",
+        self.conn_btn = self._make_btn("Instruments", "Expand and jump to instrument connection panel",
                                        self.connectionSettingsRequested,
                                        icon="settings.svg")
         lay.addWidget(self.conn_btn)
@@ -111,10 +112,9 @@ class CommandBar(QFrame):
         btn.setCursor(Qt.PointingHandCursor)
         btn.setToolTip(tooltip)
         if icon:
-            # 16px 线性图标，染色跟随次文本色（token 化）
             btn.setIcon(tinted_svg_icon(
                 os.path.join(_ICONS_DIR, icon),
-                current_theme().text_secondary, 16))
+                module_dark_tokens().text_secondary, 16))
             btn.setIconSize(QSize(16, 16))
         btn.clicked.connect(signal.emit)
         return btn
@@ -153,18 +153,18 @@ class CommandBar(QFrame):
         self.pill_n6705c.set_state("connected" if n_ok else "idle")
         n_addr = getattr(sub, "visa_resource_combo", None)
         self.pill_n6705c.set_tooltip(
-            f"N6705C 直流电源分析仪\n{self._combo_text(n_addr) if n_ok else '未连接'}")
-        # 示波器
+            f"N6705C DC Power Analyzer\n{self._combo_text(n_addr) if n_ok else 'Disconnected'}")
+        # Scope
         s_ok = bool(getattr(sub, "scope_connected", False))
         self.pill_scope.set_state("connected" if s_ok else "idle")
         s_addr = getattr(sub, "scope_resource_combo", None)
         self.pill_scope.set_tooltip(
-            f"示波器\n{self._combo_text(s_addr) if s_ok else '未连接'}")
-        # 温箱（本页测试流程暂未接入，仅展示）
+            f"Oscilloscope\n{self._combo_text(s_addr) if s_ok else 'Disconnected'}")
+        # Chamber (hidden until integrated into runner)
         chamber = getattr(sub, "_chamber_ui", None)
         c_ok = bool(getattr(chamber, "is_connected", False)) if chamber else False
         self.pill_chamber.set_state("connected" if c_ok else "idle")
-        self.pill_chamber.set_tooltip("温箱（Module Test 暂未接入测试流程）")
+        self.pill_chamber.set_tooltip("Temperature Chamber")
 
     @staticmethod
     def _combo_text(combo) -> str:
@@ -175,7 +175,7 @@ class CommandBar(QFrame):
 
     # ------------------------------------------------------------------ 配置名
     def set_config_name(self, name: str) -> None:
-        self.config_name_label.setText(name or "（未加载）")
+        self.config_name_label.setText(name or "(None)")
 
     # ------------------------------------------------------------------ 运行态
     def set_running(self, running: bool) -> None:

@@ -161,15 +161,33 @@ def light_tokens() -> Tokens:
 
 
 # ---------------------------------------------------------------------------
-# Module Test 页面 token（2026-08 视觉重构引入；2026-09 主题适配统一）。
-# 历史上是独立 GitHub-dark 风色板（灰蓝底 + 蓝主色），与其它页面观感割裂；
-# 现与全局 dark_tokens() 同盘（深蓝底 + 紫主色），仅保留页面专属几何差异。
-# 新增语义 token（surface_hover/surface_selected/text_data/progress_track 等）
-# 仍由 qss/module_dark.qss 经 apply_qss(**overrides) 注入，不在此扩展 Tokens 字段。
+# Module Test 页面 token：Option A 冷黑曜石 + Precision Teal（与主窗口外壳一致，
+# 仅作用于 Module Test，不影响 dark_tokens() 与其它页面）。
 def module_dark_tokens() -> Tokens:
-    """Module Test 页面 token：全局 dark 调色板 + 本页几何差异（行高 34）。
-
-    保留独立函数名仅为稳定既有调用点（badge_delegate / test_plan_panel /
-    module_theme）；色板与 ``dark_tokens()`` 完全一致。
-    """
-    return replace(dark_tokens(), name="module_dark", table_row_h=34)
+    """Module Test 页面 token：Option A 冷黑曜石表面 + Precision Teal 强调色。"""
+    return Tokens(
+        name="module_dark",
+        surface_page="#0b0e14",
+        surface_card="#121720",
+        surface_raised="#171d28",
+        surface_input="#0d1118",
+        text_primary="#eef4fb",
+        text_secondary="#cbd5e1",
+        text_muted="#8494aa",
+        text_disabled="#526075",
+        text_on_accent="#061410",
+        border_subtle="#1f2735",
+        border_default="#293345",
+        border_strong="#3a4860",
+        border_focus="#15d1a3",
+        accent_default="#15d1a3",
+        accent_hover="#2ce0b4",
+        accent_pressed="#10b58d",
+        state_success=_state("#15d1a3"),
+        state_warning=_state("#ffb84d"),
+        state_error=_state("#ff5e7a"),
+        state_info=_state("#5b9cf5"),
+        state_running=_state("#5b9cf5"),
+        state_skipped=_state("#8494aa", bg_alpha=0.10, border_alpha=0.30),
+        table_row_h=34,
+    )

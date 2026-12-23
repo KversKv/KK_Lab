@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
 from ui.theme import dp
 
 _DEFAULT_PLACEHOLDER = (
-    "每行一条指令，支持 WRITE / WRITE_BITS / READ，可带 DUT: 前缀，例如：\n"
+    "One command per line (WRITE / WRITE_BITS / READ, optional DUT: prefix):\n"
     "  WRITE 0x12 0x34\n"
     "  WRITE_BITS 0x20 7 4 0x5\n"
     "  DUT: READ 0x12"
@@ -40,15 +40,15 @@ class ModuleConfigPanel(QWidget):
         top = QHBoxLayout()
         top.setContentsMargins(0, 0, 0, 0)
         top.setSpacing(8)
-        self.enable_check = QCheckBox("测试前执行模块配置")
+        self.enable_check = QCheckBox("Run before test")
         self.enable_check.setChecked(False)
         # Switch 轨道外观（纯视觉属性，QSS QCheckBox[switch="true"]）
         self.enable_check.setProperty("switch", "true")
         top.addWidget(self.enable_check, 1)
 
-        self.exec_btn = QPushButton("手动执行")
+        self.exec_btn = QPushButton("Run Now")
         self.exec_btn.setProperty("variant", "ghost")
-        self.exec_btn.setToolTip("立即经 I2C 下发下方配置（不启动测试）")
+        self.exec_btn.setToolTip("Apply commands via I2C immediately without running tests")
         self.exec_btn.clicked.connect(self.execRequested)
         top.addWidget(self.exec_btn)
         root.addLayout(top)

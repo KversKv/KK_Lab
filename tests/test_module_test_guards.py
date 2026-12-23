@@ -452,7 +452,7 @@ def test_ui_invalid_override_blocks_module_config_and_runner():
 
     assert [state.name for state in states] == ["PRECHECK", "IDLE"]
     assert len(alerts) == 1
-    assert "测试参数无效" in alerts[0][0]
+    assert "Invalid test parameters" in alerts[0][0]
     assert "ldo_ripple" in alerts[0][0]
     assert modcfg_calls == []
     assert runner_calls == []

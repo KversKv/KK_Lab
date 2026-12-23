@@ -115,7 +115,7 @@ class _ParamDelegate(QStyledItemDelegate):
         if index.column() != COL_PARAMS or index.data(IsGroupRole):
             super().paint(painter, option, index)
             return
-        theme = current_theme()
+        theme = module_dark_tokens()
         # 先由 QStyle 绘制选中/hover 背景（与其它列一致），再叠加齿轮图标
         paint_item_background(painter, option)
         painter.save()
@@ -149,7 +149,7 @@ class _SaveDelegate(QStyledItemDelegate):
         if index.column() != COL_SAVE or index.data(IsGroupRole):
             super().paint(painter, option, index)
             return
-        theme = current_theme()
+        theme = module_dark_tokens()
         # 先由 QStyle 绘制选中/hover 背景（与其它列一致），再叠加保存图标
         paint_item_background(painter, option)
         painter.save()
@@ -234,6 +234,7 @@ class TestPlanPanel(QWidget):
         # table.qss 专用段：面板内表格去自身边框透底（外层容器/相邻卡片已提供外框，
         # 避免表格边框与其重叠），内容留白由 margins 提供
         self.setObjectName("testPlanPanel")
+        self.setAttribute(Qt.WA_StyledBackground, True)
         self._model = TestPlanModel(registry, standalone, self)
         self._proxy = _PlanFilterProxy(self)
         self._proxy.setSourceModel(self._model)
@@ -248,40 +249,38 @@ class TestPlanPanel(QWidget):
         bar.setSpacing(6)
         self.search_edit = QLineEdit()
         self.search_edit.setObjectName("searchEdit")
-        self.search_edit.setPlaceholderText("搜索测试项…（Ctrl+F）")
+        self.search_edit.setPlaceholderText("Search tests... (Ctrl+F)")
         self.search_edit.setClearButtonEnabled(True)
         self.search_edit.setMaximumWidth(240)
-        # 左侧内嵌放大镜图标（纯视觉，占位由 QSS #searchEdit padding-left 提供）；
-        # 必须按 16px 渲染：QLineEdit action 按钮 iconSize 固定 16×16，小于 16
-        # 会被放大插值发虚（docs/ai/03_GOTCHAS §36）
-        _muted = current_theme().text_muted
+        # 必须按 16px 渲染：QLineEdit action 按钮 iconSize 固定 16×16（docs/ai/03_GOTCHAS §36）
+        _muted = module_dark_tokens().text_muted
         self.search_edit.addAction(tinted_svg_icon(_SEARCH_ICON, _muted, 16),
                                    QLineEdit.LeadingPosition)
         self.search_edit.textChanged.connect(self._proxy.set_needle)
         bar.addWidget(self.search_edit)
 
-        self.select_all_btn = QPushButton("全选")
+        self.select_all_btn = QPushButton("Select All")
         self.select_all_btn.setProperty("variant", "ghost")
-        self.select_all_btn.setToolTip("全选/取消全选「自动测试序列」（Ctrl+A）")
+        self.select_all_btn.setToolTip("Toggle all items in Auto Test Sequence (Ctrl+A)")
         self.select_all_btn.clicked.connect(self.toggle_all)
         bar.addWidget(self.select_all_btn)
 
-        self.only_failed_btn = QPushButton("仅失败")
+        self.only_failed_btn = QPushButton("Failed")
         self.only_failed_btn.setProperty("variant", "ghost")
         self.only_failed_btn.setCheckable(True)
         self.only_failed_btn.toggled.connect(self._proxy.set_only_failed)
         bar.addWidget(self.only_failed_btn)
 
         bar.addStretch()
-        self.judge_enabled_check = QCheckBox("启用判断标准")
+        self.judge_enabled_check = QCheckBox("Criteria")
         self.judge_enabled_check.setProperty("switch", "true")
         self.judge_enabled_check.setChecked(True)
         self.judge_enabled_check.setToolTip(
-            "顶层启用/关闭各测试项的判断标准；关闭后保留规则，跳过 PASS/FAIL 判定")
+            "Enable or bypass PASS/FAIL evaluation rules across all test items")
         bar.addWidget(self.judge_enabled_check)
         self.save_all_btn = QPushButton("Save All")
         self.save_all_btn.setProperty("variant", "ghost")
-        self.save_all_btn.setToolTip("一键保存当前已勾选且有结果的测试项")
+        self.save_all_btn.setToolTip("Save results for all selected items with data in this session")
         self.save_all_btn.clicked.connect(self.saveAllRequested)
         bar.addWidget(self.save_all_btn)
         self._stats_label = self._make_stats_label()
@@ -290,19 +289,22 @@ class TestPlanPanel(QWidget):
 
         # —— 视图 ——
         self.view = TestPlanView(self)
+        self.view.setIndentation(14)
         self.view.setModel(self._proxy)
         self.view.setItemDelegateForColumn(COL_STATUS, _StatusBadgeDelegate(self.view))
         self.view.setItemDelegateForColumn(COL_PARAMS, _ParamDelegate(self.view))
         self.view.setItemDelegateForColumn(COL_SAVE, _SaveDelegate(self.view))
         header = self.view.header()
-        header.setSectionResizeMode(COL_CHECK, QHeaderView.ResizeToContents)
+        header.setMinimumSectionSize(28)
+        header.setSectionResizeMode(COL_CHECK, QHeaderView.Fixed)
+        header.resizeSection(COL_CHECK, 58)
         header.setSectionResizeMode(COL_NAME, QHeaderView.Stretch)
-        for col in (COL_INSTRUMENT, COL_STATUS, COL_RESULT, COL_DURATION,
-                    COL_PARAMS, COL_SAVE):
+        for col in (COL_INSTRUMENT, COL_STATUS, COL_RESULT, COL_DURATION):
             header.setSectionResizeMode(col, QHeaderView.ResizeToContents)
-        # 末列默认被 stretchLastSection 拉伸填满右侧，导致参数/保存列宽度过大、
-        # 任意位置点击都触发弹窗/保存；关闭后由 COL_NAME(Stretch) 独占剩余空间，
-        # 参数/保存列按各自 Delegate.sizeHint() 收窄为仅容图标。
+        header.setSectionResizeMode(COL_PARAMS, QHeaderView.Fixed)
+        header.resizeSection(COL_PARAMS, 36)
+        header.setSectionResizeMode(COL_SAVE, QHeaderView.Fixed)
+        header.resizeSection(COL_SAVE, 46)
         header.setStretchLastSection(False)
         self.view.expandAll()
 
@@ -349,12 +351,11 @@ class TestPlanPanel(QWidget):
 
     def _refresh_stats(self) -> None:
         checked, total = self._model.stats()
-        self._stats_label.setText(f"已选 {checked}/{total}")
-        # 选中数 > 0 时徽章转主色（纯视觉属性，QSS #statsBadge[hasSelection]）
+        self._stats_label.setText(f"{checked}/{total}")
         self._stats_label.setProperty("hasSelection", "true" if checked > 0 else "false")
         refresh_style(self._stats_label)
         self.select_all_btn.setText(
-            "取消全选" if self._model.auto_all_checked() else "全选")
+            "Deselect All" if self._model.auto_all_checked() else "Select All")
 
     # ------------------------------------------------------------------ 对外 API（子页基类调用）
     def selected_keys(self) -> list[str]:
@@ -385,8 +386,12 @@ class TestPlanPanel(QWidget):
     def mark_item_running(self, item_key: str) -> None:
         self._model.mark_item_running(item_key)
 
-    def mark_item_done(self, item_key: str, verdict: str) -> None:
-        self._model.mark_item_done(item_key, verdict)
+    def mark_item_done(self, item_key: str, verdict: str, value_text: str = "") -> None:
+        self._model.mark_item_done(item_key, verdict, value_text=value_text)
+
+    def set_compact_columns(self, compact: bool) -> None:
+        """窄视口隐藏 Value 列，确保 Test Item 名称完整不截断。"""
+        self.view.setColumnHidden(COL_RESULT, compact)
 
     def set_item_duration(self, item_key: str, seconds) -> None:
         self._model.set_item_duration(item_key, seconds)

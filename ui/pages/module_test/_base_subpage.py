@@ -134,19 +134,17 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
                 self.register_power_channel_combo(combo, text_fmt="CH {}")
 
     def _build_ui(self) -> None:
-        # Module Test 页面专属暗色主题：在共享 controls/table 上级联叠加
-        # module_dark（page 级 token + 本页 overrides，不影响其它页面）。
+        # Module Test 页面专属 Option A 暗色主题：单次合并注入 controls + table +
+        # module_dark，避免连续 apply_qss 互相覆盖。
         self.setObjectName("ModuleTestSubPage")
-        apply_qss(self, "controls")
-        apply_qss(self, "table")
         module_theme.apply_qss_theme(self)
         root = QVBoxLayout(self)
-        root.setContentsMargins(12, 12, 12, 12)
+        root.setContentsMargins(12, 10, 12, 10)
         root.setSpacing(8)
 
         self._config_banner = InfoBanner(
-            "尚未加载配置：可选择已有配置，或使用默认设置直接开始。",
-            actions=[("choose", "选择配置"), ("default", "使用默认")],
+            "No configuration loaded: select an existing config or proceed with defaults.",
+            actions=[("choose", "Select Config"), ("default", "Use Default")],
             severity="warning")
         self._config_banner.actionTriggered.connect(self._on_config_banner_action)
         self._config_banner.hide()
@@ -156,7 +154,7 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
         root.addWidget(self._alert_banner)
 
         body = QHBoxLayout()
-        body.setSpacing(12)
+        body.setSpacing(10)
         self.left_rail = LeftRail(self, self.MODULE_TYPE,
                                   iic_enabled=self.IIC_ENABLED)
         if self.left_rail.module_config_panel is not None:
@@ -189,6 +187,7 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
         self.detail_dock.exportSavedRequested.connect(self._on_export_saved_results)
         self.detail_dock.locateLogRequested.connect(self._on_locate_log)
         splitter = QSplitter(Qt.Vertical)
+        splitter.setObjectName("moduleRightSplitter")
         splitter.addWidget(self.test_plan)
         splitter.addWidget(self.detail_dock)
         splitter.setStretchFactor(0, 3)
@@ -207,9 +206,12 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
             items_registry=self.ITEMS_REGISTRY,
             module_config_panel=self.left_rail.module_config_panel,
             judge_criteria=self._judge_criteria)
-        # 视觉追加（不改共享控件源）：开始=success、进度条百分比徽章、
-        # chips 零值弱色、结果表行高、表单标签右对齐/必填红星
         module_theme.apply_subpage_extras(self)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        if hasattr(self, "test_plan"):
+            self.test_plan.set_compact_columns(self.test_plan.width() < 640)
 
     def _wire_shortcuts(self) -> None:
         QShortcut(QKeySequence("F5"), self, activated=self._on_start_test)
@@ -244,23 +246,23 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
     def _precheck(self, cfg: dict) -> bool:
         """启动前校验：未勾选 / 必填字段 / 仪器缺失 → Banner + 高亮，不弹窗。"""
         if not cfg["selected_items"]:
-            self._show_alert("未勾选任何测试项，请先在测试项清单中勾选。", "info")
+            self._show_alert("No test items selected. Check at least one item to run.", "info")
             return False
         err_row = self.left_rail.dut_panel.validate()
         if err_row is not None:
-            self._show_alert("必填字段缺失或无效，请检查 DUT 配置（红框标注）。", "error")
+            self._show_alert("Required DUT fields are missing or invalid.", "error")
             self.left_rail.config_card.set_expanded(True)
             err_row.editor.setFocus()
             return False
         try:
             validate_selected_items(cfg, self.ITEMS_REGISTRY)
         except (TypeError, ValueError) as exc:
-            self._show_alert(f"测试参数无效：{exc}", "error")
+            self._show_alert(f"Invalid test parameters: {exc}", "error")
             return False
         missing = self._missing_instruments(cfg)
         if missing:
-            detail = "；".join(missing)
-            self._show_alert(f"仪器未连接，无法开始测试：{detail}", "error")
+            detail = "; ".join(missing)
+            self._show_alert(f"Missing required instruments: {detail}", "error")
             self.left_rail.show_connection()
             return False
         self._alert_banner.hide()
@@ -391,12 +393,12 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
         self._run_start_ts = time.monotonic()
         self.run_bar.set_total_text(f"0/{len(selected)}")
         self.run_bar.set_counts(0, 0, 0)
-        self.run_bar.set_current_item("准备中…")
+        self.run_bar.set_current_item("Preparing...")
         self.test_plan.enter_run_state(selected)
         self.detail_dock.log_panel.start_timer(len(selected))
         self.detail_dock.log_panel.append_log(
-            f"[START] {self.MODULE_TYPE.upper()} Module Test 启动")
-        self.set_system_status("测试进行中")
+            f"[START] {self.MODULE_TYPE.upper()} Module Test started")
+        self.set_system_status("Running")
         self._apply_run_state(RunState.RUNNING)
         self._runner.start()
 
@@ -451,7 +453,7 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
         self._item_start_ts[item_key] = time.monotonic()
         self.test_plan.mark_item_running(item_key)
         name = self.ITEMS_REGISTRY.get(item_key, (item_key,))[0]
-        self.run_bar.set_current_item(f"当前: {name}")
+        self.run_bar.set_current_item(f"Running: {name}")
         done = self._counts["pass"] + self._counts["fail"] + self._counts["na"]
         total = len(self._item_start_ts) and self.test_plan.selected_keys() or []
         self.run_bar.set_total_text(f"{done}/{len(total) if total else '—'}")
@@ -492,13 +494,12 @@ class ModuleTestSubPageBase(QWidget, N6705CConnectionMixin,
         self.detail_dock.set_result(result, elapsed)
         aborted = bool(s.get("aborted"))
         overall = s.get("overall", "N/A")
-        self.run_bar.set_current_item("已中止" if aborted else (
-            "完成" if overall == "PASS" else "测试结束"))
+        self.run_bar.set_current_item("Aborted" if aborted else (
+            "Done" if overall == "PASS" else "Finished"))
         self.run_bar.set_timing(elapsed, None)
         self._apply_run_state(RunState.FINISHED)
-        message = (f"测试已中止：{s.get('aborted')}" if aborted else
-                   f"测试完成：总体 {overall}" if overall == "PASS" else
-                   f"测试结束：总体 {overall}")
+        message = (f"Test aborted: {s.get('aborted')}" if aborted else
+                   f"Test finished: {overall}")
         Toast.popup(self, message,
                     severity="success" if overall == "PASS" and not aborted else "warning")
 

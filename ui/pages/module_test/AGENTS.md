@@ -18,8 +18,8 @@
 
 ## 主题与布局铁律
 
-- **主题统一**：色值一律走 `ui/theme/` + `apply_qss(w, name)`，禁内联 `setStyleSheet` 与裸 `#RRGGBB`；`module_dark_tokens()` 复用全局 `dark_tokens()`，勿再扩独立色板。
-- **装配入口**（[_sections/module_theme.py](./_sections/module_theme.py)）：顶层容器 `objectName="ModuleTestShell"` 调 `apply_shell_theme`；子页 `objectName="ModuleTestSubPage"` 调 `apply_qss_theme` + `apply_subpage_extras(self)`。启停按钮固定 `primaryStartBtn`/`stopBtn`，严禁把 `START_BTN_STYLE` 嵌进 `#xxx{...}` 块。
+- **主题统一**：色值一律走 `ui/theme/` + `apply_qss(w, name)`，禁内联 `setStyleSheet` 与裸 `#RRGGBB`；`module_dark_tokens()` 采用 Option A 冷黑曜石 + Precision Teal（与主窗口外壳一致，不影响 `dark_tokens()`）。
+- **装配入口**（[_sections/module_theme.py](./_sections/module_theme.py)）：顶层容器 `objectName="ModuleTestShell"` 调 `apply_shell_theme`；子页 `objectName="ModuleTestSubPage"` 单次合并注入 `apply_qss_theme`（`["controls", "table", "module_dark"]`，禁连续多次覆盖调用）+ `apply_subpage_extras(self)`。右侧竖分割器固定 `objectName="moduleRightSplitter"`，`TestPlanPanel` / `DetailDock` 卡片化（`testPlanPanel` / `detailDockCard`）屏蔽主窗裸 `QFrame` 边框。启停按钮固定 `primaryStartBtn`/`stopBtn`，严禁把 `START_BTN_STYLE` 嵌进 `#xxx{...}` 块。
 - **CommandBar 子控件居中**：带背景的 `configNameChip` / `StatusPill` 加入 `QHBoxLayout` 须 `addWidget(w, 0, Qt.AlignVCenter)`，防纵向拉伸顶满 48px 标题栏。
 - **LeftRail 滚动与防白隙**：左栏必须挂在 `left_scroll`（`QScrollArea` 宽 = `left_rail.min/maxWidth + 竖滚动条宽`，禁横向滚动），且 `LeftRail` 须设 `objectName="leftRail"` 并在 `module_dark.qss` 钉 `$surface_page` 背景（防懒加载页卡片间隙刷白）。
 - **DUT 表单**：`DutConfigPanel` 为分组单列 `FormGrid(columns=1, label_width=dp(88))`，新分组必须走 `_new_grid()`；搜索框内嵌 SVG 按 16px 渲染（@see 03§36）。

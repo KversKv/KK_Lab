@@ -19,7 +19,7 @@ from collections.abc import Mapping, Sequence
 from PySide6.QtCore import QAbstractItemModel, QModelIndex, Qt
 from PySide6.QtGui import QBrush, QColor
 
-from ui.theme import current_theme
+from ui.theme.tokens import module_dark_tokens
 
 # —— 列 ——
 COL_CHECK = 0
@@ -52,14 +52,14 @@ ST_UNSELECTED = "unselected"         # 本次未选
 ST_SCOPE_MISSING = "scope_missing"   # 需要示波器但未连接
 
 _STATUS_TEXT = {
-    ST_IDLE: "待命",
-    ST_WAITING: "等待中",
-    ST_RUNNING: "▶ 进行中",
-    ST_PASS: "✓ PASS",
-    ST_FAIL: "✗ FAIL",
-    ST_NA: "✓ 完成",
-    ST_UNSELECTED: "未选",
-    ST_SCOPE_MISSING: "未接示波器",
+    ST_IDLE: "Idle",
+    ST_WAITING: "Waiting",
+    ST_RUNNING: "Running",
+    ST_PASS: "PASS",
+    ST_FAIL: "FAIL",
+    ST_NA: "Done",
+    ST_UNSELECTED: "Skipped",
+    ST_SCOPE_MISSING: "No Scope",
 }
 
 GROUP_AUTO = "auto"
@@ -110,8 +110,8 @@ class TestPlanModel(QAbstractItemModel):
         auto_keys = [k for k in registry if k not in standalone]
         stand_keys = [k for k in standalone if k in registry]
         for gkey, title, keys in (
-            (GROUP_AUTO, "自动测试序列", auto_keys),
-            (GROUP_STANDALONE, "单项测试", stand_keys),
+            (GROUP_AUTO, "Auto Test Sequence", auto_keys),
+            (GROUP_STANDALONE, "Standalone Tests", stand_keys),
         ):
             if not keys:
                 continue
@@ -157,8 +157,8 @@ class TestPlanModel(QAbstractItemModel):
     def headerData(self, section: int, orientation: Qt.Orientation, role: int = Qt.DisplayRole):
         if role != Qt.DisplayRole or orientation != Qt.Horizontal:
             return None
-        return ("", "测试项", "主要仪器", "状态", "结果摘要", "耗时", "参数",
-                "保存结果")[section]
+        return ("", "Test Item", "Inst.", "Status", "Value", "Time", "Cfg",
+                "Save")[section]
 
     def flags(self, index: QModelIndex) -> Qt.ItemFlags:
         if not index.isValid():
@@ -193,7 +193,7 @@ class TestPlanModel(QAbstractItemModel):
         if role == GroupKeyRole:
             return group.key
         if role == Qt.ForegroundRole and col == COL_NAME:
-            return QBrush(QColor(current_theme().text_secondary))
+            return QBrush(QColor(module_dark_tokens().text_secondary))
         if col == COL_CHECK and role == Qt.CheckStateRole:
             states = {i.checked for i in group.items}
             if len(states) == 1:
@@ -201,7 +201,7 @@ class TestPlanModel(QAbstractItemModel):
             return Qt.PartiallyChecked
         if col == COL_NAME and role == Qt.DisplayRole:
             checked = sum(1 for i in group.items if i.checked)
-            return f"{group.title}（{checked}/{len(group.items)}）"
+            return f"{group.title} ({checked}/{len(group.items)})"
         return None
 
     def _item_data(self, item: _Item, col: int, role: int):
@@ -218,7 +218,7 @@ class TestPlanModel(QAbstractItemModel):
         if role == HasParamsRole:
             return item.has_params
         if role == Qt.ForegroundRole:
-            theme = current_theme()
+            theme = module_dark_tokens()
             if col == COL_NAME:
                 return QBrush(QColor(theme.text_primary))
             if col in (COL_INSTRUMENT, COL_RESULT, COL_DURATION):
@@ -229,7 +229,7 @@ class TestPlanModel(QAbstractItemModel):
             if role == Qt.DisplayRole:
                 return item.name
         elif col == COL_INSTRUMENT and role == Qt.DisplayRole:
-            return "示波器" if item.needs_scope else "N6705C"
+            return "Scope" if item.needs_scope else "N6705C"
         elif col == COL_STATUS and role == Qt.DisplayRole:
             return _STATUS_TEXT.get(item.status, item.status)
         elif col == COL_RESULT and role == Qt.DisplayRole:
@@ -327,7 +327,7 @@ class TestPlanModel(QAbstractItemModel):
         for item in self._items.values():
             if item.needs_scope and not self._scope_connected:
                 item.status = ST_SCOPE_MISSING
-                item.result_text = "未接示波器"
+                item.result_text = ""
             elif item.status == ST_SCOPE_MISSING:
                 item.status = ST_IDLE
                 item.result_text = ""
@@ -362,8 +362,8 @@ class TestPlanModel(QAbstractItemModel):
         item.status = ST_RUNNING
         self._emit_row_changed(item)
 
-    def mark_item_done(self, item_key: str, verdict: str) -> None:
-        """verdict: ``PASS`` / ``FAIL`` / 其它（N/A，与旧 _mark_item_done 一致）。"""
+    def mark_item_done(self, item_key: str, verdict: str, value_text: str = "") -> None:
+        """verdict: ``PASS`` / ``FAIL`` / 其它（N/A）；value_text 显示实测值而不重复判定词。"""
         item = self._items.get(item_key)
         if item is None:
             return
@@ -374,7 +374,7 @@ class TestPlanModel(QAbstractItemModel):
             item.status = ST_FAIL
         else:
             item.status = ST_NA
-        item.result_text = verdict or "N/A"
+        item.result_text = value_text
         self._emit_row_changed(item)
 
     def set_item_duration(self, item_key: str, seconds: float | None) -> None:
