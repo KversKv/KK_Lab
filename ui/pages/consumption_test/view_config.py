@@ -498,6 +498,27 @@ class ConsumptionTestViewConfigMixin:
 
         config_header = QHBoxLayout()
         config_header.setSpacing(8)
+        self._channel_config_chevron = QPushButton("▼")
+        self._channel_config_chevron.setObjectName("channelConfigChevron")
+        self._channel_config_chevron.setFixedWidth(16)
+        self._channel_config_chevron.setCursor(Qt.PointingHandCursor)
+        self._channel_config_chevron.setFlat(True)
+        self._channel_config_chevron.setToolTip("Collapse Channel Config")
+        self._channel_config_chevron.setStyleSheet("""
+            QPushButton#channelConfigChevron {
+                background: transparent;
+                border: none;
+                color: #94a3b8;
+                font-size: 10px;
+                font-weight: 700;
+                padding: 0px;
+                min-height: 16px;
+                max-height: 16px;
+            }
+            QPushButton#channelConfigChevron:hover { color: #ffffff; }
+        """)
+        self._channel_config_chevron.clicked.connect(self._toggle_channel_config_collapse)
+        config_header.addWidget(self._channel_config_chevron)
         cfg_icon = QLabel()
         _settings_svg = os.path.join(_PAGE_SVGS_DIR, "settings.svg")
         if os.path.isfile(_settings_svg):
@@ -551,8 +572,39 @@ class ConsumptionTestViewConfigMixin:
 
         scroll_area.setWidget(self._channel_config_container)
         config_layout.addWidget(scroll_area, 1)
+        self._channel_config_scroll_area = scroll_area
+        self._channel_config_frame = config_frame
+        self._channel_config_expanded_height = 340
 
         return config_frame
+
+    def _toggle_channel_config_collapse(self):
+        collapse = self._channel_config_scroll_area.isVisible()
+        if collapse:
+            self._channel_config_expanded_height = self._channel_config_frame.height()
+
+        self._channel_config_scroll_area.setVisible(not collapse)
+        self._channel_config_chevron.setText("▶" if collapse else "▼")
+        self._channel_config_chevron.setToolTip(
+            "Expand Channel Config" if collapse else "Collapse Channel Config"
+        )
+
+        splitter = getattr(self, "_right_splitter", None)
+        if splitter is None:
+            return
+        sizes = splitter.sizes()
+        total_height = sum(sizes)
+        if len(sizes) != 2 or total_height < 2:
+            return
+
+        self._channel_config_frame.layout().activate()
+        frame_hint = self._channel_config_frame.sizeHint().height()
+        target_height = (
+            frame_hint if collapse
+            else max(self._channel_config_expanded_height, frame_hint)
+        )
+        target_height = min(max(target_height, 1), total_height - 1)
+        splitter.setSizes([target_height, total_height - target_height])
 
     def _add_channel_config_card(self, name, channel_key, enabled):
         idx = len(self._channel_configs)

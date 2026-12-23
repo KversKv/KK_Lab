@@ -129,6 +129,7 @@ class ConsumptionTestViewPanelsMixin:
         right_splitter.setContentsMargins(0, 0, 0, 0)
         right_splitter.setStyleSheet(_RIGHT_SPLITTER_STYLE)
         right_splitter.setChildrenCollapsible(False)
+        self._right_splitter = right_splitter
 
         right_splitter.addWidget(self._create_channel_config_section())
 
