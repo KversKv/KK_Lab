@@ -887,7 +887,8 @@ tests/
 │   ├── test_task_registries.py      # S1 Pending/Scheduled 任务注册表单测
 │   ├── test_resume.py               # resume_with_task_result 续跑语义单测
 │   ├── test_generate_sequence_draft.py # generate_sequence_draft 生成/校验/登记/两步闭环单测
-│   └── test_sequence_diff.py        # 序列增删改/嵌套/空画布/截断 Diff 纯逻辑单测
+│   ├── test_sequence_diff.py        # 序列增删改/嵌套/空画布/截断 Diff 纯逻辑单测
+│   └── test_context_injection_optimization.py # Prompt/Playbook/节点目录/预算/波形瘦身单测
 └── ai_eval/                         # AI eval 回归集 (防退化)
     ├── README.md                    # 用例格式说明 + 坑→用例转换约定
     └── cases/                       # 用例 *.json (输入→期望行为；本机沉淀 local_*.json)

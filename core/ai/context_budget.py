@@ -56,6 +56,18 @@ def estimate_tokens(text: str) -> int:
     return int(cjk * 1.5 + other / 4 + 0.5)
 
 
+def estimate_tools_tokens(tools: list[dict] | None) -> int:
+    """估算 OpenAI tools[] JSON schema 数组占用的 token 数。"""
+    if not tools:
+        return 0
+    try:
+        import json
+
+        return estimate_tokens(json.dumps(tools, ensure_ascii=False))
+    except Exception:
+        return 0
+
+
 def _message_tokens(message: dict) -> int:
     content = message.get("content") or ""
     total = estimate_tokens(content) + 4
@@ -133,19 +145,26 @@ def fit_messages(
     window: int,
     reserve_output: int,
     soft_budget_ratio: float = 0.5,
+    extra_reserved_tokens: int = 0,
 ) -> list[dict]:
     """按预算裁剪 messages，返回新列表（不就地修改入参元素）。
 
     规则：
-      - 预算 = min(window - reserve_output, window * soft_budget_ratio)（软约束，控成本/延迟）；
+      - 预算 = min(window - reserve_output, window * soft_budget_ratio) - extra_reserved_tokens；
+        其中 extra_reserved_tokens 用于扣除顶层 tools[] schema 等非 messages 负载；
       - 第 0 条 system 与最后一条 user 固定保留；
       - 历史从最旧往前裁，直到总量落入预算；
       - 触发裁剪记一条 INFO 日志。
     """
     if not messages:
         return messages
-    hard_budget = max(1, int(window) - int(reserve_output))
-    soft_budget = int(window * soft_budget_ratio) if soft_budget_ratio > 0 else hard_budget
+    extra = max(0, int(extra_reserved_tokens))
+    hard_budget = max(1, int(window) - int(reserve_output) - extra)
+    soft_budget = (
+        max(1, int(window * soft_budget_ratio) - extra)
+        if soft_budget_ratio > 0
+        else hard_budget
+    )
     budget = min(hard_budget, soft_budget) if soft_budget > 0 else hard_budget
 
     total = sum(_message_tokens(m) for m in messages)

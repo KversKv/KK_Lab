@@ -147,6 +147,8 @@ def test_serial_requires_manager_and_connected_session_or_serial_page(
         ("collection", True),
         ("pmu_dcdc_efficiency", True),
         ("module_test_ldo", True),
+        ("module_test_single_ldo", False),
+        ("module_test_single_dcdc", False),
         ("datalog", False),
         ("power_analyser", False),
     ],
@@ -163,3 +165,83 @@ def test_i2c_uses_hardware_debug_page_whitelist(page_key, expected_visible):
         assert i2c_names <= names
     else:
         assert names.isdisjoint(i2c_names)
+
+
+def test_datalog_only_tools_do_not_leak_to_other_pages():
+    registry = build_registry()
+    datalog_tools = {
+        "get_waveform_window",
+        "get_waveform_segments",
+        "resample_waveform_stages",
+        "apply_stage_resample_params",
+        "export_datalog_csv",
+        "export_waveform_csv",
+    }
+    on_datalog = _tool_names(registry, context=ToolFilterContext(page_key="datalog"))
+    on_power = _tool_names(
+        registry,
+        context=ToolFilterContext(
+            page_key="power_analyser", connected_instrument_types={"n6705c"}
+        ),
+    )
+    assert datalog_tools <= on_datalog
+    assert on_power.isdisjoint(datalog_tools)
+
+
+def test_power_and_session_tools_require_connected_instrument_and_dedup_atomic_reads():
+    registry = build_registry()
+    no_inst = _tool_names(
+        registry, context=ToolFilterContext(page_key="power_analyser")
+    )
+    assert "read_power_channel" not in no_inst
+    assert "configure_power_channel" not in no_inst
+    assert "query_instrument" not in no_inst
+    assert {"get_instrument_status", "scan_instruments", "connect_instrument"} <= no_inst
+
+    with_power = _tool_names(
+        registry,
+        context=ToolFilterContext(
+            page_key="power_analyser", connected_instrument_types={"n6705c"}
+        ),
+    )
+    assert {"read_power_channel", "configure_power_channel", "query_instrument"} <= with_power
+    # 已被 read_power_channel 覆盖的 4 个原子读工具在带过滤上下文时隐藏
+    assert with_power.isdisjoint(
+        {"measure_voltage", "measure_current", "get_channel_output_state", "get_channel_limits"}
+    )
+
+
+def test_memory_admin_schedule_and_diagnostic_tools_follow_intent_or_state():
+    registry = build_registry()
+    admin_tools = {
+        "index_kk_lab_memory",
+        "generate_quick_action_from_test_item",
+        "export_test_case_to_eval_draft",
+        "delete_kk_lab_memory",
+        "promote_local_kk_lab_memory",
+    }
+    base = _tool_names(
+        registry,
+        context=ToolFilterContext(page_key="collection", has_page_ui_actions=False),
+    )
+    assert base.isdisjoint(admin_tools)
+    assert "schedule_action" not in base
+    assert "get_recent_audit_log" not in base
+    assert "list_ui_actions" not in base
+    assert "get_current_page" not in base
+    assert "save_scope_screenshot" not in base
+    assert "get_serial_status" not in base
+    assert "get_test_sequence_status" not in base
+
+    with_admin_intent = _tool_names(
+        registry,
+        context=ToolFilterContext(
+            page_key="collection",
+            user_intent_text="帮我删除记忆条目并查看定时任务和错误日志",
+            has_page_ui_actions=True,
+        ),
+    )
+    assert admin_tools <= with_admin_intent
+    assert "schedule_action" in with_admin_intent
+    assert "get_recent_audit_log" in with_admin_intent
+    assert "list_ui_actions" in with_admin_intent

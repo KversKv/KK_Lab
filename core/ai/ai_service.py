@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+from dataclasses import replace
 import json
 
 from PySide6.QtCore import QObject, QThread, QTimer, Signal
@@ -37,7 +38,12 @@ from core.ai.log_ring import get_log_ring
 from core.ai.newapi_client import AIClientError, ChatResult, NewAPIClient
 from core.ai.nudges import force_tool_nudge
 from core.ai.profiles import get_profile
-from core.ai.prompt_manager import BudgetConfig, PromptManager, mask_sensitive
+from core.ai.prompt_manager import (
+    _DEFAULT_SEND_SHAPE_POINTS_CAP,
+    BudgetConfig,
+    PromptManager,
+    mask_sensitive,
+)
 from core.ai.providers.log_provider import LogContextProvider
 from core.ai.providers.page_provider import PageContextProvider
 from core.ai.providers.sequence_provider import SequenceContextProvider
@@ -270,6 +276,12 @@ _SUMMARY_INSTRUCTION = (
     "尚未完成的事项。要求：用简体中文、要点式、不超过 200 字，不要复述客套话，不要编造。"
 )
 
+_LOG_ANALYSIS_SYSTEM_PROMPT = (
+    "你是 KK_Lab 实验室测试设备的结构化日志分析助手。\n"
+    "严格遵守：只依据提供的软件日志、串口接收日志与执行日志作答，严禁编造日志行或数值；"
+    "输出必须为合法 JSON 对象，不含 Markdown 代码块或额外说明文字。"
+)
+
 _DEFAULT_SESSION = "_default"
 
 _MODE_CHAT = "chat"
@@ -415,6 +427,8 @@ class AIService(QObject):
         self._page_capabilities_getter = None  # UI 注入：返回当前页 AI 能力集（set[str]）
         self._tool_filter_context_getter = None
         self._last_had_waveform = False  # 本轮 send 是否注入了波形上下文（空回复兜底用）
+        self._current_user_intent = ""
+        self._agent_tools_tokens = 0
 
     def set_action_system(self, registry, dispatcher) -> None:
         """UI 注入受控动作系统（ActionRegistry + ActionDispatcher）。
@@ -454,15 +468,38 @@ class AIService(QObject):
         """UI 注入实时连接态与页面上下文；未注入时保持旧的全量 tools 行为。"""
         self._tool_filter_context_getter = getter
 
+    def _build_user_intent_probe(self, current_text: str) -> str:
+        """拼合本轮输入与最近 2 条用户消息，供意图门控在多轮追问中保持工具稳定。"""
+        recent_users = [
+            str(item.get("content") or "")
+            for item in self._history[-4:]
+            if item.get("role") == "user" and item.get("content")
+        ][-2:]
+        parts = [current_text or "", *recent_users]
+        return "\n".join(p for p in parts if p)
+
     def _current_tool_filter_context(self) -> ToolFilterContext | None:
         getter = self._tool_filter_context_getter
         if not callable(getter):
             return None
         try:
-            return getter()
+            ctx = getter()
         except Exception:  # noqa: BLE001 - 查询失败时隐藏专用类别，基础入口仍可用
             logger.error("获取 AI 工具过滤上下文失败", exc_info=True)
-            return ToolFilterContext(page_key=self._page_key)
+            ctx = ToolFilterContext(page_key=self._page_key)
+        if ctx is None:
+            return None
+        return replace(
+            ctx,
+            has_pending_tasks=bool(
+                self._pending_task_registry.list(session_key=self._session_key)
+            ),
+            has_active_scheduled_tasks=bool(
+                self._scheduled_task_registry.list(session_key=self._session_key)
+            ),
+            has_artifacts=bool(self._artifact_registry.list()),
+            user_intent_text=self._current_user_intent,
+        )
 
     def _build_action_tools(self):
         if self._registry is None:
@@ -647,11 +684,14 @@ class AIService(QObject):
             return self._settings.effective_model
         return profile_model
 
-    def _budget_for(self, model: str) -> BudgetConfig:
-        """按当前实际模型构建 token 预算配置（窗口随模型而非全局固定）。"""
+    def _budget_for(self, model: str, *, tools_tokens: int = 0) -> BudgetConfig:
+        """按当前实际模型构建 token 预算配置（窗口随模型并扣除 tools_tokens）。"""
         window = self._settings.context_window_for(model)
         block_cap = self._settings.max_context_block_tokens
-        usable = max(1, int(window) - int(self._settings.reserve_output_tokens))
+        usable = max(
+            1,
+            int(window) - int(self._settings.reserve_output_tokens) - max(0, int(tools_tokens)),
+        )
         waveform_cap = max(block_cap, int(usable * 0.6))
         return BudgetConfig(
             window=window,
@@ -659,16 +699,18 @@ class AIService(QObject):
             soft_budget_ratio=self._settings.soft_budget_ratio,
             max_context_block_tokens=block_cap,
             waveform_block_tokens=waveform_cap,
+            tools_tokens=max(0, int(tools_tokens)),
         )
 
     def _trim_agent_messages(self, model: str) -> None:
         """进入下一轮 agent 请求前，对 messages 跑一次预算检查并裁剪最旧历史。"""
-        budget = self._budget_for(model)
+        budget = self._budget_for(model, tools_tokens=self._agent_tools_tokens)
         self._agent_messages = context_budget.fit_messages(
             self._agent_messages,
             window=budget.window,
             reserve_output=budget.reserve_output,
             soft_budget_ratio=budget.soft_budget_ratio,
+            extra_reserved_tokens=budget.tools_tokens,
         )
 
     def _make_client(self, model: str = "") -> NewAPIClient:
@@ -883,6 +925,7 @@ class AIService(QObject):
             return
 
         self._last_had_waveform = bool(waveform_context)
+        self._current_user_intent = self._build_user_intent_probe(text)
 
         log_context = ""
         if include_recent_logs:
@@ -893,15 +936,24 @@ class AIService(QObject):
         temperature = profile.get("temperature", 0.2)
         max_tokens = profile.get("max_tokens", 131072)
 
+        capabilities = self._current_page_capabilities()
+        tools = None
+        if self._dispatcher is not None and self._registry is not None:
+            # 按当前页 AI 能力集 + 实时连接态 + 意图裁剪 tools，先算 tools_tokens 纳入预算。
+            tools = self._build_action_tools()
+        tools_tokens = context_budget.estimate_tools_tokens(tools)
+        self._agent_tools_tokens = tools_tokens
+
         messages = self._prompt_manager.build_messages(
             page_key=self._page_key,
             history=self._history,
             user_text=text,
             log_context=log_context,
             extra_context=extra_context,
-            budget=self._budget_for(model),
+            budget=self._budget_for(model, tools_tokens=tools_tokens),
             summary=self._summary,
             waveform_context=waveform_context,
+            capabilities=capabilities,
         )
         self._pending_trace = {
             "page_key": self._page_key,
@@ -911,12 +963,6 @@ class AIService(QObject):
             "messages_in": list(messages),
         }
         self._history.append({"role": "user", "content": text})
-
-        tools = None
-        if self._dispatcher is not None and self._registry is not None:
-            # 按当前页 AI 能力集裁剪 tools（Phase 4.2）：专项页模型只看到
-            # 本页能干的事 + 通用只读/查询/测量动作，省 token 且防误调。
-            tools = self._build_action_tools()
 
         if tools:
             self._pending_mode = _MODE_AGENT
@@ -950,10 +996,16 @@ class AIService(QObject):
     def send_with_waveform(
         self, user_text: str, digest, extra_context: str = ""
     ) -> None:
-        """带波形摘要发送（F1.5/F1.6）：把 WaveformDigest 文本化注入上下文。"""
+        """带波形摘要发送（F1.5/F1.6）：把 WaveformDigest 文本化注入上下文。
+
+        发送路径默认采用轻量趋势点数（300 点/通道），大幅降低每轮 token；
+        细节区间由模型按需调 get_waveform_window / get_waveform_segments 钻取。
+        """
         from core.ai.prompt_manager import format_waveform_digest
 
-        context = format_waveform_digest(digest)
+        context = format_waveform_digest(
+            digest, max_shape_points=_DEFAULT_SEND_SHAPE_POINTS_CAP
+        )
         self.send(user_text, extra_context=extra_context, waveform_context=context)
 
     def cancel(self) -> None:
@@ -1563,6 +1615,7 @@ class AIService(QObject):
 
         # 构造续跑上下文：若当前无 agent 会话（已结束），用历史重建一条上下文
         result_text = self._format_task_result(info)
+        self._current_user_intent = self._build_user_intent_probe(result_text)
         if not self._agent_messages:
             profile = get_profile(self._page_key)
             model = self._resolve_model(
@@ -1574,12 +1627,15 @@ class AIService(QObject):
             self._agent_max_rounds = int(
                 profile.get("max_tool_rounds", _MAX_TOOL_ROUNDS)
             )
+            tools = self._build_action_tools()
+            self._agent_tools_tokens = context_budget.estimate_tools_tokens(tools)
             self._agent_messages = self._prompt_manager.build_messages(
                 page_key=self._page_key,
                 history=self._history,
                 user_text=result_text,
-                budget=self._budget_for(model),
+                budget=self._budget_for(model, tools_tokens=self._agent_tools_tokens),
                 summary=self._summary,
+                capabilities=self._current_page_capabilities(),
             )
         else:
             self._agent_messages.append({"role": "user", "content": result_text})
@@ -1763,6 +1819,8 @@ class AIService(QObject):
             history=[],
             user_text=user_text,
             budget=self._budget_for(analysis_model),
+            include_playbooks=False,
+            system_override=_LOG_ANALYSIS_SYSTEM_PROMPT,
         )
         self._history.append({"role": "user", "content": "（请求结构化日志分析）"})
 
@@ -1806,6 +1864,8 @@ class AIService(QObject):
             history=[],
             user_text=full_text,
             budget=self._budget_for(draft_model),
+            capabilities=self._current_page_capabilities(),
+            include_node_catalog=(kind == SCRIPT_DRAFT),
         )
         self._history.append({"role": "user", "content": text})
 
@@ -1865,7 +1925,7 @@ class AIService(QObject):
             f"如需应用，调用 apply_test_config_draft(draft_id=\"{draft_id}\")，"
             f"经用户确认后落地；草案绝不自动应用。"
         )
-        self._history.append({"role": "system", "content": note})
+        self._history.append({"role": "assistant", "content": note})
         _save_persisted_history(self._history, self._session_key)
 
     def test_connection(self) -> None:

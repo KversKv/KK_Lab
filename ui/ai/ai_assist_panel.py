@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import os
+import re
 from datetime import datetime
 from typing import TYPE_CHECKING
 
@@ -76,11 +77,34 @@ if TYPE_CHECKING:
 logger = get_logger(__name__)
 
 _NO_WAVEFORM_GUARD = (
-    "[波形数据] 当前没有任何可分析的波形数据（内存中无波形，或所选范围内无数据点）。\n"
-    "严格要求：你绝对不能编造、估算或假设任何波形读数（如电流峰值、周期、尖峰个数、"
-    "幅值、时间等）。请明确告知用户「当前没有可分析的波形数据」，并提示用户先采集或导入"
-    "（Import）波形后再分析。仅可就用户的纯文字问题作答，不得输出任何虚构的测量数值或分析结论。"
+    "[波形数据] 当前内存中无波形或所选范围内无数据点。"
+    "请直接告知用户当前无波形数据并提示先采集或 Import 导入，不得编造任何数值。"
 )
+
+_NON_WAVEFORM_INTENT_RE = re.compile(
+    r"(?i)(切到|切换.*页面|打开.*页|扫描.*仪器|连接.*仪器|断开.*仪器|仪器状态|"
+    r"把\s*ch\d.*设|设置.*电压|设置.*电流|开启.*输出|关闭.*输出|输出.*开|输出.*关|"
+    r"记忆|删除条目|定时|延迟.*执行|日志.*报错|open_page|connect_instrument|scan_instruments)"
+)
+_WAVEFORM_INTENT_RE = re.compile(
+    r"(?i)(波形|数据|曲线|电流|电压|功率|尖峰|脉冲|平台|峰值|均值|平均|最大|最小|周期|频率|电荷|功耗|"
+    r"异常|趋势|范围|阶段|分段|重采样|标定|导出|分析|解读|看看|总结|"
+    r"marker|resample|stage|spike|peak|avg|min|max|waveform|datalog|csv|f1-|ch\d)"
+)
+
+
+def _should_auto_attach_waveform(text: str) -> bool:
+    """判断 Datalog 页普通文本提问是否需要自动构建并注入波形摘要。
+
+    保守策略：默认注入；仅当提问明确属于切页/连仪器/控通道/记忆运维等非波形操作，
+    且未提及任何波形分析意图时跳过，避免无意义的后台构建与 ~1.5k+ token 开销。
+    """
+    content = (text or "").strip()
+    if not content:
+        return True
+    if _NON_WAVEFORM_INTENT_RE.search(content) and not _WAVEFORM_INTENT_RE.search(content):
+        return False
+    return True
 
 _AI_SVG_DIR = os.path.join(get_resource_base(), "resources", "icons_svg", "ai")
 _SEND_ICON = os.path.join(_AI_SVG_DIR, "send.svg")
@@ -2439,7 +2463,7 @@ class AIAssistPanel(QFrame):
         if not text:
             text = "Please analyze the attached file(s)."
         self._input.clear()
-        if self._waveform_provider_cb is not None:
+        if self._waveform_provider_cb is not None and _should_auto_attach_waveform(text):
             self._start_digest_send(text, via_button=False)
             return
         picked, attachments, extra_context, names = self._take_pending_context()

@@ -11,6 +11,7 @@
 """
 from __future__ import annotations
 
+import re
 from typing import Any, Callable
 
 from core.ai.providers.base import ContextProvider
@@ -26,6 +27,36 @@ _MAX_NODES_IN_CONTEXT = 200
 # ui/pages/orchestrator/node_metadata.py 的 _LEGACY_NODE_TYPES），生成草案时不进目录。
 _LEGACY_NODE_TYPES = frozenset({"IfElse", "IfThenElse"})
 
+_CATALOG_INTENT_RE = re.compile(
+    r"(?i)(新建|创建|生成|添加|增加|新增|修改|改动|更改|删除|移除|替换|插入|移动|重排|优化|编排|设计|构建|"
+    r"草案|节点|循环|分支|条件|延时|配置.*序列|写.*序列|加一个|加步|"
+    r"patch|draft|node|loop|branch|insert|add|edit|modify|remove|replace|create|build|generate)"
+)
+
+
+def should_include_node_catalog(
+    user_text: str,
+    canvas_data: dict[str, Any] | None = None,
+    *,
+    force: bool = False,
+) -> bool:
+    """判断本轮 Orchestrator 对话是否需要注入完整 [可用节点类型目录]（~1.7k tok）。
+
+    仅在草案生成/序列编排/节点编辑或画布为空时注入；纯启停、查状态、单步运行等跳过。
+    """
+    if force:
+        return True
+    text = (user_text or "").strip()
+    if not text:
+        return True
+    if _CATALOG_INTENT_RE.search(text):
+        return True
+    if isinstance(canvas_data, dict):
+        seq = canvas_data.get("sequence")
+        if isinstance(seq, list) and _count_nodes(seq) == 0:
+            return True
+    return False
+
 
 class SequenceContextProvider(ContextProvider):
     """把当前 Orchestrator 画布序列（v2 dict）摘要为上下文文本。"""
@@ -39,24 +70,49 @@ class SequenceContextProvider(ContextProvider):
     def set_getter(self, getter: SequenceDataGetter | None) -> None:
         self._getter = getter
 
-    def build_context(self, page_key: str | None) -> str:
+    def read_canvas_data(self) -> dict[str, Any] | None:
+        if self._getter is None:
+            return None
+        try:
+            data = self._getter()
+        except Exception:
+            logger.error("读取画布序列上下文失败", exc_info=True)
+            return None
+        return data if isinstance(data, dict) else None
+
+    def build_canvas_context(
+        self, page_key: str | None, *, data: dict[str, Any] | None = None
+    ) -> str:
+        if page_key not in (None, "orchestrator"):
+            return ""
+        canvas = data if data is not None else self.read_canvas_data()
+        if not canvas:
+            return ""
+        return format_sequence_data(canvas)
+
+    def build_catalog_context(self, page_key: str | None) -> str:
+        if page_key != "orchestrator":
+            return ""
+        return format_node_catalog()
+
+    def build_context(
+        self,
+        page_key: str | None,
+        *,
+        include_catalog: bool = True,
+        include_canvas: bool = True,
+    ) -> str:
         if page_key not in (None, "orchestrator"):
             return ""
         parts: list[str] = []
-        if self._getter is not None:
-            try:
-                data = self._getter()
-            except Exception:
-                logger.error("读取画布序列上下文失败", exc_info=True)
-                data = None
-            if data:
-                canvas_text = format_sequence_data(data)
-                if canvas_text:
-                    parts.append(canvas_text)
+        if include_canvas:
+            canvas_text = self.build_canvas_context(page_key)
+            if canvas_text:
+                parts.append(canvas_text)
         # 节点目录仅注入 orchestrator 页（getter 仅在该页被注入，此处再按 page_key
         # 收严，避免无页面/通用页上下文被编排节点 schema 污染）。
-        if page_key == "orchestrator":
-            catalog = format_node_catalog()
+        if include_catalog and page_key == "orchestrator":
+            catalog = self.build_catalog_context(page_key)
             if catalog:
                 parts.append(catalog)
         return "\n\n".join(parts)

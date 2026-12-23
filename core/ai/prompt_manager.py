@@ -13,12 +13,19 @@ from dataclasses import dataclass
 from core.ai import context_budget
 from core.ai.nudges import page_nudges
 from core.ai.profiles import (
+    get_conditional_global_rules,
     get_global_system_prompt,
     get_profile,
+    get_profile_playbooks,
     get_project_prompt,
     get_user_prompt,
+    strip_html_comments,
 )
 from core.ai.providers.base import ContextProvider
+from core.ai.providers.sequence_provider import (
+    SequenceContextProvider,
+    should_include_node_catalog,
+)
 from resource_path import get_user_data_dir
 
 _LOCAL_PROJECT_RULES_NAME = "project_rules.local.md"
@@ -31,15 +38,17 @@ def _get_local_project_rules() -> str:
         return ""
     try:
         with open(path, "r", encoding="utf-8") as f:
-            return f.read().strip()
+            return strip_html_comments(f.read())
     except OSError:
         return ""
 
 
 _KK_LAB_MEMORY_SUMMARY_BUDGET = 1500
 
-# 摘要文本中每通道形状点上限（与 build_digest 的 LTTB 目标一致）。
+# 摘要文本中每通道形状点硬封顶（与 build_digest 的 LTTB 目标及回归单测一致）。
 _SHAPE_POINTS_CAP = 1500
+# 实时对话发送时的默认轻量趋势点数（趋势可读且省 ~5.5k tok/轮，细节由钻取工具按需取回）。
+_DEFAULT_SEND_SHAPE_POINTS_CAP = 300
 
 
 def _kk_lab_memory_summary(page_key: str | None, budget: BudgetConfig | None) -> str:
@@ -70,6 +79,7 @@ class BudgetConfig:
     soft_budget_ratio: float = 0.5
     max_context_block_tokens: int = 8192
     waveform_block_tokens: int = 8192
+    tools_tokens: int = 0
 
 _MASK_PATTERNS = [
     (re.compile(r"(?i)\b(sk-[A-Za-z0-9_\-]{8,})\b"), "[REDACTED_KEY]"),
@@ -126,7 +136,12 @@ def _clip_waveform_context(text: str, cap: int) -> str:
     return structured + "\n" + context_budget.clip_context_block(shape, remaining)
 
 
-def format_waveform_digest(digest, *, include_downsampled: bool = True) -> str:
+def format_waveform_digest(
+    digest,
+    *,
+    include_downsampled: bool = True,
+    max_shape_points: int = _SHAPE_POINTS_CAP,
+) -> str:
     """把 WaveformDigest 文本化为可喂模型的 prompt 片段（F1.6）。
 
     第 1 层统计摘要永远输出；第 2 层降采样形状点按 include_downsampled 决定是否附带。
@@ -215,13 +230,14 @@ def format_waveform_digest(digest, *, include_downsampled: bool = True) -> str:
         header_idx = len(lines)
         lines.append("[降采样形状点（LTTB，仅供观察趋势，非原始精度）]")
         compressed = False
+        cap = max(2, int(max_shape_points or _SHAPE_POINTS_CAP))
         for label, series in digest.downsampled.items():
             times = list(series.get("time", []))
             values = list(series.get("values", []))
             # 事件感知降采样在事件区保留全密度，点数可远超 base_points
             # （实测 244k 点波形 → 18917 形状点 ≈ 360KB 单行），注入前再压一道。
-            if len(times) > _SHAPE_POINTS_CAP:
-                times, values = lttb_downsample(times, values, _SHAPE_POINTS_CAP)
+            if len(times) > cap:
+                times, values = lttb_downsample(times, values, cap)
                 compressed = True
             pairs = ", ".join(
                 f"({_fmt(t)},{_fmt(v)})" for t, v in zip(times, values)
@@ -229,7 +245,7 @@ def format_waveform_digest(digest, *, include_downsampled: bool = True) -> str:
             lines.append(f"- {label}: {pairs}")
         if compressed:
             lines[header_idx] += (
-                f"（事件高密度区已再压缩至每通道 ≤{_SHAPE_POINTS_CAP} 点）"
+                f"（事件高密度区已再压缩至每通道 ≤{cap} 点）"
             )
 
     marker = getattr(digest, "marker_segment", None)
@@ -258,9 +274,47 @@ class PromptManager:
         self._providers.append(provider)
 
     def _build_system_text(
-        self, page_key: str | None, budget: BudgetConfig | None = None
-    ) -> str:
+        self,
+        page_key: str | None,
+        budget: BudgetConfig | None = None,
+        *,
+        capabilities: set[str] | None = None,
+        user_text: str = "",
+        extra_context: str = "",
+        history: list[dict[str, str]] | None = None,
+        include_node_catalog: bool | None = None,
+        include_playbooks: bool = True,
+        system_override: str | None = None,
+    ) -> tuple[str, list[str]]:
+        """拼装稳定 system 前缀，并返回需随本轮 user 发送的易变上下文块列表。
+
+        前缀缓存友好原则：稳定规则/Profile/记忆/静态目录留在 system，
+        易变数据（如 Orchestrator 实时画布节点树）返回给 build_messages 贴近本轮 user。
+        """
+        block_cap = budget.max_context_block_tokens if budget else 0
+        volatile_blocks: list[str] = []
+
+        if system_override is not None:
+            parts = [system_override.strip()]
+            for provider in self._providers:
+                if isinstance(provider, SequenceContextProvider):
+                    continue
+                try:
+                    ctx = provider.build_context(page_key)
+                except Exception:
+                    ctx = ""
+                if ctx:
+                    ctx = ctx.strip()
+                    if block_cap > 0:
+                        ctx = context_budget.clip_context_block(ctx, block_cap)
+                    parts.append(ctx)
+            return "\n\n".join(p for p in parts if p), volatile_blocks
+
         parts = [get_global_system_prompt().strip()]
+
+        for rule in get_conditional_global_rules(page_key, capabilities):
+            if rule:
+                parts.append(rule)
 
         project_prompt = get_project_prompt()
         if project_prompt:
@@ -288,8 +342,36 @@ class PromptManager:
         if user_prompt:
             parts.append(user_prompt)
 
-        block_cap = budget.max_context_block_tokens if budget else 0
         for provider in self._providers:
+            if isinstance(provider, SequenceContextProvider):
+                if page_key not in (None, "orchestrator"):
+                    continue
+                canvas_data = provider.read_canvas_data()
+                need_catalog = (
+                    include_node_catalog
+                    if include_node_catalog is not None
+                    else should_include_node_catalog(user_text, canvas_data)
+                )
+                if need_catalog and page_key == "orchestrator":
+                    catalog = provider.build_catalog_context(page_key)
+                    if catalog:
+                        catalog = catalog.strip()
+                        if block_cap > 0:
+                            catalog = context_budget.clip_context_block(
+                                catalog, block_cap
+                            )
+                        parts.append(catalog)
+                canvas_text = provider.build_canvas_context(
+                    page_key, data=canvas_data
+                )
+                if canvas_text:
+                    canvas_text = canvas_text.strip()
+                    if block_cap > 0:
+                        canvas_text = context_budget.clip_context_block(
+                            canvas_text, block_cap
+                        )
+                    volatile_blocks.append(canvas_text)
+                continue
             try:
                 ctx = provider.build_context(page_key)
             except Exception:
@@ -299,7 +381,17 @@ class PromptManager:
                 if block_cap > 0:
                     ctx = context_budget.clip_context_block(ctx, block_cap)
                 parts.append(ctx)
-        return "\n\n".join(p for p in parts if p)
+
+        if include_playbooks:
+            for playbook in get_profile_playbooks(
+                page_key,
+                user_text=user_text,
+                extra_context=extra_context,
+                history=history,
+            ):
+                parts.append(playbook)
+
+        return "\n\n".join(p for p in parts if p), volatile_blocks
 
     def build_messages(
         self,
@@ -311,33 +403,38 @@ class PromptManager:
         budget: BudgetConfig | None = None,
         summary: str = "",
         waveform_context: str = "",
+        *,
+        capabilities: set[str] | None = None,
+        include_node_catalog: bool | None = None,
+        include_playbooks: bool = True,
+        system_override: str | None = None,
     ) -> list[dict[str, str]]:
         """组装 OpenAI 兼容 messages。
 
         history: 既有对话（不含本轮 user_text），形如 [{"role","content"}, ...]。
-        log_context: 可选最近日志文本，作为附加 system 提示注入。
-        extra_context: 可选附加上下文，作为附加 system 提示注入。
-        budget: 可选 token 预算配置；提供时按当前模型窗口裁剪历史，止住上下文膨胀。
-        summary: 可选前情提要（Phase 6），作为 [前情提要] system 段注入会话头。
+        log_context: 可选最近日志文本，作为本轮上下文注入。
+        extra_context: 可选附加上下文（附件/拾取控件），随本轮 user 注入以保持 system 前缀缓存稳定。
+        budget: 可选 token 预算配置；提供时按当前模型窗口（扣除 tools_tokens）裁剪历史。
+        summary: 可选前情提要（Phase 6），作为 [前情提要] 注入 system 尾部。
         waveform_context: 可选波形摘要（F1），紧邻本轮 user 消息注入并附时效声明，
             确保新的 Marker / 可见范围数据优先于历史中的旧波形结论。
         """
-        system_text = self._build_system_text(page_key, budget)
+        system_text, volatile_blocks = self._build_system_text(
+            page_key,
+            budget,
+            capabilities=capabilities,
+            user_text=user_text,
+            extra_context=extra_context,
+            history=history,
+            include_node_catalog=include_node_catalog,
+            include_playbooks=include_playbooks,
+            system_override=system_override,
+        )
         block_cap = budget.max_context_block_tokens if budget else 0
         wave_cap = budget.waveform_block_tokens if budget else 0
         if summary:
             summ = mask_sensitive(summary) if self._enable_masking else summary
             system_text += "\n\n[前情提要]\n" + summ
-        if log_context:
-            ctx = mask_sensitive(log_context) if self._enable_masking else log_context
-            if block_cap > 0:
-                ctx = context_budget.clip_context_block(ctx, block_cap)
-            system_text += "\n\n[最近运行日志，供参考]\n" + ctx
-        if extra_context:
-            ctx = mask_sensitive(extra_context) if self._enable_masking else extra_context
-            if block_cap > 0:
-                ctx = context_budget.clip_context_block(ctx, block_cap)
-            system_text += "\n\n" + ctx
 
         messages: list[dict[str, str]] = [{"role": "system", "content": system_text}]
         for item in history:
@@ -345,6 +442,18 @@ class PromptManager:
             content = item.get("content")
             if role in ("user", "assistant") and content:
                 messages.append({"role": role, "content": content})
+
+        user_prefix_blocks: list[str] = list(volatile_blocks)
+        if log_context:
+            ctx = mask_sensitive(log_context) if self._enable_masking else log_context
+            if block_cap > 0:
+                ctx = context_budget.clip_context_block(ctx, block_cap)
+            user_prefix_blocks.append("[最近运行日志，供参考]\n" + ctx)
+        if extra_context:
+            ctx = mask_sensitive(extra_context) if self._enable_masking else extra_context
+            if block_cap > 0:
+                ctx = context_budget.clip_context_block(ctx, block_cap)
+            user_prefix_blocks.append(ctx)
 
         text = mask_sensitive(user_text) if self._enable_masking else user_text
         if waveform_context:
@@ -355,14 +464,16 @@ class PromptManager:
             )
             if wave_cap > 0:
                 wave = _clip_waveform_context(wave, wave_cap)
-            text = (
+            user_prefix_blocks.append(
                 "【本轮波形数据（最新，以此为准）】\n"
                 "以下为当前 Marker / 屏幕可见范围对应的波形数据；"
                 "若与此前对话中的波形数值或结论冲突，一律以本段为准，忽略历史中的旧波形数据。\n"
-                f"{wave}\n\n"
-                "【我的问题】\n"
-                f"{text}"
+                f"{wave}"
             )
+
+        if user_prefix_blocks:
+            prefix = "\n\n".join(b for b in user_prefix_blocks if b)
+            text = f"{prefix}\n\n【我的问题】\n{text}"
         messages.append({"role": "user", "content": text})
 
         if budget is not None:
@@ -371,5 +482,6 @@ class PromptManager:
                 window=budget.window,
                 reserve_output=budget.reserve_output,
                 soft_budget_ratio=budget.soft_budget_ratio,
+                extra_reserved_tokens=budget.tools_tokens,
             )
         return messages

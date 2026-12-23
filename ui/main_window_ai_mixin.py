@@ -563,11 +563,19 @@ class MainWindowAiMixin:
             bool(getattr(session, "connected", False))
             for session in serial_sessions.values()
         )
+        page_key = self._get_ai_page_key()
+        ui_registry = getattr(self, "_ui_action_registry", None)
+        has_page_ui_actions = (
+            bool(ui_registry.has_page(page_key))
+            if ui_registry is not None and page_key
+            else False
+        )
         return ToolFilterContext(
             connected_instrument_types=connected_types,
-            page_key=self._get_ai_page_key(),
+            page_key=page_key,
             serial_manager_available=serial_manager is not None,
             has_connected_serial_session=has_connected_serial,
+            has_page_ui_actions=has_page_ui_actions,
         )
 
     def _update_ai_apply_callbacks(self):

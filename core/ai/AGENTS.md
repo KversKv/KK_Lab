@@ -18,15 +18,16 @@
 
 - **传输与模型参数**：`newapi_client.py` 走内网网关，`httpx` 必须 `trust_env=False`；全页 `max_tokens=131072`、默认超时 `300s`（支持 `AISettings.model_timeouts` 按模型覆写）；推理字段同时兼容 `reasoning` / `reasoning_content`；模型优先级 `set_model_override > Profile > 默认`；流式仅 chat 模式；`max_tool_rounds` 按 profile 配（默认 5，datalog=12）。
 - **草案仅草案**：生成 → 预览 → 本地校验 → 确认 → apply（`script` error 禁 apply，warning 二次确认）；Single LDO/DCDC 仅登记 `changes` 不回灌旧快照。
-- **序列草案两步流（orchestrator）**：新建调 `generate_sequence_draft`，局部修改优先 `patch_sequence_draft(ops=...)` 按稳定 `uid` 操作（禁移入自身子树），均本地 preflight 后登记再经 `apply_test_config_draft` 确认载入；非空画布 Diff 走纯逻辑 `sequence_diff.py`；`SequenceContextProvider` 摘要含 `uid`（params >6 注 `+N more params`），过滤旧 `IfElse/IfThenElse` 与 `unsupported_reason` 节点。
-- **Tools 裁剪与串口作用域**：`ToolFilterContext` 按已连仪器/`page_key`/串口动态裁剪（发现/连接/切页始终保留）；`SerialSessionManager` 为每页面实例（解析当前页 `_sc_session_manager`），非全局单例。
-- **电源与硬件后台工具**：`query_instrument` 禁分号/换行仅单查询；`configure_power_channel` 为 high 单确认+`io_lock`（先关后开、部分失败报告已执行步），与 `set_instrument_current` 共用 CCLoad 0A 拒绝校验。仅阻塞硬件 IO 标 `run_in_background=True`（`*_async` / 内存快照 / UI 回调 / `chamber_wait_stable` 保持 False）；`_ToolWorker` 结果须绑 `AIService` 绑定槽（禁 lambda），主线程回灌后延 ≥50ms 推进，cancel 凭批次号废止旧回调。
+- **序列草案两步流（orchestrator）**：新建调 `generate_sequence_draft`，局部改优先 `patch_sequence_draft(ops=...)` 按稳定 `uid` 操作（禁移入自身子树），preflight 登记后经 `apply_test_config_draft` 确认载入；非空画布 Diff 走 `sequence_diff.py`；摘要含 `uid`（params >6 注 `+N more params`），过滤 `IfElse/IfThenElse` 与 `unsupported_reason` 节点。
+- **Tools 裁剪与串口作用域**：`ToolFilterContext` 按已连仪器（含电源/会话态、隐去 4 项冗余原子读）、`page_key`（隔离 Datalog 6 项、Orchestrator 状态、Single 无 I2C）、`has_page_ui_actions`、串口及意图/状态（记忆管理 5 项、调度/诊断/任务/产物）裁剪；`SerialSessionManager` 为每页实例（`_sc_session_manager`）。
+- **上下文分层与预算**：`project_prompt`/`user_prompt`/`.local` 剥 HTML 注释；全局规则按能力/页面条件注入；重型 SOP（Arb/Resample/Single Spec）走 `profile.playbooks` 按需匹配；节点目录按编辑意图/空画布门控，画布与 `extra_context` 贴近 `user` 保前缀缓存；`fit_messages` 扣 `tools_tokens`；`analyze_logs` 走精简 `system_override`。
+- **电源与硬件后台工具**：`query_instrument` 禁分号/换行；`configure_power_channel` 为 high 单确认+`io_lock`（先关后开、部分失败报已执行步），与 `set_instrument_current` 共用 CCLoad 0A 拒绝。仅阻塞硬件 IO 标 `run_in_background=True`；`_ToolWorker` 绑 `AIService` 绑定槽（禁 lambda），延 ≥50ms 推进，cancel 凭批次号废止旧回调。
 - **Datalog Stage Resample**：无 Marker 先问 5 段 → 小窗标定 → 去窗全波形提取 → apply；点数保护按 `n/jump > 60000`。
 - **领域经验落点**：页面长期经验写 `docs/kk_lab_ai_memory/<归类>/<page_key>/memory.md`（或 `.local.md`），**禁改 `profiles.py` `system_prompt`**；要点写进 `内容`/`适用条件`（`_entries_to_summary` 会剥离元数据行）。
 
 ## 局部坑点
 
 - **假执行与重试闪退（03§26）**：靠 `_looks_like_fake_execution` + `_FORCE_TOOL_NUDGE` 仅在 `_agent_rounds==0` 强制重试；worker `finished` 槽链重启 worker 必须 `QTimer.singleShot(>=50ms)`（禁 `0` 致竞态无声闪退）。
-- **波形摘要时效与裁剪三律**：`waveform_context` 置本轮 user 消息开头并附时效声明；① 形状点每通道封顶 `_SHAPE_POINTS_CAP=1500`；② `_clip_waveform_context` 优先保结构化摘要，剩余预算才分形状点；③ `clip_context_block` 遇超预算单行跳过继续，禁整体中止。
+- **波形摘要时效与裁剪**：`waveform_context` 置 `user` 开头附时效声明；① 实时发送默认 300 点/通道（硬封顶 `_SHAPE_POINTS_CAP=1500`），非波形意图跳过自动构建；② `_clip_waveform_context` 优先保结构化摘要；③ `clip_context_block` 遇超预算单行跳过继续。
 - **推理耗尽空响应（03§28 / §29）**：`_empty_response_fallback` 检查 `_last_had_waveform` 避免纯分析页误报「无受控能力」，报错需带 `finish_reason` + `max_tokens`；注意 `_on_failed` 写 trace 的 `mode` 固定为 `chat`，排查勿当真。
 - **长回复与附件卡顿（03§50）**：流式 80ms 合并且仅增量渲染未闭合尾部（冻结闭合块），结束先 flush 再定型；附件/PDF 解析走 QThread 并延后 50ms 回收 Worker 引用防 GIL 死锁。
