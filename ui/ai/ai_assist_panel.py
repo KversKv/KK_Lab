@@ -681,6 +681,8 @@ class _InputEdit(QPlainTextEdit):
 
     def __init__(self, parent=None):
         super().__init__(parent)
+        self._placeholder_text = ""
+        self._ime_preedit_active = False
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setFixedHeight(self._MIN_HEIGHT)
@@ -688,6 +690,27 @@ class _InputEdit(QPlainTextEdit):
         self.document().documentLayout().documentSizeChanged.connect(
             self._adjust_height
         )
+        self.textChanged.connect(self._sync_preedit_state)
+
+    def setPlaceholderText(self, text: str) -> None:
+        self._placeholder_text = text or ""
+        self._sync_placeholder()
+
+    def placeholderText(self) -> str:
+        return self._placeholder_text
+
+    def _has_layout_preedit(self) -> bool:
+        layout = self.textCursor().block().layout()
+        return bool(layout is not None and layout.preeditAreaText())
+
+    def _sync_placeholder(self) -> None:
+        visible_text = "" if self._ime_preedit_active else self._placeholder_text
+        if super().placeholderText() != visible_text:
+            super().setPlaceholderText(visible_text)
+
+    def _sync_preedit_state(self) -> None:
+        self._ime_preedit_active = self._has_layout_preedit()
+        self._sync_placeholder()
 
     def _adjust_height(self) -> None:
         doc_height = int(self.document().size().height())
@@ -697,7 +720,13 @@ class _InputEdit(QPlainTextEdit):
 
     def inputMethodEvent(self, event) -> None:
         super().inputMethodEvent(event)
+        self._ime_preedit_active = bool(event.preeditString()) or self._has_layout_preedit()
+        self._sync_placeholder()
         self.viewport().update()
+
+    def focusOutEvent(self, event) -> None:
+        super().focusOutEvent(event)
+        self._sync_preedit_state()
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         if event.key() in (Qt.Key_Return, Qt.Key_Enter) and not (

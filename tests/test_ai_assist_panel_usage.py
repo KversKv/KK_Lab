@@ -12,9 +12,10 @@ _ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _ROOT not in sys.path:
     sys.path.insert(0, _ROOT)
 
-from PySide6.QtCore import QEvent  # noqa: E402
+from PySide6.QtCore import QCoreApplication, QEvent  # noqa: E402
+from PySide6.QtGui import QInputMethodEvent  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLabel, QPushButton  # noqa: E402
+from PySide6.QtWidgets import QApplication, QLabel, QPlainTextEdit, QPushButton  # noqa: E402
 
 from core.ai import conversation_store as store  # noqa: E402
 from core.ai.ai_service import AIService  # noqa: E402
@@ -30,7 +31,7 @@ from core.ai.schemas import (  # noqa: E402
     WaveformStat,
 )
 from core.orchestrator.nodes.logic_nodes import Delay  # noqa: E402
-from ui.ai.ai_assist_panel import AIAssistPanel  # noqa: E402
+from ui.ai.ai_assist_panel import AIAssistPanel, _InputEdit  # noqa: E402
 from ui.ai.chat_view import ChatView, _MarkdownBubble  # noqa: E402
 from ui.pages.orchestrator.sequence_canvas import SequenceCanvas  # noqa: E402
 
@@ -871,4 +872,48 @@ def test_canvas_ai_apply_snapshot_undo_and_running_guard():
     finally:
         canvas.close()
         canvas.deleteLater()
+        _app.processEvents()
+
+
+@pytest.mark.qt
+def test_input_edit_hides_placeholder_during_ime_preedit():
+    placeholder = "Ask a question, Enter to send / Shift+Enter for new line"
+    edit = _InputEdit()
+    edit.setPlaceholderText(placeholder)
+    try:
+        edit.resize(360, 80)
+        edit.show()
+        _app.processEvents()
+        assert edit.placeholderText() == placeholder
+        assert QPlainTextEdit.placeholderText(edit) == placeholder
+
+        QCoreApplication.sendEvent(edit, QInputMethodEvent("nihao", []))
+        _app.processEvents()
+        assert edit.document().isEmpty()
+        assert edit.placeholderText() == placeholder
+        assert QPlainTextEdit.placeholderText(edit) == ""
+
+        # Canceling IME composition restores the native placeholder immediately.
+        QCoreApplication.sendEvent(edit, QInputMethodEvent("", []))
+        _app.processEvents()
+        assert QPlainTextEdit.placeholderText(edit) == placeholder
+
+        # Preedit followed by committing Chinese text restores placeholder for future clear().
+        QCoreApplication.sendEvent(edit, QInputMethodEvent("ni", []))
+        _app.processEvents()
+        assert QPlainTextEdit.placeholderText(edit) == ""
+
+        commit = QInputMethodEvent()
+        commit.setCommitString("你好")
+        QCoreApplication.sendEvent(edit, commit)
+        _app.processEvents()
+        assert edit.toPlainText() == "你好"
+        assert QPlainTextEdit.placeholderText(edit) == placeholder
+
+        edit.clear()
+        _app.processEvents()
+        assert QPlainTextEdit.placeholderText(edit) == placeholder
+    finally:
+        edit.close()
+        edit.deleteLater()
         _app.processEvents()
