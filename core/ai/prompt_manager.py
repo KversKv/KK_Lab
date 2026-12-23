@@ -15,6 +15,7 @@ from core.ai.nudges import page_nudges
 from core.ai.profiles import (
     get_conditional_global_rules,
     get_global_system_prompt,
+    get_model_tier_hint,
     get_profile,
     get_profile_playbooks,
     get_project_prompt,
@@ -22,10 +23,12 @@ from core.ai.profiles import (
     strip_html_comments,
 )
 from core.ai.providers.base import ContextProvider
+from core.ai.providers.runtime_provider import RuntimeStateProvider
 from core.ai.providers.sequence_provider import (
     SequenceContextProvider,
     should_include_node_catalog,
 )
+from core.ai.session_attachment_store import parse_attachment_blocks
 from resource_path import get_user_data_dir
 
 _LOCAL_PROJECT_RULES_NAME = "project_rules.local.md"
@@ -285,19 +288,23 @@ class PromptManager:
         include_node_catalog: bool | None = None,
         include_playbooks: bool = True,
         system_override: str | None = None,
+        model: str = "",
     ) -> tuple[str, list[str]]:
         """拼装稳定 system 前缀，并返回需随本轮 user 发送的易变上下文块列表。
 
         前缀缓存友好原则：稳定规则/Profile/记忆/静态目录留在 system，
-        易变数据（如 Orchestrator 实时画布节点树）返回给 build_messages 贴近本轮 user。
+        易变数据（实时运行态、Orchestrator 实时画布节点树）返回给 build_messages 贴近本轮 user。
         """
         block_cap = budget.max_context_block_tokens if budget else 0
         volatile_blocks: list[str] = []
+        current_attachment_names = {
+            name for name, _body in parse_attachment_blocks(extra_context)
+        }
 
         if system_override is not None:
             parts = [system_override.strip()]
             for provider in self._providers:
-                if isinstance(provider, SequenceContextProvider):
+                if isinstance(provider, (SequenceContextProvider, RuntimeStateProvider)):
                     continue
                 try:
                     ctx = provider.build_context(page_key)
@@ -311,6 +318,10 @@ class PromptManager:
             return "\n\n".join(p for p in parts if p), volatile_blocks
 
         parts = [get_global_system_prompt().strip()]
+
+        tier_hint = get_model_tier_hint(model)
+        if tier_hint:
+            parts.append(tier_hint)
 
         for rule in get_conditional_global_rules(page_key, capabilities):
             if rule:
@@ -343,6 +354,20 @@ class PromptManager:
             parts.append(user_prompt)
 
         for provider in self._providers:
+            if isinstance(provider, RuntimeStateProvider):
+                try:
+                    rt_ctx = provider.build_context(
+                        page_key,
+                        current_attachment_names=current_attachment_names,
+                    )
+                except Exception:
+                    rt_ctx = ""
+                if rt_ctx:
+                    rt_ctx = rt_ctx.strip()
+                    if block_cap > 0:
+                        rt_ctx = context_budget.clip_context_block(rt_ctx, block_cap)
+                    volatile_blocks.append(rt_ctx)
+                continue
             if isinstance(provider, SequenceContextProvider):
                 if page_key not in (None, "orchestrator"):
                     continue
@@ -408,10 +433,11 @@ class PromptManager:
         include_node_catalog: bool | None = None,
         include_playbooks: bool = True,
         system_override: str | None = None,
+        model: str = "",
     ) -> list[dict[str, str]]:
         """组装 OpenAI 兼容 messages。
 
-        history: 既有对话（不含本轮 user_text），形如 [{"role","content"}, ...]。
+        history: 既有对话（不含本轮 user_text），形如 [{"role","content","action_trail"?}, ...]。
         log_context: 可选最近日志文本，作为本轮上下文注入。
         extra_context: 可选附加上下文（附件/拾取控件），随本轮 user 注入以保持 system 前缀缓存稳定。
         budget: 可选 token 预算配置；提供时按当前模型窗口（扣除 tools_tokens）裁剪历史。
@@ -429,6 +455,7 @@ class PromptManager:
             include_node_catalog=include_node_catalog,
             include_playbooks=include_playbooks,
             system_override=system_override,
+            model=model,
         )
         block_cap = budget.max_context_block_tokens if budget else 0
         wave_cap = budget.waveform_block_tokens if budget else 0
@@ -441,6 +468,10 @@ class PromptManager:
             role = item.get("role")
             content = item.get("content")
             if role in ("user", "assistant") and content:
+                if role == "assistant":
+                    trail = item.get("action_trail")
+                    if isinstance(trail, str) and trail.strip():
+                        content = f"{content}\n\n[本轮已执行动作]\n{trail.strip()}"
                 messages.append({"role": role, "content": content})
 
         user_prefix_blocks: list[str] = list(volatile_blocks)

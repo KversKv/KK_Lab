@@ -19,25 +19,37 @@ from log_config import get_logger
 
 logger = get_logger(__name__)
 
-# 与 MainWindow.current_instrument_ui 一致的页面键
+# 与 MainWindow._ai_open_page 一致的页面键
 _PAGE_KEYS = [
     "power_analyser",
     "datalog",
     "oscilloscope",
     "thermal_chamber",
     "pmu_test",
-    "consumption_test",
     "charger_test",
+    "module_test",
+    "consumption_test",
     "orchestrator",
     "vmin_hunter",
+    "vmin_single_test",
     "kk_serials",
+    "i2c_control",
+    "gpio",
+    "pmu_1811",
+    "pmu_1860",
     "collection",
 ]
 
 SPECS: list[ActionSpec] = [
     ActionSpec(
         name="open_page",
-        description="切换到指定页面。page 取值见枚举。",
+        description=(
+            "切换到指定页面。页面功能速查：power_analyser(电源通道/Arb)、datalog(功耗波形记录分析)、"
+            "oscilloscope(示波器)、thermal_chamber(温箱)、pmu_test(DCDC效率/输出电压/IS Gain/OSCP/PSRR/GPADC/FT校准)、"
+            "charger_test(充电遍历/状态寄存器/Iterm/调压)、module_test(BES与Single LDO/DCDC模块测试)、"
+            "consumption_test(功耗测试)、orchestrator(自定义测试序列编排)、vmin_hunter/vmin_single_test(最低电压搜索)、"
+            "kk_serials(串口)、i2c_control(USB-I2C读写)、gpio(BES GPIO控制)、pmu_1811/pmu_1860(PMU工具)、collection(集合页)。"
+        ),
         parameters_schema={
             "type": "object",
             "properties": {"page": {"type": "string", "enum": _PAGE_KEYS}},

@@ -56,6 +56,7 @@ class MainWindowAiMixin:
             waveform_full_data_getter=self._provide_ai_waveform_full,
             draft_registry=self.ai_service.draft_registry,
             artifact_registry=self.ai_service.artifact_registry,
+            session_attachment_store=self.ai_service.attachment_store,
             scheduled_task_registry=self.ai_service.scheduled_task_registry,
             pending_task_registry=self.ai_service.pending_task_registry,
             session_key_getter=self.ai_service.current_session_key,
@@ -91,6 +92,11 @@ class MainWindowAiMixin:
         )
         self.ai_service.set_tool_filter_context_getter(
             self._get_ai_tool_filter_context
+        )
+        self.ai_service.set_runtime_state_getters(
+            instrument_snapshots_getter=self._get_ai_instrument_snapshots,
+            ui_actions_getter=self._get_ai_ui_actions_summary,
+            page_state_getter=self._get_ai_page_state_summary,
         )
         # 调度（§3/§4）：task_id -> QTimer，到点触发已登记的目标动作
         self._scheduled_timers: dict[str, QTimer] = {}
@@ -284,12 +290,14 @@ class MainWindowAiMixin:
             "thermal_chamber": self.nav.chamber_btn,
             "pmu_test": self.nav.pmu_test_btn,
             "charger_test": self.nav.charger_test_btn,
+            "module_test": self.nav.module_test_btn,
             "consumption_test": self.nav.consumption_test_btn,
             "vmin_hunter": self.nav.vmin_hunter_btn,
             "vmin_single_test": self.nav.vmin_hunter_btn,
             "orchestrator": self.nav.orchestrator_btn,
             "kk_serials": self.nav.collection_btn,
             "i2c_control": self.nav.collection_btn,
+            "gpio": self.nav.gpio_btn,
             "collection": self.nav.collection_btn,
             "pmu_1811": self.nav.pmu_btn,
             "pmu_1860": self.nav.pmu_btn,
@@ -548,6 +556,66 @@ class MainWindowAiMixin:
 
     def _get_ai_page_key(self):
         return self._get_current_help_key()
+
+    def _get_ai_instrument_snapshots(self):
+        try:
+            return [
+                {
+                    "session_id": str(s.session_id),
+                    "instrument_type": str(s.instrument_type),
+                    "connected": bool(s.connected),
+                    "busy": bool(getattr(s, "busy", False)),
+                    "busy_owner": str(getattr(s, "busy_owner", "") or ""),
+                }
+                for s in self.instrument_manager.sessions()
+            ]
+        except Exception:  # noqa: BLE001
+            logger.error("读取 AI 仪器实时快照失败", exc_info=True)
+            return []
+
+    def _get_ai_ui_actions_summary(self, page_key):
+        registry = getattr(self, "_ui_action_registry", None)
+        if registry is None or not page_key:
+            return []
+        try:
+            specs = registry.list_for_page(page_key, only_enabled=False)
+            return [
+                {"id": s.id, "label": s.label, "enabled": s.is_enabled()}
+                for s in specs
+            ]
+        except Exception:  # noqa: BLE001
+            logger.error("读取 AI 页面 UI 动作摘要失败", exc_info=True)
+            return []
+
+    def _get_ai_page_state_summary(self):
+        page = self.resolve_active_ai_page()
+        if page is None:
+            return None
+        caps = _ai_caps(page)
+        summary = {}
+        running = getattr(page, "is_test_running", None)
+        if running is None:
+            running = getattr(page, "is_testing", None)
+        if isinstance(running, bool):
+            summary["running"] = running
+        if CAP_GET_CONFIG in caps:
+            cfg = self._get_ai_test_config()
+            if isinstance(cfg, dict):
+                if cfg.get("chip_name"):
+                    summary["chip_name"] = str(cfg.get("chip_name"))
+                if cfg.get("test_item"):
+                    summary["test_item"] = str(cfg.get("test_item"))
+                selected = cfg.get("selected_items")
+                if isinstance(selected, list):
+                    summary["selected_count"] = f"{len(selected)}项"
+        if CAP_GET_RESULT in caps:
+            res = self._get_ai_test_result_summary()
+            if isinstance(res, dict):
+                if "available" in res:
+                    summary["has_result"] = bool(res.get("available"))
+                else:
+                    summary["has_result"] = bool(res)
+        return summary or None
 
     def _get_ai_tool_filter_context(self):
         from core.ai.actions.registry import ToolFilterContext

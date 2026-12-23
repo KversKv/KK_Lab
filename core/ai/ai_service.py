@@ -46,8 +46,10 @@ from core.ai.prompt_manager import (
 )
 from core.ai.providers.log_provider import LogContextProvider
 from core.ai.providers.page_provider import PageContextProvider
+from core.ai.providers.runtime_provider import RuntimeStateProvider
 from core.ai.providers.sequence_provider import SequenceContextProvider
 from core.ai.providers.serial_provider import SerialContextProvider
+from core.ai.session_attachment_store import SessionAttachmentStore
 from core.ai.response_parser import (
     KIND_LOG_ANALYSIS,
     parse,
@@ -409,8 +411,17 @@ class AIService(QObject):
         self._dispatcher = None
         self._draft_registry = DraftRegistry()
         self._artifact_registry = ArtifactRegistry()
+        self._attachment_store = SessionAttachmentStore()
         self._pending_task_registry = PendingTaskRegistry()
         self._scheduled_task_registry = ScheduledTaskRegistry()
+        self._runtime_provider = RuntimeStateProvider(
+            tasks_summary_getter=self._active_tasks_summary,
+            attachments_summary_getter=lambda: self._attachment_store.list_summaries(
+                self._session_key
+            ),
+            recent_errors_getter=self._recent_error_logs,
+        )
+        self._prompt_manager.add_provider(self._runtime_provider)
         self._agent_messages: list[dict] = []
         self._agent_rounds = 0
         self._agent_max_rounds = _MAX_TOOL_ROUNDS
@@ -424,11 +435,17 @@ class AIService(QObject):
         self._tool_content = ""
         self._tool_unsupported_hit = False
         self._tool_active_call_id = ""
+        self._tool_active_args: dict = {}
         self._page_capabilities_getter = None  # UI 注入：返回当前页 AI 能力集（set[str]）
         self._tool_filter_context_getter = None
         self._last_had_waveform = False  # 本轮 send 是否注入了波形上下文（空回复兜底用）
         self._current_user_intent = ""
         self._agent_tools_tokens = 0
+        self._agent_action_trail: list[str] = []
+        self._agent_tool_calls_trace: list[dict] = []
+        self._agent_usage_agg: dict[str, int] = {}
+        self._agent_elapsed_ms = 0
+        self._agent_last_reasoning = ""
 
     def set_action_system(self, registry, dispatcher) -> None:
         """UI 注入受控动作系统（ActionRegistry + ActionDispatcher）。
@@ -498,6 +515,9 @@ class AIService(QObject):
                 self._scheduled_task_registry.list(session_key=self._session_key)
             ),
             has_artifacts=bool(self._artifact_registry.list()),
+            has_session_attachments=self._attachment_store.has_attachments(
+                self._session_key
+            ),
             user_intent_text=self._current_user_intent,
         )
 
@@ -523,6 +543,37 @@ class AIService(QObject):
     def artifact_registry(self) -> ArtifactRegistry:
         """产物注册表：P6 导出动作落盘的产物按 artifact_id 登记，供 get_artifact_list 回看。"""
         return self._artifact_registry
+
+    @property
+    def attachment_store(self) -> SessionAttachmentStore:
+        """会话附件只读缓存：供多轮对话按需回读已上传的附件内容。"""
+        return self._attachment_store
+
+    def set_runtime_state_getters(
+        self,
+        *,
+        instrument_snapshots_getter=None,
+        ui_actions_getter=None,
+        page_state_getter=None,
+    ) -> None:
+        """UI 注入实时运行态只读访问器（仪器快照 / UI 动作 / 当前页摘要）。"""
+        self._runtime_provider.configure(
+            instrument_snapshots_getter=instrument_snapshots_getter,
+            ui_actions_getter=ui_actions_getter,
+            page_state_getter=page_state_getter,
+        )
+
+    def _active_tasks_summary(self) -> list[dict]:
+        pending = self._pending_task_registry.list(session_key=self._session_key)
+        scheduled = self._scheduled_task_registry.list(session_key=self._session_key)
+        return list(pending) + list(scheduled)
+
+    @staticmethod
+    def _recent_error_logs() -> list[str]:
+        ring = get_log_ring()
+        if ring is None:
+            return []
+        return ring.recent_errors(within_seconds=60.0, limit=3)
 
     @property
     def pending_task_registry(self) -> PendingTaskRegistry:
@@ -563,6 +614,7 @@ class AIService(QObject):
             log_provider=self._log_provider,
             serial_provider=self._serial_provider,
         )
+        self._runtime_provider.configure(serial_status_getter=getter)
 
     def feed_serial_rx(self, session_id: str, data: bytes) -> None:
         """UI 把 SerialSessionManager.session_data_received 喂进 RX 缓存。"""
@@ -600,9 +652,10 @@ class AIService(QObject):
         _clear_persisted_history(self._session_key)
         self._last_turn = None
         self._session_stats.reset()
-        # 清空异步/调度任务（§5.4 会话级清理）
+        # 清空异步/调度任务与会话附件缓存（§5.4 会话级清理）
         self._pending_task_registry.clear()
         self._scheduled_task_registry.clear()
+        self._attachment_store.clear(self._session_key)
         # 清空草案注册表并复位计数器：否则旧会话残留的 draft_id 会与新会话生成的
         # 草案句柄错位（如旧 draft_001 仍可被取回），模型据残留历史误调旧 draft_id。
         self._draft_registry.clear()
@@ -624,6 +677,17 @@ class AIService(QObject):
     def _record_usage(self, result: ChatResult | None) -> None:
         if result is None:
             return
+        if self._pending_mode == _MODE_AGENT:
+            self._agent_elapsed_ms += int(result.elapsed_ms or 0)
+            if result.reasoning:
+                self._agent_last_reasoning = result.reasoning
+            if isinstance(result.usage, dict):
+                for key in ("prompt_tokens", "completion_tokens", "total_tokens"):
+                    val = result.usage.get(key)
+                    if isinstance(val, (int, float)):
+                        self._agent_usage_agg[key] = (
+                            self._agent_usage_agg.get(key, 0) + int(val)
+                        )
         turn = TurnUsage.from_result(result.usage, result.elapsed_ms)
         if turn.total_tokens == 0 and turn.completion_tokens == 0:
             return
@@ -764,6 +828,8 @@ class AIService(QObject):
                 temperature=float(snapshot.get("temperature") or 0.0),
                 max_tokens=int(snapshot.get("max_tokens") or 0),
                 messages_in=snapshot.get("messages_in") or [],
+                tool_names=snapshot.get("tool_names") or [],
+                tools_tokens=int(snapshot.get("tools_tokens") or 0),
                 raw_output=(result.content if result else ""),
                 reasoning=(result.reasoning if result else ""),
                 tool_calls=(result.tool_calls if result else []),
@@ -926,6 +992,15 @@ class AIService(QObject):
 
         self._last_had_waveform = bool(waveform_context)
         self._current_user_intent = self._build_user_intent_probe(text)
+        self._agent_action_trail = []
+        self._agent_tool_calls_trace = []
+        self._agent_usage_agg = {}
+        self._agent_elapsed_ms = 0
+        self._agent_last_reasoning = ""
+        if extra_context:
+            self._attachment_store.record_from_extra_context(
+                self._session_key, extra_context
+            )
 
         log_context = ""
         if include_recent_logs:
@@ -943,6 +1018,11 @@ class AIService(QObject):
             tools = self._build_action_tools()
         tools_tokens = context_budget.estimate_tools_tokens(tools)
         self._agent_tools_tokens = tools_tokens
+        tool_names = [
+            str((t.get("function") or {}).get("name") or "")
+            for t in (tools or [])
+            if isinstance(t, dict)
+        ]
 
         messages = self._prompt_manager.build_messages(
             page_key=self._page_key,
@@ -954,6 +1034,7 @@ class AIService(QObject):
             summary=self._summary,
             waveform_context=waveform_context,
             capabilities=capabilities,
+            model=model,
         )
         self._pending_trace = {
             "page_key": self._page_key,
@@ -961,6 +1042,8 @@ class AIService(QObject):
             "temperature": temperature,
             "max_tokens": max_tokens,
             "messages_in": list(messages),
+            "tool_names": [n for n in tool_names if n],
+            "tools_tokens": tools_tokens,
         }
         self._history.append({"role": "user", "content": text})
 
@@ -1301,7 +1384,13 @@ class AIService(QObject):
                     {"nudge_id": "empty_response_fallback", "rounds": self._agent_rounds},
                 )
             self._pending_mode = _MODE_CHAT
-            self._history.append({"role": "assistant", "content": final_content})
+            history_item: dict[str, str] = {
+                "role": "assistant",
+                "content": final_content,
+            }
+            if self._agent_action_trail:
+                history_item["action_trail"] = "\n".join(self._agent_action_trail)
+            self._history.append(history_item)
             _save_persisted_history(self._history, self._session_key)
             if self._answer_was_streamed:
                 self.response_finished.emit(final_content)
@@ -1309,7 +1398,16 @@ class AIService(QObject):
             else:
                 self.response_ready.emit(final_content)
             self._set_busy(False)
-            self._record_trace(ChatResult(content=final_content), _MODE_AGENT)
+            self._record_trace(
+                ChatResult(
+                    content=final_content,
+                    reasoning=self._agent_last_reasoning,
+                    tool_calls=list(self._agent_tool_calls_trace),
+                    usage=dict(self._agent_usage_agg) or None,
+                    elapsed_ms=self._agent_elapsed_ms,
+                ),
+                _MODE_AGENT,
+            )
             self._maybe_summarize()
             return
 
@@ -1392,6 +1490,7 @@ class AIService(QObject):
 
                 if isinstance(prepared, PreparedAction):
                     if prepared.spec.run_in_background:
+                        self._tool_active_args = dict(arguments)
                         self._start_tool_worker(prepared, call_id, generation)
                         return
                     outcome = self._dispatcher.execute_prepared(prepared)
@@ -1399,7 +1498,7 @@ class AIService(QObject):
                     outcome = prepared
                 if generation != self._tool_generation or self._pending_mode != _MODE_AGENT:
                     return
-                self._record_tool_result(call_id, name, outcome)
+                self._record_tool_result(call_id, name, outcome, arguments=arguments)
                 if _is_unsupported_outcome(outcome):
                     self._tool_unsupported_hit = True
         except Exception:
@@ -1427,7 +1526,13 @@ class AIService(QObject):
         if generation != self._tool_generation or self._pending_mode != _MODE_AGENT:
             return
         try:
-            self._record_tool_result(self._tool_active_call_id, outcome.name, outcome)
+            self._record_tool_result(
+                self._tool_active_call_id,
+                outcome.name,
+                outcome,
+                arguments=self._tool_active_args,
+            )
+            self._tool_active_args = {}
             if _is_unsupported_outcome(outcome):
                 self._tool_unsupported_hit = True
         except Exception:
@@ -1472,18 +1577,29 @@ class AIService(QObject):
         self._agent_rounds += 1
         if self._agent_rounds >= self._agent_max_rounds:
             self._pending_mode = _MODE_CHAT
-            self._history.append(
-                {
-                    "role": "assistant",
-                    "content": self._tool_content
-                    or "已达到工具调用上限，已停止继续执行动作。",
-                }
-            )
-            _save_persisted_history(self._history, self._session_key)
-            self.response_ready.emit(
+            fallback_msg = (
                 self._tool_content or "已达到工具调用上限，已停止继续执行动作。"
             )
+            history_item: dict[str, str] = {
+                "role": "assistant",
+                "content": fallback_msg,
+            }
+            if self._agent_action_trail:
+                history_item["action_trail"] = "\n".join(self._agent_action_trail)
+            self._history.append(history_item)
+            _save_persisted_history(self._history, self._session_key)
+            self.response_ready.emit(fallback_msg)
             self._set_busy(False)
+            self._record_trace(
+                ChatResult(
+                    content=fallback_msg,
+                    reasoning=self._agent_last_reasoning,
+                    tool_calls=list(self._agent_tool_calls_trace),
+                    usage=dict(self._agent_usage_agg) or None,
+                    elapsed_ms=self._agent_elapsed_ms,
+                ),
+                _MODE_AGENT,
+            )
             return
 
         QTimer.singleShot(
@@ -1505,8 +1621,47 @@ class AIService(QObject):
             arguments = {}
         return name, call_id, arguments
 
-    def _record_tool_result(self, call_id: str, name: str, outcome) -> None:
+    @staticmethod
+    def _format_action_trail_entry(
+        name: str, arguments: dict | None, outcome
+    ) -> str:
+        """把单次工具调用压缩成 1 行历史轨迹（≤120 字，防多轮失忆）。"""
+        arg_parts: list[str] = []
+        for k, v in list((arguments or {}).items())[:4]:
+            v_str = str(v)
+            if len(v_str) > 24:
+                v_str = v_str[:24] + "…"
+            arg_parts.append(f"{k}={v_str}")
+        args_txt = ", ".join(arg_parts)
+        status = getattr(outcome, "status", "") or ("ok" if getattr(outcome, "ok", False) else "failed")
+        msg = str(getattr(outcome, "message", "") or "").replace("\n", " ").strip()
+        data = getattr(outcome, "data", None)
+        extras: list[str] = []
+        if isinstance(data, dict):
+            for key in ("draft_id", "task_id", "voltage", "current", "session_id"):
+                if key in data and data[key] not in (None, ""):
+                    extras.append(f"{key}={data[key]}")
+        summary = "; ".join(p for p in [msg[:50], ", ".join(extras)] if p)
+        line = f"- {name}({args_txt}) -> {status}"
+        if summary:
+            line += f": {summary}"
+        return line[:120] + ("…" if len(line) > 120 else "")
+
+    def _record_tool_result(
+        self, call_id: str, name: str, outcome, *, arguments: dict | None = None
+    ) -> None:
         self.action_result.emit(outcome)
+        self._agent_tool_calls_trace.append(
+            {
+                "name": name,
+                "arguments": dict(arguments or {}),
+                "status": getattr(outcome, "status", ""),
+            }
+        )
+        if len(self._agent_action_trail) < 6:
+            self._agent_action_trail.append(
+                self._format_action_trail_entry(name, arguments, outcome)
+            )
         try:
             payload = json.dumps(
                 outcome.to_tool_payload(), ensure_ascii=False, default=str
@@ -1531,7 +1686,7 @@ class AIService(QObject):
         name, call_id, arguments = self._parse_tool_call(call)
         self.action_requested.emit({"name": name, "arguments": arguments})
         outcome = self._dispatcher.dispatch(name, arguments)
-        self._record_tool_result(call_id, name, outcome)
+        self._record_tool_result(call_id, name, outcome, arguments=arguments)
         return outcome
 
     def _run_forced_retry(self) -> None:
@@ -1636,6 +1791,7 @@ class AIService(QObject):
                 budget=self._budget_for(model, tools_tokens=self._agent_tools_tokens),
                 summary=self._summary,
                 capabilities=self._current_page_capabilities(),
+                model=model,
             )
         else:
             self._agent_messages.append({"role": "user", "content": result_text})
@@ -1866,6 +2022,7 @@ class AIService(QObject):
             budget=self._budget_for(draft_model),
             capabilities=self._current_page_capabilities(),
             include_node_catalog=(kind == SCRIPT_DRAFT),
+            model=draft_model,
         )
         self._history.append({"role": "user", "content": text})
 

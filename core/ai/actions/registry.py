@@ -46,6 +46,7 @@ class ToolFilterContext:
     has_pending_tasks: bool = False
     has_active_scheduled_tasks: bool = False
     has_artifacts: bool = False
+    has_session_attachments: bool = False
     include_memory_admin: bool = False
     include_schedule_tools: bool = False
     include_diagnostic_tools: bool = False
@@ -120,6 +121,7 @@ _MEMORY_CORE_TOOLS = frozenset({"search_kk_lab_memory", "archive_kk_lab_memory"}
 _MEMORY_LIST_TOOLS = frozenset({"list_kk_lab_memory"})
 _TASK_QUERY_TOOLS = frozenset({"list_pending_tasks", "get_task_result"})
 _ARTIFACT_TOOLS = frozenset({"get_artifact_list"})
+_ATTACHMENT_QUERY_TOOLS = frozenset({"read_session_attachment"})
 _DIAGNOSTIC_TOOLS = frozenset({
     "get_recent_audit_log",
     "get_recent_app_logs",
@@ -224,6 +226,8 @@ def _context_allows(spec: ActionSpec, context: ToolFilterContext) -> bool:
         return context.has_pending_tasks or bool(_TASK_INTENT_RE.search(intent))
     if name in _ARTIFACT_TOOLS:
         return context.has_artifacts or bool(_ARTIFACT_INTENT_RE.search(intent))
+    if name in _ATTACHMENT_QUERY_TOOLS:
+        return context.has_session_attachments
     if name in _DIAGNOSTIC_TOOLS:
         if name == "run_instrument_selftest" and not connected:
             return False

@@ -232,6 +232,16 @@ def test_memory_admin_schedule_and_diagnostic_tools_follow_intent_or_state():
     assert "save_scope_screenshot" not in base
     assert "get_serial_status" not in base
     assert "get_test_sequence_status" not in base
+    assert "read_session_attachment" not in base
+
+    with_attachment = _tool_names(
+        registry,
+        context=ToolFilterContext(
+            page_key="collection",
+            has_session_attachments=True,
+        ),
+    )
+    assert "read_session_attachment" in with_attachment
 
     with_admin_intent = _tool_names(
         registry,

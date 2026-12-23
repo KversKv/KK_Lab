@@ -245,6 +245,24 @@ SPECS: list[ActionSpec] = [
         risk_level="low",
         category=CATEGORY_QUERY,
     ),
+    ActionSpec(
+        name="read_session_attachment",
+        description=(
+            "回读当前会话已上传附件的内容片段，或按 keyword 搜索匹配上下文行（解决多轮追问附件失忆）。"
+            "name 省略时默认读最近一份附件；支持 offset/limit 分段读取。"
+        ),
+        parameters_schema={
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "description": "附件文件名（支持子串匹配，省略取最近一份）。"},
+                "keyword": {"type": "string", "description": "可选检索关键字，返回命中行及前后上下文。"},
+                "offset": {"type": "integer", "minimum": 0, "description": "字符偏移起点（默认 0）。"},
+                "limit": {"type": "integer", "minimum": 200, "maximum": 12000, "description": "返回字符数上限（默认 4000）。"},
+            },
+        },
+        risk_level="low",
+        category=CATEGORY_QUERY,
+    ),
 ]
 
 
@@ -704,6 +722,18 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
             "_message": f"当前共有 {len(tasks)} 个异步任务。",
         }
 
+    def read_session_attachment(args: dict) -> dict:
+        store = deps.session_attachment_store
+        if store is None:
+            return {"ok": False, "_message": "当前环境未启用会话附件缓存。"}
+        return store.read(
+            _session_key() or "_default",
+            name=str(args.get("name") or ""),
+            keyword=str(args.get("keyword") or ""),
+            offset=int(args.get("offset") or 0),
+            limit=int(args.get("limit") or 4000),
+        )
+
     return {
         "get_current_page": get_current_page,
         "get_serial_status": get_serial_status,
@@ -721,4 +751,5 @@ def build_handlers(deps: ActionDeps) -> dict[str, Any]:
         "get_app_log_errors": get_app_log_errors,
         "get_task_result": get_task_result,
         "list_pending_tasks": list_pending_tasks,
+        "read_session_attachment": read_session_attachment,
     }

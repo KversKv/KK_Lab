@@ -563,6 +563,27 @@ def get_global_system_prompt() -> str:
     return _GLOBAL_SYSTEM_PROMPT
 
 
+_REASONING_MODEL_RE = re.compile(r"(?i)(glm-5|reasoner|\br1\b|\bo1\b|\bo3\b|thinking)")
+_FAST_MODEL_RE = re.compile(r"(?i)(flash|mini|lite|haiku|turbo)")
+
+
+def get_model_tier_hint(model: str | None) -> str:
+    """按模型档位（推理模型 / 轻量快模型）返回 1 行协作提示；未知模型返回空串。"""
+    name = (model or "").strip()
+    if not name:
+        return ""
+    if _FAST_MODEL_RE.search(name):
+        return (
+            "[模型协作提示] 调用工具前先核对必填参数（如 session_id、channel、draft_id），"
+            "优先直接读取上文[实时运行态]，缺失时先查后改，勿凭空猜测。"
+        )
+    if _REASONING_MODEL_RE.search(name):
+        return (
+            "[模型协作提示] 结论先行或直接发起必要工具调用，避免在正文中重复展开冗长推理过程。"
+        )
+    return ""
+
+
 def get_conditional_global_rules(
     page_key: str | None,
     capabilities: set[str] | None = None,

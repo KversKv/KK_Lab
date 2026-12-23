@@ -68,7 +68,11 @@ def _clean_messages(messages) -> list[dict[str, str]]:
         role = item.get("role")
         content = item.get("content")
         if role in ("user", "assistant") and isinstance(content, str) and content:
-            result.append({"role": role, "content": content})
+            cleaned: dict[str, str] = {"role": role, "content": content}
+            trail = item.get("action_trail")
+            if role == "assistant" and isinstance(trail, str) and trail.strip():
+                cleaned["action_trail"] = trail.strip()
+            result.append(cleaned)
     return result
 
 

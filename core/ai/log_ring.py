@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import logging
 import threading
+import time
 from collections import deque
 
 _DEFAULT_CAPACITY = 2000
@@ -23,7 +24,7 @@ class LogRingHandler(logging.Handler):
     def __init__(self, capacity: int = _DEFAULT_CAPACITY, level: int = logging.DEBUG):
         super().__init__(level=level)
         self._lock = threading.Lock()
-        self._buffer: deque[str] = deque(maxlen=capacity)
+        self._buffer: deque[tuple[float, int, str]] = deque(maxlen=capacity)
         self.setFormatter(logging.Formatter(_FORMAT, datefmt=_DATEFMT))
 
     def emit(self, record: logging.LogRecord) -> None:
@@ -32,16 +33,40 @@ class LogRingHandler(logging.Handler):
         except Exception:
             self.handleError(record)
             return
+        ts = float(getattr(record, "created", 0.0) or time.time())
+        levelno = int(getattr(record, "levelno", logging.INFO))
         with self._lock:
-            self._buffer.append(line)
+            self._buffer.append((ts, levelno, line))
 
     def recent(self, lines: int = 300) -> list[str]:
         if lines <= 0:
             return []
         with self._lock:
-            if lines >= len(self._buffer):
-                return list(self._buffer)
-            return list(self._buffer)[-lines:]
+            entries = (
+                list(self._buffer)
+                if lines >= len(self._buffer)
+                else list(self._buffer)[-lines:]
+            )
+        return [line for _ts, _lvl, line in entries]
+
+    def recent_errors(
+        self,
+        *,
+        within_seconds: float = 60.0,
+        limit: int = 3,
+        now: float | None = None,
+    ) -> list[str]:
+        """返回最近 within_seconds 秒内的 ERROR/CRITICAL 日志行（最多 limit 条）。"""
+        if limit <= 0:
+            return []
+        cutoff = (time.time() if now is None else float(now)) - max(0.0, float(within_seconds))
+        with self._lock:
+            matched = [
+                line
+                for ts, levelno, line in self._buffer
+                if levelno >= logging.ERROR and ts >= cutoff
+            ]
+        return matched[-limit:]
 
     def clear(self) -> None:
         with self._lock:

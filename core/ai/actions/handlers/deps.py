@@ -78,6 +78,7 @@ class ActionDeps:
     waveform_full_data_getter: WaveformFullDataGetter | None = None
     draft_registry: Any | None = None
     artifact_registry: Any | None = None
+    session_attachment_store: Any | None = None
     # 调度（§3）/ 异步回灌（§4）注册表句柄（纯逻辑，UI 注入）
     scheduled_task_registry: Any | None = None
     pending_task_registry: Any | None = None

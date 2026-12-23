@@ -74,6 +74,8 @@ class TraceRecord:
     max_tokens: int = 0
     system_prompt_hash: str = ""
     messages_in: list[dict] = field(default_factory=list)
+    tool_names: list[str] = field(default_factory=list)
+    tools_tokens: int = 0
     raw_output: str = ""
     reasoning: str = ""
     tool_calls: list[dict] = field(default_factory=list)
@@ -94,6 +96,8 @@ def build_trace(
     temperature: float,
     max_tokens: int,
     messages_in: list[dict],
+    tool_names: list[str] | None = None,
+    tools_tokens: int = 0,
     raw_output: str = "",
     reasoning: str = "",
     tool_calls: list[dict] | None = None,
@@ -118,6 +122,8 @@ def build_trace(
         max_tokens=int(max_tokens),
         system_prompt_hash=_hash_text(system_text),
         messages_in=masked_messages,
+        tool_names=list(tool_names or []),
+        tools_tokens=max(0, int(tools_tokens or 0)),
         raw_output=raw,
         reasoning=mask_sensitive(reasoning or ""),
         tool_calls=list(tool_calls or []),
