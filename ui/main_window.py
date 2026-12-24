@@ -767,6 +767,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         panel_open, panel_width = load_panel_state()
         self._ai_panel_open_initial = bool(panel_open)
         self._ai_panel_width = clamp_width(panel_width)
+        outer_splitter.installEventFilter(self)
         outer_splitter.splitterMoved.connect(self._on_ai_splitter_moved)
 
         if not self.ai_settings.enabled:
@@ -849,8 +850,13 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
 
     def _effective_ai_panel_width(self, total_width):
         total = max(1, int(total_width))
-        main_chrome = (
+        nav_width = (
             self.left_nav_slot.width()
+            if self.left_nav_slot.isVisible()
+            else self.left_nav_slot.minimumWidth()
+        )
+        main_chrome = (
+            nav_width
             + self.main_splitter.handleWidth()
             + self.outer_splitter.handleWidth()
         )
@@ -864,7 +870,9 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
     def _set_ai_splitter_width(self, total, width):
         self._ai_panel_resize_in_progress = True
         try:
-            self.outer_splitter.setSizes([total - width, width])
+            handle = self.outer_splitter.handleWidth()
+            left = max(0, int(total) - handle - int(width))
+            self.outer_splitter.setSizes([left, int(width)])
         finally:
             self._ai_panel_resize_in_progress = False
 
@@ -875,7 +883,11 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             or not self.ai_panel.isVisible()
         ):
             return
-        total = self.outer_splitter.width()
+        total = (
+            self.outer_splitter.width()
+            if self.outer_splitter.isVisible() and self.outer_splitter.width() > 0
+            else self.width()
+        )
         sizes = self.outer_splitter.sizes()
         width = self._effective_ai_panel_width(total)
         if len(sizes) == 2 and sizes[1] != width:
@@ -888,7 +900,11 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             return
         self.ai_panel.setVisible(visible)
         if visible:
-            total = self.outer_splitter.width() or self.width()
+            total = (
+                self.outer_splitter.width()
+                if self.outer_splitter.isVisible() and self.outer_splitter.width() > 0
+                else self.width()
+            )
             width = self._effective_ai_panel_width(total)
             self._set_ai_splitter_width(total, width)
 
@@ -1132,6 +1148,9 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         self.nav.handle_nav_button_clicked(self.sender())
 
     def eventFilter(self, obj, event):
+        if obj is self.outer_splitter and event.type() == QEvent.Resize:
+            if event.oldSize().width() != event.size().width():
+                self._apply_ai_panel_width_limit()
         if self.nav.handle_event_filter(obj, event):
             return super().eventFilter(obj, event)
         return super().eventFilter(obj, event)
@@ -1869,6 +1888,7 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
             self._enable_native_window_frame()
             self._apply_dwm_round_corners()
             self._dwm_applied = True
+        QTimer.singleShot(0, self, self._apply_ai_panel_width_limit)
 
     def _enable_native_window_frame(self):
         try:
@@ -1921,7 +1941,8 @@ class MainWindow(MainWindowAiMixin, CleanupMixin, QMainWindow):
         nav = getattr(self, "nav", None)
         if nav is not None:
             nav.update_density(self.height())
-        self._apply_ai_panel_width_limit()
+        if event.oldSize().width() != event.size().width():
+            self._apply_ai_panel_width_limit()
 
     def changeEvent(self, event):
         super().changeEvent(event)

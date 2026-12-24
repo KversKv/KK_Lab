@@ -964,3 +964,50 @@ def test_user_bubble_height_is_stable_across_vertical_and_horizontal_resizes():
         chat.close()
         chat.deleteLater()
         _app.processEvents()
+
+
+@pytest.mark.qt
+def test_main_window_restores_persisted_ai_panel_width_on_reopen(
+    isolated_store, monkeypatch
+):
+    from PySide6.QtCore import QRect
+
+    from core.instruments import InstrumentManager
+    from ui.ai import panel_state
+    from ui.main_window import MainWindow
+    from ui.widgets.config_memory import ConfigMemory
+
+    monkeypatch.setattr(panel_state, "get_user_data_dir", store.get_user_data_dir)
+    monkeypatch.setattr(InstrumentManager, "connect_async", lambda self, *a, **kw: None)
+    monkeypatch.setattr(ConfigMemory, "bind", lambda self, *a, **kw: None)
+    monkeypatch.setattr(ConfigMemory, "watch", lambda self, *a, **kw: None)
+    monkeypatch.setattr(ConfigMemory, "restore", lambda self: None)
+    monkeypatch.setattr(ConfigMemory, "save_now", lambda self: None)
+    monkeypatch.setattr(
+        MainWindow,
+        "_restore_window_geometry",
+        lambda self: (
+            setattr(self, "_restore_maximized", False),
+            self.setGeometry(QRect(40, 40, 1600, 860)),
+        ),
+    )
+
+    panel_state.save_panel_state(True, 567)
+
+    window = MainWindow(with_ai=True)
+    try:
+        window.show()
+        for _ in range(5):
+            _app.processEvents()
+        assert window.ai_panel is not None
+        assert window.ai_panel.isVisible()
+        assert window.ai_panel.width() == 567
+        assert window._ai_panel_width == 567
+
+        # Re-saving on close preserves the restored width.
+        window._save_ai_panel_state()
+        assert panel_state.load_panel_state() == (True, 567)
+    finally:
+        window.close()
+        window.deleteLater()
+        _app.processEvents()
