@@ -29,6 +29,9 @@
     "waveform_algo_params": {
       "swed": {
         "T": 0.002
+      },
+      "pelt": {
+        "max_report": 400
       }
     },
     "reserve_output_tokens": 4096,
