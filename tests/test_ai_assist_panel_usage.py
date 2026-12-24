@@ -917,3 +917,50 @@ def test_input_edit_hides_placeholder_during_ime_preedit():
         edit.close()
         edit.deleteLater()
         _app.processEvents()
+
+
+@pytest.mark.qt
+def test_user_bubble_height_is_stable_across_vertical_and_horizontal_resizes():
+    chat = ChatView()
+    try:
+        chat.resize(380, 560)
+        chat.show()
+        _app.processEvents()
+
+        chat.add_user_message("你好")
+        chat.add_user_message(
+            "这是一条较长的用户消息，用来验证拉高窗口与窄宽切换时气泡高度完全稳定且可回缩。"
+        )
+        ai_bubble = chat.add_ai_message("AI reply line to confirm vertical resize stability.")
+        _app.processEvents()
+
+        short_bubble, long_bubble = chat._user_bubbles
+        initial_short = short_bubble.size()
+        initial_long = long_bubble.size()
+        initial_ai_h = ai_bubble._md_views[0].height()
+
+        # Repeated vertical-only resizes must never grow bubble height.
+        for step in range(1, 25):
+            chat.resize(380, 560 + step * 15)
+            _app.processEvents()
+
+        assert short_bubble.size() == initial_short
+        assert long_bubble.size() == initial_long
+        assert ai_bubble._md_views[0].height() == initial_ai_h
+
+        # Narrowing wraps taller; widening back restores exact original size.
+        chat.resize(220, 920)
+        _app.processEvents()
+        narrow_long = long_bubble.size()
+        assert narrow_long.width() < initial_long.width()
+        assert narrow_long.height() > initial_long.height()
+
+        chat.resize(380, 920)
+        _app.processEvents()
+        assert long_bubble.size() == initial_long
+        assert short_bubble.size() == initial_short
+    finally:
+        chat._stream_flush_timer.stop()
+        chat.close()
+        chat.deleteLater()
+        _app.processEvents()

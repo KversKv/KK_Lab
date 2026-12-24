@@ -660,9 +660,11 @@ class _MarkdownBubble(QWidget):
 
 class _UserBubbleLabel(QLabel):
     _HORIZONTAL_DECORATION = 28
+    _MAX_WIDGET_DIM = 16777215
 
     def __init__(self, text: str, parent=None):
         super().__init__(text, parent)
+        self._last_fit_key: tuple[int, str] | None = None
         self.setObjectName("aiBubbleUser")
         self.setWordWrap(True)
         self.setTextInteractionFlags(Qt.TextSelectableByMouse)
@@ -671,6 +673,11 @@ class _UserBubbleLabel(QLabel):
 
     def set_available_width(self, available_width: int) -> None:
         self.ensurePolished()
+        fit_key = (available_width, self.font().key())
+        if fit_key == self._last_fit_key:
+            return
+        self.setMinimumSize(0, 0)
+        self.setMaximumSize(self._MAX_WIDGET_DIM, self._MAX_WIDGET_DIM)
         max_width = max(48, int(available_width * 0.86))
         metrics = self.fontMetrics()
         document = QTextDocument()
@@ -688,11 +695,11 @@ class _UserBubbleLabel(QLabel):
             while required > unwrapped_height and width < max_width:
                 width += 1
                 required = super().heightForWidth(width)
-        self.setFixedWidth(width)
         if required <= 0:
             lines = max(1, self.text().count("\n") + 1)
             required = lines * metrics.lineSpacing() + 20
-        self.setFixedHeight(required + 2)
+        self.setFixedSize(width, required + 2)
+        self._last_fit_key = fit_key
 
 
 class _UserAttachmentNameLabel(QLabel):
