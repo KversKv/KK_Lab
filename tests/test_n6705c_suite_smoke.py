@@ -126,11 +126,31 @@ def test_channel_layout_single_dual_and_quad(monkeypatch):
         assert "dual" not in page.channel_layout_buttons
         assert all(not btn.icon().isNull() for btn in page.channel_layout_buttons.values())
         assert page._visible_setting_keys == [("A", 1)]
+        assert page._tab_bar._draw_bottom_border is True
+        assert page._setting_grid.contentsMargins().top() == 0
+        assert all(btn.isEnabled() for btn in page.channel_tab_buttons)
+        assert page.channel_tab_buttons[0].isChecked()
+        page.resize(1200, 800)
+        page.show()
+        app.processEvents()
+        switcher_bottom = (
+            page.channel_layout_switcher.mapTo(
+                page._tab_bar, page.channel_layout_switcher.rect().bottomLeft()
+            ).y()
+            + 1
+        )
+        assert page._tab_bar.height() - switcher_bottom >= 4
 
         page._set_channel_layout_mode("quad")
         app.processEvents()
         expected_keys = [("A", channel) for channel in range(1, 5)]
         assert page._visible_setting_keys == expected_keys
+        assert page._tab_bar._draw_bottom_border is False
+        assert page._setting_grid.contentsMargins().top() > 0
+        assert all(not btn.isEnabled() for btn in page.channel_tab_buttons)
+        assert all(not btn.isChecked() for btn in page.channel_tab_buttons)
+        page.channel_tab_buttons[1].click()
+        assert page.current_channel == 1
         assert all(not page._setting_panels[key]["wrapper"].isHidden() for key in expected_keys)
         assert page._setting_grid.count() == 4
         positions = [page._setting_grid.getItemPosition(index)[:2] for index in range(4)]
@@ -160,12 +180,17 @@ def test_channel_layout_single_dual_and_quad(monkeypatch):
         page._switch_channel("A", 3)
         page._set_channel_layout_mode("dual")
         assert page._visible_setting_keys == [("A", 3), ("A", 4)]
+        assert page._tab_bar._draw_bottom_border is False
         assert page._setting_grid.count() == 2
         positions = [page._setting_grid.getItemPosition(index)[:2] for index in range(2)]
         assert positions == [(0, 0), (0, 1)]
 
         page._set_channel_layout_mode("single")
         assert page._visible_setting_keys == [("A", 3)]
+        assert page._tab_bar._draw_bottom_border is True
+        assert page._setting_grid.contentsMargins().top() == 0
+        assert all(btn.isEnabled() for btn in page.channel_tab_buttons)
+        assert page.channel_tab_buttons[2].isChecked()
         assert not page._setting_panels[("A", 3)]["wrapper"].isHidden()
         assert page._setting_panels[("A", 1)]["wrapper"].isHidden()
     finally:

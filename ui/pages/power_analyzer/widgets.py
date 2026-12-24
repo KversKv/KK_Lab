@@ -349,6 +349,7 @@ class ChannelTabBar(QWidget):
         super().__init__(parent)
         self._border_color = "#14305e"
         self._active_tab_rect = None
+        self._draw_bottom_border = True
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(f"background-color: {TAB_BAR_BG};")
 
@@ -364,11 +365,19 @@ class ChannelTabBar(QWidget):
         self._active_tab_rect = rect
         self.update()
 
+    def set_draw_bottom_border(self, enabled):
+        enabled = bool(enabled)
+        if self._draw_bottom_border != enabled:
+            self._draw_bottom_border = enabled
+            self.update()
+
     def layout(self):
         return self._inner_layout
 
     def paintEvent(self, event):
         super().paintEvent(event)
+        if not self._draw_bottom_border:
+            return
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing, False)
         pen = QPen(QColor(self._border_color), 1)

@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLabel, QLineEdit,
     QFrame, QApplication, QMessageBox, QSpacerItem,
-    QScrollArea, QGridLayout,
+    QScrollArea, QGridLayout, QSizePolicy,
 )
 from PySide6.QtCore import Qt, QTimer, Signal, QObject, QThread, QSize
 from PySide6.QtGui import QFont, QPainter, QColor, QPixmap, QIcon
@@ -1149,6 +1149,12 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             self._poll_channel_index = 0
         self._poll_channel_keys = keys
 
+    def _is_multi_card_layout(self):
+        return self._channel_layout_mode != "single"
+
+    def _is_channel_tabs_disabled_for_layout(self):
+        return self._channel_layout_mode == "quad"
+
     def _refresh_setting_layout(self):
         if not hasattr(self, "_setting_grid"):
             return
@@ -1159,6 +1165,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         keys = self._desired_setting_keys()
         _, columns = _CHANNEL_LAYOUTS[self._channel_layout_mode]
         multi_card = columns > 1
+        self._setting_grid.setContentsMargins(0, 8 if multi_card else 0, 0, 0)
         self._setting_grid.setSpacing(8 if multi_card else 0)
         self._setting_grid.setColumnStretch(0, 1)
         self._setting_grid.setColumnStretch(1, int(multi_card))
@@ -1252,11 +1259,15 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
     def _build_channel_tab_buttons(self):
         for btn in self.channel_tab_buttons:
             self._channel_tabs_layout.removeWidget(btn)
+            btn.hide()
+            btn.setParent(None)
             btn.deleteLater()
         self.channel_tab_buttons.clear()
 
         if self._channel_tab_separator is not None:
             self._channel_tabs_layout.removeWidget(self._channel_tab_separator)
+            self._channel_tab_separator.hide()
+            self._channel_tab_separator.setParent(None)
             self._channel_tab_separator.deleteLater()
             self._channel_tab_separator = None
 
@@ -1264,6 +1275,8 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             item = self._channel_tabs_layout.takeAt(0)
             w = item.widget()
             if w:
+                w.hide()
+                w.setParent(None)
                 w.deleteLater()
 
         self._channel_tabs_layout.setContentsMargins(0, 4, 0, 0)
@@ -1283,14 +1296,14 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
                         lambda checked=False, d=dev_label, c=ch: self._switch_channel(d, c)
                     )
                     self.channel_tab_buttons.append(btn)
-                    self._channel_tabs_layout.addWidget(btn)
+                    self._channel_tabs_layout.addWidget(btn, 0, Qt.AlignBottom)
                 if dev_label == "A":
                     sep = QFrame()
                     sep.setFixedWidth(2)
                     sep.setFixedHeight(24)
-                    sep.setStyleSheet("QFrame { background: #1b2847; border: none; }")
+                    sep.setStyleSheet(f"QFrame {{ background: {PANEL_BORDER}; border: none; }}")
                     self._channel_tab_separator = sep
-                    self._channel_tabs_layout.addWidget(sep)
+                    self._channel_tabs_layout.addWidget(sep, 0, Qt.AlignVCenter)
         else:
             single_label = self._get_single_device_label()
             for ch in self._channels_for_device(single_label):
@@ -1304,12 +1317,13 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
                     lambda checked=False, d=single_label, c=ch: self._switch_channel(d, c)
                 )
                 self.channel_tab_buttons.append(btn)
-                self._channel_tabs_layout.addWidget(btn)
+                self._channel_tabs_layout.addWidget(btn, 0, Qt.AlignBottom)
 
         self._channel_tabs_layout.addStretch()
 
         self.channel_layout_switcher = RoundedFrame("#11141a", "#2a3140", 8)
         self.channel_layout_switcher.setObjectName("channelLayoutSwitcher")
+        self.channel_layout_switcher.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
         switcher_layout = QHBoxLayout(self.channel_layout_switcher)
         switcher_layout.setContentsMargins(4, 4, 4, 4)
         switcher_layout.setSpacing(2)
@@ -1333,24 +1347,41 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             )
             self.channel_layout_buttons[mode] = btn
             switcher_layout.addWidget(btn)
-        self._channel_tabs_layout.addWidget(self.channel_layout_switcher)
+
+        switcher_holder = QWidget()
+        switcher_holder.setObjectName("channelLayoutSwitcherHolder")
+        switcher_holder.setStyleSheet(
+            "QWidget#channelLayoutSwitcherHolder { background: transparent; border: none; }"
+        )
+        holder_layout = QVBoxLayout(switcher_holder)
+        holder_layout.setContentsMargins(0, 0, 0, 6)
+        holder_layout.setSpacing(0)
+        holder_layout.addWidget(self.channel_layout_switcher, 0, Qt.AlignBottom)
+        self._channel_tabs_layout.addWidget(switcher_holder, 0, Qt.AlignBottom)
         self._refresh_channel_layout_button_styles()
 
-        for btn in self.channel_tab_buttons:
-            dev_label = btn.property("device_label")
-            ch = int(btn.property("channel"))
-            btn.setEnabled(self._is_channel_supported(dev_label, ch))
-            btn.setToolTip(self._channel_module_tooltip(dev_label, ch))
-
-        for btn in self.channel_tab_buttons:
-            dev_label = btn.property("device_label")
-            ch = int(btn.property("channel"))
-            btn.setChecked(
-                dev_label == self.current_device
-                and ch == self.current_channel
-                and self._is_channel_supported(dev_label, ch)
-            )
+        self._sync_channel_tab_button_states(update_visibility=False)
         self._refresh_channel_tab_styles()
+
+    def _sync_channel_tab_button_states(self, update_visibility=True):
+        tabs_disabled = self._is_channel_tabs_disabled_for_layout()
+        for btn in self.channel_tab_buttons:
+            dev_label = btn.property("device_label")
+            ch = btn.property("channel")
+            supported = bool(
+                dev_label and ch is not None
+                and self._is_channel_supported(dev_label, int(ch))
+            )
+            enabled = supported and not tabs_disabled
+            btn.setEnabled(enabled)
+            if update_visibility:
+                btn.setVisible(supported)
+            btn.setCursor(Qt.PointingHandCursor if enabled else Qt.ArrowCursor)
+            if dev_label and ch is not None:
+                if supported and tabs_disabled:
+                    btn.setToolTip("Channel switching is disabled in four-channel view")
+                else:
+                    btn.setToolTip(self._channel_module_tooltip(dev_label, int(ch)))
 
     def _get_single_device_label(self):
         connected = self._connected_device_labels()
@@ -1383,55 +1414,65 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         QPushButton:disabled {{ background-color: {DISABLED_BTN_BG}; color: {DISABLED_TEXT}; border: 1px solid {DISABLED_BTN_BORDER}; }}
         """
 
-    def _build_channel_tab_style(self, dev_label, ch, checked=False, bar_border_color=None):
+    def _build_channel_tab_style(
+        self, dev_label, ch, checked=False, bar_border_color=None, detached=False
+    ):
         theme = self._channel_theme(dev_label, ch)
-        border_color = theme['accent_border'] if checked else "#14305e"
+        border_color = theme['accent_border'] if checked else PANEL_BORDER
         if bar_border_color is None:
             bar_border_color = self._get_current_border_color()
         dual = self._is_dual_mode()
         font_size = "11px" if dual else "12px"
+        tab_pad = "9px 12px" if dual else "10px 18px"
         corner = WIDGET_RADIUS
 
-        top_radius = f"border-top-left-radius: {corner}; border-top-right-radius: {corner};"
-        bottom_radius = "border-bottom-left-radius: 0px; border-bottom-right-radius: 0px;"
-        radius_str = f"{top_radius} {bottom_radius}"
+        if detached:
+            radius_str = f"border-radius: {corner};"
+            active_bottom_border = border_color
+            inactive_bottom_border = PANEL_BORDER
+            hover_bottom_border = theme['accent_border']
+        else:
+            top_radius = f"border-top-left-radius: {corner}; border-top-right-radius: {corner};"
+            bottom_radius = "border-bottom-left-radius: 0px; border-bottom-right-radius: 0px;"
+            radius_str = f"{top_radius} {bottom_radius}"
+            active_bottom_border = CONTENT_BG
+            inactive_bottom_border = bar_border_color
+            hover_bottom_border = bar_border_color
 
         disabled_part = f"""
             QPushButton:disabled {{
-                background-color: #0a1224; color: #3a4a6a;
-                border: 1px solid #151f36;
-                border-bottom: 1px solid #151f36;
+                background-color: {DISABLED_BG}; color: {DISABLED_TEXT};
+                border: 1px solid {DISABLED_BORDER};
+                border-bottom: 1px solid {DISABLED_BORDER};
                 {radius_str}
-                padding: 9px 12px; font-size: {font_size}; font-weight: 700;
+                padding: {tab_pad}; font-size: {font_size}; font-weight: 700;
             }}
         """
         if checked:
-            active_pad = "9px 12px" if dual else "10px 18px"
             return f"""
             QPushButton {{
                 background-color: {CONTENT_BG}; color: {theme['accent']};
                 border: 1px solid {border_color};
-                border-bottom: 1px solid {CONTENT_BG};
+                border-bottom: 1px solid {active_bottom_border};
                 {radius_str}
-                padding: {active_pad}; font-size: {font_size}; font-weight: 700;
+                padding: {tab_pad}; font-size: {font_size}; font-weight: 700;
                 margin-bottom: 0px;
             }}
             {disabled_part}
             """
         else:
-            inactive_pad = "9px 12px" if dual else "10px 18px"
             return f"""
             QPushButton {{
                 background-color: {INACTIVE_TAB_BG}; color: {theme['text_dim']};
-                border: 1px solid #1b2847;
-                border-bottom: 1px solid {bar_border_color};
+                border: 1px solid {PANEL_BORDER};
+                border-bottom: 1px solid {inactive_bottom_border};
                 {radius_str}
-                padding: {inactive_pad}; font-size: {font_size}; font-weight: 700;
+                padding: {tab_pad}; font-size: {font_size}; font-weight: 700;
             }}
             QPushButton:hover {{
                 background-color: {INACTIVE_TAB_HOVER_BG}; color: #ffffff;
                 border: 1px solid {theme['accent_border']};
-                border-bottom: 1px solid {bar_border_color};
+                border-bottom: 1px solid {hover_bottom_border};
             }}
             {disabled_part}
             """
@@ -1473,6 +1514,8 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
 
     def _refresh_channel_tab_styles(self):
         dual = self._is_dual_mode()
+        detached = self._is_multi_card_layout()
+        tabs_disabled = self._is_channel_tabs_disabled_for_layout()
         total = len(self.channel_tab_buttons)
         idx = 0
         active_btn = None
@@ -1481,12 +1524,15 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
                 for ch in self._channels_for_device(dev_label):
                     if idx < total:
                         is_active = (
-                            dev_label == self.current_device
+                            not tabs_disabled
+                            and dev_label == self.current_device
                             and ch == self.current_channel
                             and self._is_channel_supported(dev_label, ch)
                         )
                         self.channel_tab_buttons[idx].setStyleSheet(
-                            self._build_channel_tab_style(dev_label, ch, is_active)
+                            self._build_channel_tab_style(
+                                dev_label, ch, is_active, detached=detached
+                            )
                         )
                         self.channel_tab_buttons[idx].setChecked(is_active)
                         if is_active:
@@ -1497,18 +1543,25 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             for ch in self._channels_for_device(single_label):
                 if idx < total:
                     is_active = (
-                        ch == self.current_channel
+                        not tabs_disabled
+                        and ch == self.current_channel
                         and self._is_channel_supported(single_label, ch)
                     )
                     self.channel_tab_buttons[idx].setStyleSheet(
-                        self._build_channel_tab_style(single_label, ch, is_active)
+                        self._build_channel_tab_style(
+                            single_label, ch, is_active, detached=detached
+                        )
                     )
                     self.channel_tab_buttons[idx].setChecked(is_active)
                     if is_active:
                         active_btn = self.channel_tab_buttons[idx]
                     idx += 1
 
-        QTimer.singleShot(0, lambda: self._update_tab_bar_active_rect(active_btn))
+        if hasattr(self, "_tab_bar"):
+            self._tab_bar.set_draw_bottom_border(not detached)
+        QTimer.singleShot(
+            0, lambda: self._update_tab_bar_active_rect(None if detached else active_btn)
+        )
 
     def _update_tab_bar_active_rect(self, active_btn):
         if active_btn and hasattr(self, '_tab_bar'):
@@ -1518,7 +1571,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
             self._tab_bar.set_active_tab_rect(None)
 
     def _apply_setting_frame_style(self, border_color, background=CONTENT_BG):
-        multi_card = self._channel_layout_mode != "single"
+        multi_card = self._is_multi_card_layout()
         top_radius = CHANNEL_CARD_RADIUS if multi_card else 0
         self.setting_frame.set_rounded_style(
             background,
@@ -1566,6 +1619,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         """)
         if hasattr(self, "_tab_bar"):
             self._tab_bar.set_border_color(border_color)
+            self._tab_bar.set_draw_bottom_border(not self._is_multi_card_layout())
         self._refresh_channel_tab_styles()
         self._refresh_channel_layout_button_styles()
 
@@ -2013,17 +2067,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         if hasattr(self, "channel_layout_switcher"):
             self.channel_layout_switcher.setVisible(any_connected)
 
-        for btn in self.channel_tab_buttons:
-            dev_label = btn.property("device_label")
-            ch = btn.property("channel")
-            supported = bool(
-                dev_label and ch is not None
-                and self._is_channel_supported(dev_label, int(ch))
-            )
-            btn.setEnabled(supported)
-            btn.setVisible(supported)
-            if dev_label and ch is not None:
-                btn.setToolTip(self._channel_module_tooltip(dev_label, int(ch)))
+        self._sync_channel_tab_button_states(update_visibility=True)
 
         if self._channel_tab_separator is not None:
             self._channel_tab_separator.setVisible(all(
@@ -2072,6 +2116,7 @@ class N6705CAnalyserUI(QWidget, SettingViewMixin, BatchViewMixin, ConsumptionVie
         """)
         if hasattr(self, "_tab_bar"):
             self._tab_bar.set_border_color(border_color)
+            self._tab_bar.set_draw_bottom_border(not self._is_multi_card_layout())
         self._refresh_channel_tab_styles()
         self._sync_setting_poll_targets()
 
