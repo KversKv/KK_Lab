@@ -220,6 +220,9 @@ class InstrumentStatusPanel:
         self._toast.force_close()
 
     def _format_snapshot_display(self, snapshot) -> str:
+        if snapshot.instrument_type == "ch9114f":
+            return "CH9114F"
+
         type_name = _DISPLAY_NAME_MAP.get(snapshot.instrument_type, snapshot.instrument_type)
         slot = snapshot.slot
         if slot and slot not in _HIDDEN_SLOTS:
