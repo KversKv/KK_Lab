@@ -118,7 +118,7 @@ python -m pytest -m "not qt"
 $env:QT_QPA_PLATFORM="offscreen"; python -m pytest -m qt
 ```
 
-Ruff 覆盖语法错误 + 红线（`print` / 裸 `except` / 盲 `except`），Mypy 仅检查 `core/module_test` 的纯数据模型；文档与红线存量由 `tests/test_ai_docs.py`、`tests/test_redline_ratchets.py`、`tests/test_architecture_layers.py` 把关。扩展检查范围时同步更新 [02_COMMANDS.md](./02_COMMANDS.md) 与 CI 工作流。
+Ruff 覆盖语法错误 + 裸 `except`（`E722`），Mypy 仅检查 `core/module_test` 的纯数据模型；文档、分层与红线存量（`print` / `setFixedHeight` / `'@py'` / Emoji）由 `tests/test_ai_docs.py`、`tests/test_redline_ratchets.py`、`tests/test_architecture_layers.py` 把关。扩展检查范围时同步更新 [02_COMMANDS.md](./02_COMMANDS.md) 与 CI 工作流。
 
 ### 3.5 文档沉淀（按需，不强制）
 

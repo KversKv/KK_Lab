@@ -26,14 +26,6 @@ ROUTER_MAX = 4 * 1024
 LEAF_MAX = 5 * 1024
 MEMORY_MAX = 5 * 1024
 
-ROUTER_AGENTS = {
-    "ui/AGENTS.md",
-    "ui/pages/AGENTS.md",
-    "ui/modules/AGENTS.md",
-    "core/AGENTS.md",
-    "instruments/AGENTS.md",
-}
-
 # 已超预算的文件：基线 = 归一化换行后的实测字节数，只允许变小。
 SIZE_BASELINE = {
     "ui/modules/serialCom_module/AGENTS.md": 6672,
@@ -42,7 +34,19 @@ SIZE_BASELINE = {
     "ui/pages/pmu_test/gpadc_test/AGENTS.md": 5711,
     "core/ai/AGENTS.md": 5452,
     "ui/pages/module_test/AGENTS.md": 5211,
+    "ui/pages/pmu_test/AGENTS.md": 4951,
+    "ui/pages/power_analyzer/AGENTS.md": 4697,
 }
+
+
+def _router_agents(agents: list[Path]) -> set[str]:
+    """存在下级 AGENTS.md 的非根文件视为中间路由层（预算 4 KB）。"""
+    dirs = {p.parent for p in agents if p.parent != ROOT}
+    return {
+        p.relative_to(ROOT).as_posix()
+        for p in agents
+        if p.parent != ROOT and any(d != p.parent and p.parent in d.parents for d in dirs)
+    }
 
 
 def _norm_size(path: Path) -> int:
@@ -155,13 +159,15 @@ def test_bullet_length_budget() -> None:
 
 
 def test_agents_size_budget() -> None:
+    agents = _iter_agents()
+    routers = _router_agents(agents)
     problems: list[str] = []
-    for path in _iter_agents():
+    for path in agents:
         rel = path.relative_to(ROOT).as_posix()
         if rel == "AGENTS.md":
             continue
         size = _norm_size(path)
-        limit = ROUTER_MAX if rel in ROUTER_AGENTS else LEAF_MAX
+        limit = ROUTER_MAX if rel in routers else LEAF_MAX
         if rel in SIZE_BASELINE:
             if size > SIZE_BASELINE[rel]:
                 problems.append(f"{rel}: {size} B > 基线 {SIZE_BASELINE[rel]} B（超标文件只减不增）")

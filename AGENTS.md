@@ -74,7 +74,7 @@ python -m PyInstaller spec/kk_lab.spec --clean --noconfirm
 python -m ruff check .; python -m mypy; python -m pytest -m "not qt"; $env:QT_QPA_PLATFORM="offscreen"; python -m pytest -m qt
 ```
 
-> 文档与红线由 pytest 内的 `tests/test_ai_docs.py`（链接 / 绝对路径 / 篇幅 / §N / 子模块地图）、`tests/test_redline_ratchets.py`（`setFixedHeight` / `'@py'` / Emoji 存量只减不增）、`tests/test_architecture_layers.py`（分层）把关，随上述命令一起跑。
+> 文档与红线由 pytest 内的 `tests/test_ai_docs.py`（链接 / 绝对路径 / 篇幅 / §N / 子模块地图）、`tests/test_redline_ratchets.py`（`print()` / `setFixedHeight` / `'@py'` / Emoji 存量只减不增）、`tests/test_architecture_layers.py`（分层）把关，随上述命令一起跑。
 
 ---
 

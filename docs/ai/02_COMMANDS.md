@@ -159,8 +159,8 @@ pytest 根据测试源码自动添加 `unit` / `qt` 标记；独立手工 GUI / 
 | 测试文件 | 把关内容 |
 |---|---|
 | `tests/test_ai_docs.py` | 文档链接可解析、禁 `file:///` 链接、篇幅预算（bullet ≤ 300 字 / 路由层 ≤ 4 KB / 叶子 ≤ 5 KB，超标只减不增）、`03§N` 存在、子模块地图与磁盘 `AGENTS.md` 一致 |
-| `tests/test_redline_ratchets.py` | `setFixedHeight()` / 写死 `'@py'` / Emoji 存量只减不增（基线内嵌，修订后同步下调） |
-| `tests/test_architecture_layers.py` | `core/` 与 `instruments/` 禁 import `QtWidgets`；`core/` 禁 import `ui/` |
+| `tests/test_redline_ratchets.py` | `print()` / `setFixedHeight()` / 写死 `'@py'` / Emoji 存量只减不增（基线内嵌，修订后同步下调） |
+| `tests/test_architecture_layers.py` | `core/` 与 `instruments/` 禁 import `QtWidgets` 与 `ui/`；`ui/models/` 禁 import `QtWidgets` |
 
 Windows CI 使用同一组命令并上传 JUnit 结果，工作流见 `.github/workflows/quality.yml`。
 真机验收不纳入自动测试。

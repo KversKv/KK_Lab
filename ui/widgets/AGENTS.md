@@ -23,6 +23,7 @@
 ## 局部坑点
 
 - 高度单一权威：禁 `setFixedHeight()`、父级 QSS 禁裸 `min-height`（红线 #8，03§24）；QSS 盒模型总高 = `content + padding + 2×border`。
+- `QComboBox.setView()` 后首次 `showPopup()` 高度不足：Qt 内部 `sizeHintForRow` 不含 CSS padding；须自定义 delegate 补足高度 + `showPopup()` 前 `view.setMinimumHeight(...)` + 隐藏多余 `QComboBoxPrivateScroller`（参照 `dark_combobox.py`）。
 - SVG 图标禁 `QPixmap.setDevicePixelRatio()`（03§23）；`QLineEdit.addAction` 内嵌图标按 16px 渲染（03§36）。
 - `setVisible` 须在 `addWidget` 之后调用，否则构造期闪现独立小窗（03§31）。
 - `log_panel.py` 只包装增强 `ExecutionLogsFrame`，不改其内部实现；`run_control_bar` 暂停按钮为占位（core 无 pause API）。
