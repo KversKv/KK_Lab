@@ -38,6 +38,11 @@ from ui.modules.serialCom_module.file_dialog_memory import last_dir, remember_di
 
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
+    ("2026-12-26", [
+        "Added a Custom setting to control whether opening Filter loads the most recent keyword; the setting is saved across restarts.",
+    ], [
+        "设置新增 Custom 页面，可控制打开 Filter 时是否自动填入最近一次关键词；该设置会在重启后保留。",
+    ]),
     ("2026-12-22", [
         "Fixed log flicker when new Filter matches arrive, including filters with Before/After context.",
     ], [
@@ -248,6 +253,7 @@ class _SerialSettingsDialog(_FramelessChromeDialog):
         self._tabs.addTab(self._build_tab_log(), "Log")
         self._tabs.addTab(self._build_tab_display(), "Display")
         self._tabs.addTab(self._build_tab_auto_detect(), "Auto-Detect")
+        self._tabs.addTab(self._build_tab_custom(), "Custom")
         self._tabs.addTab(self._build_tab_update_log(), "Update Log")
         self._tabs.addTab(self._build_tab_about(), "About")
 
@@ -632,6 +638,27 @@ class _SerialSettingsDialog(_FramelessChromeDialog):
         scroll.setWidget(page)
         return scroll
 
+    # ---- tab: Custom ----
+
+    def _build_tab_custom(self):
+        page = QWidget()
+        layout = QVBoxLayout(page)
+        layout.setContentsMargins(14, 14, 14, 14)
+        layout.setSpacing(12)
+
+        layout.addWidget(self._section_title("Filter"))
+
+        self.filter_auto_load_latest_cb = QCheckBox("Auto-load most recent filter")
+        self.filter_auto_load_latest_cb.setChecked(True)
+        self.filter_auto_load_latest_cb.setToolTip(
+            "Fill the Filter input with the most recent keyword when the Filter bar opens. "
+            "Press Enter to apply it."
+        )
+        layout.addWidget(self.filter_auto_load_latest_cb)
+
+        layout.addStretch()
+        return page
+
     # ---- tab: Update Log ----
 
     def _build_tab_update_log(self):
@@ -818,7 +845,7 @@ class _SerialSettingsDialog(_FramelessChromeDialog):
             config_layout.addSpacing(4)
 
         reset_info = QLabel(
-            "Reset restores Serial, RX/TX, display, history, and window settings to defaults. "
+            "Reset restores Serial, RX/TX, display, custom, history, and window settings to defaults. "
             "Quick Commands are kept unchanged."
         )
         reset_info.setObjectName("aboutResetHint")

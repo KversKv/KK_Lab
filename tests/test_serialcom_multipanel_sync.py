@@ -770,6 +770,85 @@ def test_filter_preserves_font_scroll_and_context_values():
     app.processEvents()
 
 
+def test_custom_filter_auto_load_and_persistence(tmp_path):
+    import json
+
+    from ui.modules.serialCom_module.dialogs.settings_dialog import _SerialSettingsDialog
+    from ui.modules.serialCom_module.serial_log_panel import SerialLogPanel
+    from ui.modules.serialCom_module.serialCom_module_frame import MODE_FULL, SerialComMixin
+
+    class _Widget(SerialComMixin, QWidget):
+        serial_connection_changed = Signal(bool)
+        serial_data_received = Signal(bytes)
+
+    app = _ensure_app()
+    old_history = list(SerialLogPanel.filter_history)
+    old_auto_load = SerialLogPanel.filter_auto_load_latest
+    widgets = []
+
+    def make_widget():
+        widget = _Widget()
+        widget._sc_user_config_dir = lambda: str(tmp_path)
+        widget._sc_fallback_dir = lambda: str(tmp_path / "fallback")
+        widget.init_serial_connection(mode=MODE_FULL, prefix="FilterCustom")
+        widget.complete_serialComWidget(QVBoxLayout(widget))
+        widgets.append(widget)
+        return widget
+
+    try:
+        parent = QWidget()
+        dialog = _SerialSettingsDialog(parent)
+        tab_titles = [dialog._tabs.tabText(i) for i in range(dialog._tabs.count())]
+        assert "Custom" in tab_titles
+        assert dialog.filter_auto_load_latest_cb.isChecked()
+        dialog.close()
+        dialog.deleteLater()
+        parent.deleteLater()
+
+        SerialLogPanel.filter_history[:] = ["latest filter", "older filter"]
+        panel = SerialLogPanel()
+        SerialLogPanel.filter_auto_load_latest = True
+        panel.set_filter_visible(True)
+        assert panel.filter_input.text() == "latest filter"
+        assert not panel.is_filter_active()
+        panel.set_filter_visible(False)
+        SerialLogPanel.filter_auto_load_latest = False
+        panel.set_filter_visible(True)
+        assert panel.filter_input.text() == ""
+        panel.close()
+        panel.deleteLater()
+
+        first = make_widget()
+        first._sc_filter_auto_load_latest = False
+        SerialLogPanel.filter_auto_load_latest = False
+        state = first._sc_collect_persisted_state()
+        assert state["ui"]["filter_auto_load_latest"] is False
+        first._sc_save_persisted_state()
+        saved = json.loads((tmp_path / first._SC_UNIFIED_FILENAME).read_text(encoding="utf-8"))
+        assert saved["ui"]["filter_auto_load_latest"] is False
+
+        second = make_widget()
+        assert second._sc_filter_auto_load_latest is False
+        assert SerialLogPanel.filter_auto_load_latest is False
+        second._sc_log_panel.set_filter_visible(True)
+        assert second._sc_filter_input.text() == ""
+        second._sc_log_panel.set_filter_visible(False)
+
+        state["ui"]["filter_auto_load_latest"] = True
+        second._sc_apply_persisted_state(state)
+        assert second._sc_filter_auto_load_latest is True
+        assert SerialLogPanel.filter_auto_load_latest is True
+        second._sc_log_panel.set_filter_visible(True)
+        assert second._sc_filter_input.text() == "latest filter"
+    finally:
+        for widget in widgets:
+            widget.close_serial()
+            widget.deleteLater()
+        SerialLogPanel.filter_history[:] = old_history
+        SerialLogPanel.filter_auto_load_latest = old_auto_load
+        app.processEvents()
+
+
 def test_shared_send_encoding_history_and_show_send():
     import ui.modules.serialCom_module.independent_window as isw
     from ui.modules.serialCom_module.controls.send_area import encode_send_text

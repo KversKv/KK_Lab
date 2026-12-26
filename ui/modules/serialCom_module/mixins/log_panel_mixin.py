@@ -204,6 +204,9 @@ class LogPanelMixin:
 
     def _build_sc_log_area(self):
         """主日志面板：SerialLogPanel(full 过滤 + Save + 状态栏) + Mixin facade 别名。"""
+        SerialLogPanel.filter_auto_load_latest = bool(
+            getattr(self, "_sc_filter_auto_load_latest", True)
+        )
         panel = SerialLogPanel(
             title=getattr(self, "_sc_primary_panel_title", "Serial Log"),
             filter_mode="full",
@@ -980,6 +983,10 @@ class LogPanelMixin:
         dlg.display_word_wrap_cb.setChecked(getattr(self, '_sc_word_wrap', True))
         dlg.display_show_line_num_cb.setChecked(getattr(self, '_sc_show_line_num', False))
 
+        dlg.filter_auto_load_latest_cb.setChecked(
+            getattr(self, '_sc_filter_auto_load_latest', True)
+        )
+
         dlg.auto_detect_enable_cb.setChecked(self._sc_auto_detect_cb.isChecked())
         dlg.auto_detect_runtime_cb.setChecked(self._sc_auto_baud_monitor.runtime_redetect_enabled)
         dlg.auto_detect_candidates_edit.setText(
@@ -1053,6 +1060,9 @@ class LogPanelMixin:
                 self._sc_rebuild_log_view()
 
             self._sc_apply_auto_detect_settings(dlg)
+
+            self._sc_filter_auto_load_latest = dlg.filter_auto_load_latest_cb.isChecked()
+            SerialLogPanel.filter_auto_load_latest = self._sc_filter_auto_load_latest
 
             # 控件当前为主面板视图：Serial 值写回主面板真值
             self._sc_sidebar_store_serial()

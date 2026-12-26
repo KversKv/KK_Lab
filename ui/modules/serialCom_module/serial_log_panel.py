@@ -178,6 +178,7 @@ class SerialLogPanel(QFrame):
 
     # 搜索历史（类级共享：主面板/额外面板/独立浮窗共用；宿主经 filter_history 键持久化）
     filter_history = []
+    filter_auto_load_latest = True
 
     _AUTO_COLORS = (
         ("[ERROR]", _CLR_ERROR),
@@ -970,6 +971,12 @@ class SerialLogPanel(QFrame):
                 self._restore_unfiltered_view()
             self._unfiltered_view_state = None
         else:
+            if (
+                self.filter_auto_load_latest
+                and not self.filter_input.text()
+                and self.filter_history
+            ):
+                self.filter_input.setText(self.filter_history[0])
             self.filter_input.setFocus()
 
     def _reset_applied_filter(self):

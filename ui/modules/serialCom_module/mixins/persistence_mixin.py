@@ -58,6 +58,7 @@ class PersistenceMixin:
                 "display_font_size": 11,
                 "filter_before": 0,
                 "filter_after": 0,
+                "filter_auto_load_latest": True,
                 "word_wrap": True,
                 "max_log_lines": self._SC_MAX_LOG_LINES_DEFAULT,
                 "auto_scroll_default": True,
@@ -398,6 +399,7 @@ class PersistenceMixin:
             "display_font_size": getattr(self, "_sc_display_font_size", 11),
             "filter_before": filter_before_spin.value() if filter_before_spin is not None else 0,
             "filter_after": filter_after_spin.value() if filter_after_spin is not None else 0,
+            "filter_auto_load_latest": getattr(self, "_sc_filter_auto_load_latest", True),
             "word_wrap": getattr(self, "_sc_word_wrap", True),
             "max_log_lines": getattr(self, "_sc_max_log_lines", self._SC_MAX_LOG_LINES_DEFAULT),
             "auto_scroll_default": getattr(self, "_sc_auto_scroll_default", True),
@@ -544,6 +546,7 @@ class PersistenceMixin:
                     ("show_line_num", "_sc_show_line_num"),
                     ("display_font", "_sc_display_font"),
                     ("display_font_size", "_sc_display_font_size"),
+                    ("filter_auto_load_latest", "_sc_filter_auto_load_latest"),
                     ("word_wrap", "_sc_word_wrap"),
                     ("max_log_lines", "_sc_max_log_lines"),
                     ("auto_scroll_default", "_sc_auto_scroll_default"),
@@ -552,6 +555,9 @@ class PersistenceMixin:
                 ):
                     if key in ui_cfg:
                         setattr(self, attr, ui_cfg[key])
+                SerialLogPanel.filter_auto_load_latest = bool(
+                    getattr(self, "_sc_filter_auto_load_latest", True)
+                )
                 if hasattr(self, "_sc_filter_before_spin"):
                     self._sc_filter_before_spin.setValue(int(ui_cfg.get("filter_before", 0)))
                 if hasattr(self, "_sc_filter_after_spin"):
@@ -818,6 +824,8 @@ class PersistenceMixin:
         self._sc_hist_nav_reset()
 
         SerialLogPanel.filter_history.clear()
+        self._sc_filter_auto_load_latest = True
+        SerialLogPanel.filter_auto_load_latest = True
 
         self._sc_sidebar_visible = True
         if hasattr(self, "_sc_sidebar_widget"):

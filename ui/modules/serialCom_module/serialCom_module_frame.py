@@ -96,6 +96,7 @@ class SerialComMixin(ConnectionMixin, ToolbarMixin, LogPanelMixin, FilterSaveMix
         self._sc_show_system_log = False
         self._sc_line_by_line = False
         self._sc_send_history = []
+        self._sc_filter_auto_load_latest = True
         self._sc_quick_commands = []  # 兼容占位，已不再使用
         self._sc_qc_data = self._sc_qc_default_data()
         self._sc_script_data = self._sc_script_default_data()
