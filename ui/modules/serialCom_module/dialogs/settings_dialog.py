@@ -39,6 +39,11 @@ from ui.modules.serialCom_module.file_dialog_memory import last_dir, remember_di
 # Update Log 数据源: (日期, 英文要点列表, 中文要点列表), 两列表一一对应, 新条目追加在最前
 _UPDATE_LOG_ENTRIES = [
     ("2026-12-26", [
+        "BES All: Way far, see you!",
+    ], [
+        "BES All: Way far, see you!",
+    ]),
+    ("2026-12-26", [
         "Added a Custom setting to control whether opening Filter loads the most recent keyword; the setting is saved across restarts.",
     ], [
         "设置新增 Custom 页面，可控制打开 Filter 时是否自动填入最近一次关键词；该设置会在重启后保留。",
