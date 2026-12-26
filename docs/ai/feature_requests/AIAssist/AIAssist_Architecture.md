@@ -1,5 +1,7 @@
 # AI Assist 功能架构设计文档
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 适用项目：KK_Lab（PySide6 / Python 3.12+ / pyvisa / pyqtgraph / Modbus / PyInstaller）
 > 文档定位：AI Assist 的落地架构与实现规范，供后续拆分任务、逐阶段开发。
 > 分层铁律：`main.py → ui/ ←→ core/ → instruments/ → lib/`，`instruments/` 禁 Qt，`ui/` 禁阻塞 IO。

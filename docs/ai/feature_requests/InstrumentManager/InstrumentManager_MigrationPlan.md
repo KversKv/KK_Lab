@@ -1,5 +1,7 @@
 # 通用仪器管理改善计划
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 本计划基于 [InstrumentManager_Architecture.md](./InstrumentManager_Architecture.md) 的目标架构，以及当前代码中已经引入的 `core/instruments/*`、`InstrumentManager`、`InstrumentProfile`、`InstrumentSession` 等实现。
 >
 > 目标不是再写一份架构设想，而是指定一条可以逐步执行、逐步验证、最终覆盖所有仪器和两种运行模式的改善路线。

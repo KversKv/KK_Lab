@@ -1,5 +1,7 @@
 # Custom Test 优化方案与任务跟踪
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 基于 2026-05-28 对 `ui/pages/custom_test/custom_test_ui.py` 及其上下游执行链路的审计结果。
 > 2026-05-28 已二次对照 `ui/pages/custom_test/`、`core/instruments/` 与内置模板做查漏补缺。
 > 本文只定义优化方案、工作量和会话窗口，不代表已经开始代码改造。

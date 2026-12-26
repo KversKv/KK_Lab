@@ -53,4 +53,4 @@
 ## 相关
 
 - [09_WORKFLOW.md](../09_WORKFLOW.md)、[08_CHECKLISTS.md](../08_CHECKLISTS.md)、[03_GOTCHAS.md](../03_GOTCHAS.md)
-- 上游入口：[AGENTS.md](../../AGENTS.md)、[.trae/rules/project-rules.md](../../.trae/rules/project-rules.md)
+- 上游入口：[AGENTS.md](../../../AGENTS.md)、[.trae/rules/project-rules.md](../../../.trae/rules/project-rules.md)

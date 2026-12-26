@@ -1,5 +1,7 @@
 # SerialCom 多串口架构改造规则
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 目标：在不破坏现有 `SerialComMixin` 使用方式的前提下，同时支持：
 >
 > 1. 单个 Serial Console 窗口内管理多个串口；

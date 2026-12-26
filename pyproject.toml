@@ -42,7 +42,9 @@ target-version = "py312"
 exclude = [".venv", "build", "dist", "Results", "Temp", "Temp_Docs"]
 
 [tool.ruff.lint]
-select = ["E9", "F63", "F7"]
+# E9/F63/F7 = 语法与高风险逻辑错误；E722 = 红线 #1 禁裸 except。
+# print() / setFixedHeight() / '@py' / Emoji 存量由 tests/test_redline_ratchets.py 棘轮把关。
+select = ["E9", "F63", "F7", "E722"]
 
 [tool.mypy]
 python_version = "3.12"

@@ -1,152 +1,54 @@
-# 06 - 新增 UI 页面指南
+# 06 - UI 页面参考
 
-> 📌 何时读我：新增 / 修改 `ui/pages/` 页面，或 `ui/pages/AGENTS.md`、`ui/modules/AGENTS.md` 出现 @see 本文件时。
-
-本文档描述如何在 `ui/pages/` 下新增一个功能页面，并正确集成到主窗口和侧边栏。
+> 📌 何时读我：需要查页面分包、页面契约、参考页面、反模式等**参考信息**时。
+> ⚠️ 操作流程与骨架已抽到 skill `.agents/skills/add-ui-page/SKILL.md`（按 description 触发）；本文件只保留参考信息，避免双份漂移。
 
 ---
 
-## 1. 页面放置位置
-
-按 "仪器 / 功能归类" 分包：
+## 1. 页面分包
 
 ```
 ui/pages/
-├── power_analyzer/   # 以 N6705C 为主的页面
-├── oscilloscope/            # 示波器相关
-├── pmu/                     # PMU 芯片控制页（如 pmu_1811）
-├── pmu_test/                # PMU 子测试
-├── charger_test/            # Charger 子测试
-├── chamber/                 # 温箱
-├── module_test/             # 模块测试（LDO / DCDC）
-├── orchestrator/            # 可视化编排
-├── vmin_hunter/             # Vmin 扫描
-└── consumption_test/        # 独立功能
+├── power_analyzer/     # 以 N6705C 为主的页面（下分 datalog/）
+├── oscilloscope/       # 示波器相关
+├── pmu/                # PMU 芯片控制页（下分 pmu_1811/）
+├── pmu_test/           # PMU 子测试（下分 gpadc_test/）
+├── charger_test/       # Charger 子测试
+├── chamber/            # 温箱
+├── module_test/        # 模块测试（LDO / DCDC）
+├── orchestrator/       # 可视化编排
+├── vmin_hunter/        # Vmin 扫描
+├── consumption_test/   # 独立功能
+└── gpio/               # DUT GPIO
 ```
 
-新页面先判断：
-- 有对应分类 → 放进去；
-- 全新大类 → 新建子包，加 `__init__.py`。
+新页面有对应分类就放进去；全新大类新建子包并加 `__init__.py`。
 
-## 2. 步骤
+## 2. 页面必备契约
 
-### 步骤 1：创建页面文件
+- **继承**：多继承 `QWidget` + `ui/modules/` 连接 Mixin（`n6705c_module_frame` / `oscilloscope_module_frame` / `chamber_module_frame` / `mcu_io_module_frame` / `keysight_53230a_module_frame` / `ch9114f_gpio_module_frame`）。
+- **样式**：复用 `ui/styles/` + `get_page_base_qss()` + `apply_qss(widget, name)`，间距用 `dp()`；禁散写大段 `setStyleSheet`；**禁** `setFixedHeight()`、父级 QSS 禁裸 `min-height`（红线 #8，03§24）。
+- **日志区**：`ExecutionLogsFrame.wrap_with(...)` + `QSplitter(Qt.Vertical)`（红线 #7）。
+- **文案**：数值 `QLabel` 带单位（红线 #6）；UI 文本一律专业简洁英文、无 Emoji（红线 #4）；`QDialog` 必传 `parent=self`（红线 #5）。
+- **执行链**：UI 读参数 → `core/<feature>/` 编排（`QObject + moveToThread`）→ Signal/Slot 回写；禁槽函数阻塞 IO / `time.sleep` / 子线程直接改控件。
+- **子页懒加载**：占位 tab + `_ensure_subpage`（03§45），未建子页属性为 `None` 须守卫。
+- **可选接入**：`ConfigMemory`（配置自动记忆）、`AIControllablePage`（AI 受控，详见 [ui/pages/AGENTS.md](../../ui/pages/AGENTS.md)）。
+- **帮助同步**：每页在 `helps/` 有对应 HTML；改动页面功能必须同步更新帮助与引导步骤。
 
-示例：新增 "频率响应测试" 放到 `pmu_test/`：
-
-```
-ui/pages/pmu_test/freq_response_ui.py
-```
-
-### 步骤 2：复用 Mixin 与样式
-
-页面必须**多继承** `ui/modules/` 下对应的连接 Mixin：
-
-```python
-from PySide6.QtWidgets import QWidget, QVBoxLayout
-from log_config import get_logger
-from ui.modules.n6705c_module_frame import N6705CConnectionMixin
-from ui.modules.oscilloscope_module_frame import OscilloscopeConnectionMixin
-from ui.modules.execution_logs_module_frame import ExecutionLogsFrame
-
-logger = get_logger(__name__)
-
-
-class FreqResponsePage(QWidget, N6705CConnectionMixin, OscilloscopeConnectionMixin):
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self._init_ui()
-        self._init_signals()
-
-    def _init_ui(self):
-        layout = QVBoxLayout(self)
-        layout.addWidget(self._build_n6705c_frame())       # 来自 Mixin
-        layout.addWidget(self._build_oscilloscope_frame()) # 来自 Mixin
-        # 主内容 + 日志区经工厂装配进 QSplitter（见 01_CONVENTIONS §6.4）
-        main_content = self._build_parameters_frame()      # 业务参数
-        splitter, self.execution_logs = ExecutionLogsFrame.wrap_with(
-            main_content, show_progress=True, stretch=(4, 1)
-        )
-        layout.addWidget(splitter, 1)
-
-    def _build_parameters_frame(self):
-        ...
-
-    def _init_signals(self):
-        ...
-```
-
-### 步骤 3：添加侧边栏入口
-
-在 [ui/main_window.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/main_window.py) 中：
-1. `import` 新页面类；
-2. 在 `QStackedWidget` 插入页面实例；
-3. 在侧边栏添加对应 `SidebarNavButton`；
-4. 按钮 `clicked` 信号连接 `self.stack.setCurrentIndex(...)`。
-
-### 步骤 4：配套 HTML 帮助
-
-在 `helps/` 添加 `freq_response.html`，样式参考 `helps/pmu_dcdc_efficiency.html`（复制一份改内容即可）。
-在页面的"?"按钮里 `QDesktopServices.openUrl(QUrl.fromLocalFile(...))` 打开。
-
-### 步骤 5：业务执行路径
-
-**UI 不得直接调用仪器**，统一流程：
-
-```python
-def on_start_clicked(self):
-    # 1. 读取参数
-    params = self._read_params()
-
-    # 2. 交给 core 编排
-    from core.test_manager import FreqResponseTest
-    self._test = FreqResponseTest(params, self.n6705c, self.oscilloscope)
-
-    # 3. 监听结果
-    self._test.progress.connect(self._on_progress)
-    self._test.finished.connect(self._on_finished)
-    self._test.start()   # core 内部起 QThread
-```
-
-### 步骤 6：结果落盘
-
-- 结果保存到 `Results/`，文件名带时间戳 + 芯片型号；
-- 写入前 `os.makedirs('Results', exist_ok=True)`；
-- CSV 使用 `csv` / `openpyxl`；波形截图调用示波器 `capture_screen`。
-
-### 步骤 7：图标
-
-- 给页面准备 SVG 图标放 `resources/icons/`；
-- 命名 `freq_response.svg` / `freq_response_thumb.svg`；
-- 侧边栏按钮引用 `resources/icons/checked_*.svg` + 自定义 thumb。
-
-## 3. Checklist
-
-- [ ] 页面继承 `QWidget` + 对应 Mixin
-- [ ] 复用了 `ui/styles/` 中的样式常量
-- [ ] 未在页面里直接写 `setStyleSheet("...大段...")`
-- [ ] 不在槽函数里做阻塞 IO
-- [ ] 耗时操作走 `core/` + QThread
-- [ ] 跨线程只用 Signal/Slot
-- [ ] 异常用 `logger.error` + UI 提示
-- [ ] 结果文件输出到 `Results/`
-- [ ] 新增 HTML 帮助到 `helps/`
-- [ ] 在 `main_window.py` 注册侧边栏入口
-- [ ] Mock 模式下能走通流程
-
-## 4. 常用参考页面
+## 3. 参考页面
 
 | 需求 | 参考 |
 |---|---|
-| N6705C 单台连接 | [power_analyzer_analyser_ui.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/pages/power_analyzer/power_analyzer_analyser_ui.py) |
-| 示波器自动识别 | [oscilloscope_base_ui.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/pages/oscilloscope/oscilloscope_base_ui.py) |
-| Tab 多子测试整合 | [pmu_test_ui.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/pages/pmu_test/pmu_test_ui.py)、[charger_test_ui.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/pages/charger_test/charger_test_ui.py) |
-| 温箱 + 电源联动 | [consumption_test.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/pages/consumption_test/consumption_test.py) |
+| N6705C 单台连接 | [power_analyzer_analyser_ui.py](../../ui/pages/power_analyzer/power_analyzer_analyser_ui.py) |
+| 示波器自动识别 | [oscilloscope_base_ui.py](../../ui/pages/oscilloscope/oscilloscope_base_ui.py) |
+| Tab 多子测试整合 | [pmu_test_ui.py](../../ui/pages/pmu_test/pmu_test_ui.py) · [charger_test_ui.py](../../ui/pages/charger_test/charger_test_ui.py) |
+| 温箱 + 电源联动 | [consumption_test.py](../../ui/pages/consumption_test/consumption_test.py) |
+| 可视化编排 | [orchestrator_ui.py](../../ui/pages/orchestrator/orchestrator_ui.py) |
 
-## 5. 反模式
+## 4. 反模式（禁止）
 
-- ❌ 直接在页面里 `N6705C(resource)`。
-- ❌ 在槽函数里 `time.sleep(5)`。
-- ❌ 用子线程直接 `self.label.setText(...)`。
-- ❌ 把样式写成内嵌长字符串。
-- ❌ 忘记写 help HTML。
+- ❌ 页面里直接 `N6705C(resource)`（须经 `instruments.factory.create_*`）
+- ❌ 槽函数里 `time.sleep(5)` / 阻塞 IO
+- ❌ 子线程直接 `self.label.setText(...)`
+- ❌ 样式写成内嵌长字符串 / 用 `setFixedHeight()` 钉高
+- ❌ 忘记写 `helps/` HTML 或忘记在 `main_window.py` 注册入口

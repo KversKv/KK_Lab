@@ -1,3 +1,5 @@
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 任务：仅优化 PyQt6 串口工具 Quick Commands 区域 UI 效果
 
 请只修改当前 PyQt6 串口工具中 Quick Commands 区域的视觉样式，不要改布局，不要改功能逻辑，不要重构数据结构。

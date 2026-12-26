@@ -20,6 +20,8 @@ jobs:
         run: python -m ruff check .
       - name: Mypy
         run: python -m mypy
+      - name: AI docs and redline guards
+        run: python -m pytest tests/test_ai_docs.py tests/test_redline_ratchets.py tests/test_architecture_layers.py -q
       - name: Non-Qt tests
         shell: pwsh
         run: |

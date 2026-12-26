@@ -84,13 +84,15 @@
 
 - `debug_config.DEBUG_MOCK = True` → 走 `instruments/mock/mock_instruments.py` 模拟仪器，无硬件也能跑。
 - `log_config.setup_logging(level=...)` → 日志级别（main.py 默认 `INFO`）。
-- 打包 vs 源码：用 `sys._MEIPASS` 定位图标资源（见 [main.py:L84-L89](file:///d:/CodeProject/TRAE_Projects/KK_Lab/main.py#L84-L89)）。
+- 打包 vs 源码：用 `sys._MEIPASS` 定位图标资源（见 [main.py:L84-L89](../../main.py#L84-L89)）。
 
 ## 6. 延伸阅读
 
 - [01_CONVENTIONS.md](./01_CONVENTIONS.md) —— 代码规范
 - [04_ARCHITECTURE.md](./04_ARCHITECTURE.md) —— 更细的架构细节
-- [05_INSTRUMENT_GUIDE.md](./05_INSTRUMENT_GUIDE.md) —— 新增仪器
-- [06_PAGE_GUIDE.md](./06_PAGE_GUIDE.md) —— 新增 UI 页面
-- [07_TEST_GUIDE.md](./07_TEST_GUIDE.md) —— 新增测试功能
+- [05_INSTRUMENT_GUIDE.md](./05_INSTRUMENT_GUIDE.md) —— 仪器驱动参考（流程见 skill `add-instrument-driver`）
+- [06_PAGE_GUIDE.md](./06_PAGE_GUIDE.md) —— UI 页面参考（流程见 skill `add-ui-page`）
+- [07_TEST_GUIDE.md](./07_TEST_GUIDE.md) —— 测试流程参考
 - [09_WORKFLOW.md](./09_WORKFLOW.md) —— 任务 SOP（调用 / 执行 / 回归）
+- [03_GOTCHAS.md](./03_GOTCHAS.md) —— 坑点索引 → [gotchas/](./gotchas/) 分域文件
+- `.agents/skills/` —— 可复用操作流程（新增驱动 / 新增页面 / 发版 / 收尾同步）

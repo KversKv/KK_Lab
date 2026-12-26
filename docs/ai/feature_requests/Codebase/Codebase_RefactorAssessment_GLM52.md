@@ -1,5 +1,7 @@
 # 代码体量评估与重构架构建议（Codebase Refactor Assessment · GLM-5.2 版）
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 评估对象：KK_Lab 全量 Python 源码（排除 `.venv` / `build` / `dist` / `.agents` / `.trae` / `MCU_IO` 驱动包）
 > 评估日期：2026-06-23
 > 评估方：GLM-5.2
@@ -26,29 +28,29 @@
 
 | 行数 | 文件 | 层 | 类数 | 体检结论 |
 |---:|---|---|---:|---|
-| 8564 | [serialCom_module_frame.py](../../../ui/modules/serialCom_module/serialCom_module_frame.py) | ui/modules | 21 | 🔴 **必拆**（单 `SerialComMixin` 类 6262 行 + 17 个内联控件/对话框 + 3 Worker） |
-| 7234 | [power_analyzer_datalog_ui.py](../../../ui/pages/power_analyzer/power_analyzer_datalog_ui.py) | ui/pages | 12 | 🔴 **必拆**（8 个内联控件 + 3 Worker + 主 UI） |
-| 3986 | [consumption_test.py](../../../ui/pages/consumption_test/consumption_test.py) | ui/pages | 6 | 🟠 Worker 已部分外移，UI 仍过大 + 3 个内联 Toggle 控件 |
-| 3031 | [oscilloscope_base_ui.py](../../../ui/pages/oscilloscope/oscilloscope_base_ui.py) | ui/pages | — | 🔴 **建议拆**（测量编排/截图/波形处理混装） |
-| 2192 | [clk_test_ui.py](../../../ui/pages/pmu_test/clk_test_ui.py) | ui/pages | 3 | 🔴 **建议拆**（`_CLKTestWorker` 870 行含纯算法 + UI 1287 行） |
-| 2065 | [power_analyzer_analyser_ui.py](../../../ui/pages/power_analyzer/power_analyzer_analyser_ui.py) | ui/pages | — | 🟠 关注（内联 `SlideToggle` 等控件） |
-| 1998 | [gpadc_test_ui.py](../../../ui/pages/pmu_test/gpadc_test_ui.py) | ui/pages | — | 🔴 同 clk（Worker+算法+UI 混装） |
-| 1981 | [pmu_dcdc_efficiency.py](../../../ui/pages/pmu_test/pmu_dcdc_efficiency.py) | ui/pages | — | 🔴 同 clk |
-| 1881 | [serialCom_apple_gpt5p5_style.py](../../../ui/modules/serialCom_module/serialCom_apple_gpt5p5_style.py) | ui/modules | — | 🟠 样式常量集中文件（可接受，但应裁剪去重） |
-| 1754 | [serialCom_dark_style.py](../../../ui/modules/serialCom_module/serialCom_dark_style.py) | ui/modules | — | 🟠 同上 |
-| 1705 | [mcu_io_module_frame.py](../../../ui/modules/mcu_io_module_frame.py) | ui/modules | — | 🟠 关注 |
-| 1657 | [ai_assist_panel.py](../../../ui/ai/ai_assist_panel.py) | ui/ai | — | 🟠 关注（已有 chat_view 等子组件可继续拆） |
-| 1487 | [pmu_isGain_ui.py](../../../ui/pages/pmu_test/pmu_isGain_ui.py) | ui/pages | — | 🟠 同 clk |
-| 1486 | [vmin_hunter_ui.py](../../../ui/pages/vmin_hunter/vmin_hunter_ui.py) | ui/pages | — | 🟠 关注 |
-| 1428 | [serial_chart_dialog.py](../../../ui/modules/serialCom_module/serial_chart_dialog.py) | ui/modules | — | 🟠 关注 |
-| 1360 | [main_window.py](../../../ui/main_window.py) | ui | — | 🟠 关注（导航 + 连接共享 + ~200 行 Win32 ctypes 污染） |
-| 1321 | [pmu_oscp_ui.py](../../../ui/pages/pmu_test/pmu_oscp_ui.py) | ui/pages | — | 🟠 同 clk |
-| 1321 | [chamber_control_ui.py](../../../ui/pages/chamber/chamber_control_ui.py) | ui/pages | — | 🟠 关注 |
-| 1296 | [iterm_test.py](../../../ui/pages/charger_test/iterm_test.py) | ui/pages | — | 🟠 关注 |
-| 1191 | [sequence_canvas.py](../../../ui/pages/custom_test/sequence_canvas.py) | ui/pages | — | 🟠 关注 |
-| 1185 | [instrument_nodes.py](../../../core/custom_test/nodes/instrument_nodes.py) | core | — | 🟢 同质节点集合，可接受 |
-| 1155 | [ai_service.py](../../../core/ai/ai_service.py) | core/ai | — | 🟢 单一职责，可接受 |
-| 1134 | [wt2040_chamber.py](../../../instruments/chambers/wt2040_chamber.py) | instruments | — | 🟢 单驱动，可接受 |
+| 8564 | [serialCom_module_frame.py](../../../../ui/modules/serialCom_module/serialCom_module_frame.py) | ui/modules | 21 | 🔴 **必拆**（单 `SerialComMixin` 类 6262 行 + 17 个内联控件/对话框 + 3 Worker） |
+| 7234 | [power_analyzer_datalog_ui.py](../../../../ui/pages/power_analyzer/power_analyzer_datalog_ui.py) | ui/pages | 12 | 🔴 **必拆**（8 个内联控件 + 3 Worker + 主 UI） |
+| 3986 | [consumption_test.py](../../../../ui/pages/consumption_test/consumption_test.py) | ui/pages | 6 | 🟠 Worker 已部分外移，UI 仍过大 + 3 个内联 Toggle 控件 |
+| 3031 | [oscilloscope_base_ui.py](../../../../ui/pages/oscilloscope/oscilloscope_base_ui.py) | ui/pages | — | 🔴 **建议拆**（测量编排/截图/波形处理混装） |
+| 2192 | [clk_test_ui.py](../../../../ui/pages/pmu_test/clk_test_ui.py) | ui/pages | 3 | 🔴 **建议拆**（`_CLKTestWorker` 870 行含纯算法 + UI 1287 行） |
+| 2065 | [power_analyzer_analyser_ui.py](../../../../ui/pages/power_analyzer/power_analyzer_analyser_ui.py) | ui/pages | — | 🟠 关注（内联 `SlideToggle` 等控件） |
+| 1998 | [gpadc_test_ui.py](../../../../ui/pages/pmu_test/gpadc_test_ui.py) | ui/pages | — | 🔴 同 clk（Worker+算法+UI 混装） |
+| 1981 | [pmu_dcdc_efficiency.py](../../../../ui/pages/pmu_test/pmu_dcdc_efficiency.py) | ui/pages | — | 🔴 同 clk |
+| 1881 | [serialCom_apple_gpt5p5_style.py](../../../../ui/modules/serialCom_module/serialCom_apple_gpt5p5_style.py) | ui/modules | — | 🟠 样式常量集中文件（可接受，但应裁剪去重） |
+| 1754 | [serialCom_dark_style.py](../../../../ui/modules/serialCom_module/serialCom_dark_style.py) | ui/modules | — | 🟠 同上 |
+| 1705 | [mcu_io_module_frame.py](../../../../ui/modules/mcu_io_module_frame.py) | ui/modules | — | 🟠 关注 |
+| 1657 | [ai_assist_panel.py](../../../../ui/ai/ai_assist_panel.py) | ui/ai | — | 🟠 关注（已有 chat_view 等子组件可继续拆） |
+| 1487 | [pmu_isGain_ui.py](../../../../ui/pages/pmu_test/pmu_isGain_ui.py) | ui/pages | — | 🟠 同 clk |
+| 1486 | [vmin_hunter_ui.py](../../../../ui/pages/vmin_hunter/vmin_hunter_ui.py) | ui/pages | — | 🟠 关注 |
+| 1428 | [serial_chart_dialog.py](../../../../ui/modules/serialCom_module/serial_chart_dialog.py) | ui/modules | — | 🟠 关注 |
+| 1360 | [main_window.py](../../../../ui/main_window.py) | ui | — | 🟠 关注（导航 + 连接共享 + ~200 行 Win32 ctypes 污染） |
+| 1321 | [pmu_oscp_ui.py](../../../../ui/pages/pmu_test/pmu_oscp_ui.py) | ui/pages | — | 🟠 同 clk |
+| 1321 | [chamber_control_ui.py](../../../../ui/pages/chamber/chamber_control_ui.py) | ui/pages | — | 🟠 关注 |
+| 1296 | [iterm_test.py](../../../../ui/pages/charger_test/iterm_test.py) | ui/pages | — | 🟠 关注 |
+| 1191 | [sequence_canvas.py](../../../../ui/pages/orchestrator/sequence_canvas.py) | ui/pages | — | 🟠 关注 |
+| 1185 | [instrument_nodes.py](../../../../core/orchestrator/nodes/instrument_nodes.py) | core | — | 🟢 同质节点集合，可接受 |
+| 1155 | [ai_service.py](../../../../core/ai/ai_service.py) | core/ai | — | 🟢 单一职责，可接受 |
+| 1134 | [wt2040_chamber.py](../../../../instruments/chambers/wt2040_chamber.py) | instruments | — | 🟢 单驱动，可接受 |
 
 > **勘误**：原 [Codebase_RefactorAssessment.md §0.1](./Codebase_RefactorAssessment.md) 将 `power_analyzer_analyser_ui.py` 标为 7234 行、`power_analyzer_datalog_ui.py` 标为 2065 行，实测**两者对调**。本文件已修正。
 
@@ -83,12 +85,12 @@
 - 弹窗对话框、样式 QSS 字符串
 - **内联自定义控件**（Toggle / TabBar / CardFrame 等）
 
-以 [serialCom_module_frame.py](../../../ui/modules/serialCom_module/serialCom_module_frame.py)（8564 行）为例：
-- 单个 `SerialComMixin` 类从 [L543 到 L6805](../../../ui/modules/serialCom_module/serialCom_module_frame.py#L543)，**一个类 6262 行**，内含至少 8 个独立职责。
+以 [serialCom_module_frame.py](../../../../ui/modules/serialCom_module/serialCom_module_frame.py)（8564 行）为例：
+- 单个 `SerialComMixin` 类从 [L543 到 L6805](../../../../ui/modules/serialCom_module/serialCom_module_frame.py#L543)，**一个类 6262 行**，内含至少 8 个独立职责。
 - 文件内还塞了 **17 个内联控件/对话框类**（`_SerialSearchButton` / `_FramelessChromeDialog` / `_MixinSerialSettingsDialog` / `_MiniSlideToggle` / `_AddLogPanelDialog` / `_PanelSettingsDialog` / `_IndependentSerialWindow` / `_QuickCmdPreviewPopup` / `_QuickCmdButton` / `_ProjectTabBar` / `_QuickCommandPickerPopup` / `_SerialScriptStepDialog` / `_SerialScriptEditorDialog` / `_QuickTextInputDialog` / `_QuickCmdDialog` / `_SerialSaveDialog` / `_SerialSettingsDialog`）+ **3 个 Worker**（`_SearchSerialPortWorker` / `_NtpSyncWorker` / `_SerialReadWorker`）。
 
 ### 2.2 "Worker 与 UI 同住"违反分层
-`ui/pages/pmu_test/clk_test_ui.py` 里 `_CLKTestWorker`（[L34-L904](../../../ui/pages/pmu_test/clk_test_ui.py#L34)，约 870 行，含 `_simulate_frequency` / `_read_frequency` / `_run_cap_freq` / `_run_temp_freq` / `_run_clk_perf` 等纯算法/流程）和 `CLKTestUI`（[L905+](../../../ui/pages/pmu_test/clk_test_ui.py#L905)）写在一起。
+`ui/pages/pmu_test/clk_test_ui.py` 里 `_CLKTestWorker`（[L34-L904](../../../../ui/pages/pmu_test/clk_test_ui.py#L34)，约 870 行，含 `_simulate_frequency` / `_read_frequency` / `_run_cap_freq` / `_run_temp_freq` / `_run_clk_perf` 等纯算法/流程）和 `CLKTestUI`（[L905+](../../../../ui/pages/pmu_test/clk_test_ui.py#L905)）写在一起。
 - 算法/解析本应在 `core/`（无 Qt、可单测），现在被 Qt 文件绑架，**无法脱离 UI 测试**。
 - `gpadc_test_ui.py` / `pmu_dcdc_efficiency.py` / `pmu_isGain_ui.py` / `pmu_oscp_ui.py` 同病。
 
@@ -107,7 +109,7 @@
 `serialCom_apple_gpt5p5_style.py`(1881) / `serialCom_dark_style.py`(1754) 是两套并行皮肤常量；与 `ui/styles/page_styles.py`、`ui/theme.py` 存在概念重叠，缺乏统一的 token/主题中枢。`serialCom_module_frame.py` 顶部还有一段 ~80 行的 `_select_serialcom_style_module` + `_SERIALCOM_STYLE_EXPORTS` 动态加载机制，增加了认知负担。
 
 ### 2.6 `main_window.py`(1360) 职责偏多 + Win32 污染
-- 文件顶部 [L23-L200](../../../ui/main_window.py#L23) 塞了约 200 行 Win32 `ctypes` 结构体（`_RECT` / `_MONITORINFO` / `_MINMAXINFO`）和常量（`_WM_NCHITTEST` / `_DWMWA_*`），这些是无边框窗口的底层胶水，应抽到 `ui/utils/win32_frameless.py`。
+- 文件顶部 [L23-L200](../../../../ui/main_window.py#L23) 塞了约 200 行 Win32 `ctypes` 结构体（`_RECT` / `_MONITORINFO` / `_MINMAXINFO`）和常量（`_WM_NCHITTEST` / `_DWMWA_*`），这些是无边框窗口的底层胶水，应抽到 `ui/utils/win32_frameless.py`。
 - 导航 + 双 N6705C/示波器/温箱连接状态共享 + Signal 顶层宿主混在一起，"连接状态共享中枢"应下沉到 `core/instruments` 或独立 controller。
 
 ### 2.7 `consumption_test.py`(3986) 半成品拆分
@@ -383,10 +385,10 @@ core/instruments/
 | 🆕✂️ | `ui/widgets/scale_offset_edit.py` | `ScaleOffsetEdit` |
 | 🆕✂️ | `ui/widgets/channel_name_label.py` | `ChannelNameLabel` |
 | 🆕✂️ | `ui/widgets/fixed_popup_combobox.py` | `FixedPopupComboBox` |
-| ♻️✂️ | [power_analyzer_datalog_ui.py](../../../ui/pages/power_analyzer/power_analyzer_datalog_ui.py) | 删除 8 个内联控件类，改 `from ui.widgets.* import`；旧名 re-export |
-| ♻️✂️ | [power_analyzer_analyser_ui.py](../../../ui/pages/power_analyzer/power_analyzer_analyser_ui.py) | 删除 `SlideToggle`，改 import |
-| ♻️✂️ | [serialCom_module_frame.py](../../../ui/modules/serialCom_module/serialCom_module_frame.py) | 删除 `_MiniSlideToggle` / `_ProjectTabBar`，改 import |
-| ♻️✂️ | [consumption_test.py](../../../ui/pages/consumption_test/consumption_test.py) | 删除 3 个 Toggle，改 import |
+| ♻️✂️ | [power_analyzer_datalog_ui.py](../../../../ui/pages/power_analyzer/power_analyzer_datalog_ui.py) | 删除 8 个内联控件类，改 `from ui.widgets.* import`；旧名 re-export |
+| ♻️✂️ | [power_analyzer_analyser_ui.py](../../../../ui/pages/power_analyzer/power_analyzer_analyser_ui.py) | 删除 `SlideToggle`，改 import |
+| ♻️✂️ | [serialCom_module_frame.py](../../../../ui/modules/serialCom_module/serialCom_module_frame.py) | 删除 `_MiniSlideToggle` / `_ProjectTabBar`，改 import |
+| ♻️✂️ | [consumption_test.py](../../../../ui/pages/consumption_test/consumption_test.py) | 删除 3 个 Toggle，改 import |
 | 🧪🆕 | `tests/refactor/test_widgets_import.py` | 校验 `ui.widgets.*` 可独立 import 且无业务依赖 |
 
 **验收**：4 个源文件合计瘦身 ~600 行；`ui/widgets/` 新增 8 个文件；冒烟通过；控件外观无变化。
@@ -416,16 +418,16 @@ core/instruments/
 | 🆕 | `core/pmu_test/clk/__init__.py` | 导出 `ClkTestWorker` + analysis 公共函数 |
 | 🆕✂️ | `core/pmu_test/clk/clk_analysis.py` | 搬 `_simulate_frequency` / `_read_frequency` 中的纯计算 / CSV 解析 / 频率分析（**纯函数，无 Qt**） |
 | 🆕✂️ | `core/pmu_test/clk/clk_worker.py` | 搬 `_CLKTestWorker`（仅 `QtCore`），内部调用 `clk_analysis` |
-| ♻️✂️ | [clk_test_ui.py](../../../ui/pages/pmu_test/clk_test_ui.py) | 删除已搬代码，改 `from core.pmu_test.clk import ClkTestWorker`；`CLKTestUI` 仅保留视图/信号 |
+| ♻️✂️ | [clk_test_ui.py](../../../../ui/pages/pmu_test/clk_test_ui.py) | 删除已搬代码，改 `from core.pmu_test.clk import ClkTestWorker`；`CLKTestUI` 仅保留视图/信号 |
 | 🧪🆕 | `tests/refactor/test_clk_analysis.py` | 针对 CSV 解析与频率分析的纯函数单测 |
 
 #### Phase 2.2~2.5 其余四页（同套路）
 | 动作 | 文件 | 拆出去向 |
 |---|---|---|
-| 🆕✂️♻️ | [gpadc_test_ui.py](../../../ui/pages/pmu_test/gpadc_test_ui.py) | `core/pmu_test/gpadc/{__init__.py, gpadc_analysis.py, gpadc_worker.py}` |
-| 🆕✂️♻️ | [pmu_dcdc_efficiency.py](../../../ui/pages/pmu_test/pmu_dcdc_efficiency.py) | `core/pmu_test/dcdc/{__init__.py, dcdc_analysis.py, dcdc_worker.py}` |
-| 🆕✂️♻️ | [pmu_isGain_ui.py](../../../ui/pages/pmu_test/pmu_isGain_ui.py) | `core/pmu_test/isgain/{__init__.py, isgain_analysis.py, isgain_worker.py}` |
-| 🆕✂️♻️ | [pmu_oscp_ui.py](../../../ui/pages/pmu_test/pmu_oscp_ui.py) | `core/pmu_test/oscp/{__init__.py, oscp_analysis.py, oscp_worker.py}` |
+| 🆕✂️♻️ | [gpadc_test_ui.py](../../../../ui/pages/pmu_test/gpadc_test_ui.py) | `core/pmu_test/gpadc/{__init__.py, gpadc_analysis.py, gpadc_worker.py}` |
+| 🆕✂️♻️ | [pmu_dcdc_efficiency.py](../../../../ui/pages/pmu_test/pmu_dcdc_efficiency.py) | `core/pmu_test/dcdc/{__init__.py, dcdc_analysis.py, dcdc_worker.py}` |
+| 🆕✂️♻️ | [pmu_isGain_ui.py](../../../../ui/pages/pmu_test/pmu_isGain_ui.py) | `core/pmu_test/isgain/{__init__.py, isgain_analysis.py, isgain_worker.py}` |
+| 🆕✂️♻️ | [pmu_oscp_ui.py](../../../../ui/pages/pmu_test/pmu_oscp_ui.py) | `core/pmu_test/oscp/{__init__.py, oscp_analysis.py, oscp_worker.py}` |
 | 🧪🆕 | `tests/refactor/test_pmu_analysis.py` | 四页算法纯函数单测 |
 
 **验收**：5 个页面 UI 行为不变；`core/pmu_test/*/` 下 analysis 全部 `import` 无 Qt（`test_no_qt_in_core_analysis.py` 绿）。
@@ -449,7 +451,7 @@ core/instruments/
 |---|---|---|
 | 🆕✂️ | `core/controllers/oscilloscope_controller.py` | 搬测量编排 / 截图 / 波形后处理（粗粒度操作，经 factory 取仪器） |
 | ♻️ | `core/controllers/__init__.py` | 导出 `OscilloscopeController` |
-| ♻️✂️ | [oscilloscope_base_ui.py](../../../ui/pages/oscilloscope/oscilloscope_base_ui.py) | 改调用 controller；视图过长的 `_build_*` 抽小工厂函数到 `oscilloscope_views/` |
+| ♻️✂️ | [oscilloscope_base_ui.py](../../../../ui/pages/oscilloscope/oscilloscope_base_ui.py) | 改调用 controller；视图过长的 `_build_*` 抽小工厂函数到 `oscilloscope_views/` |
 | 🆕 | `ui/pages/oscilloscope/oscilloscope_views/__init__.py` | 视图子构建器包 |
 | 🧪🆕 | `tests/refactor/test_oscilloscope_controller.py` | controller mock 单测 |
 
@@ -479,7 +481,7 @@ core/instruments/
 | 🆕✂️ | `n6705c_datalog_views/channel_tab_view.py` | 搬通道配置 Tab 区构建逻辑 |
 | 🆕✂️ | `n6705c_datalog_views/scan_view.py` | 搬扫描/连接区构建逻辑 |
 | 🆕✂️ | `n6705c_datalog_views/datalog_toolbar_view.py` | 搬工具栏构建逻辑 |
-| ♻️✂️ | [power_analyzer_datalog_ui.py](../../../ui/pages/power_analyzer/power_analyzer_datalog_ui.py) | 删除 Worker + 视图构建代码，改 import；仅保留 `N6705CDatalogUI` 装配与信号订阅 |
+| ♻️✂️ | [power_analyzer_datalog_ui.py](../../../../ui/pages/power_analyzer/power_analyzer_datalog_ui.py) | 删除 Worker + 视图构建代码，改 import；仅保留 `N6705CDatalogUI` 装配与信号订阅 |
 | 🧪🆕 | `tests/refactor/test_n6705c_datalog_worker.py` | Worker mock 单测 |
 
 **验收**：主文件 7234 → < 800 行；3 Worker 在 `core/` 可单测；采集行为不变。
@@ -530,7 +532,7 @@ core/instruments/
 | 🆕✂️ | `mixins/script_mixin.py` | 脚本序列表格 UI 渲染 |
 | 🆕✂️ | `core/serialcom/__init__.py` | 脚本引擎包 |
 | 🆕✂️ | `core/serialcom/script_engine.py` | 搬 `_sc_script_*` 执行逻辑（无 QtWidgets） |
-| ♻️✂️ | [serialCom_module_frame.py](../../../ui/modules/serialCom_module/serialCom_module_frame.py) | `SerialComMixin` 变为组合 7 个 mixin 的瘦壳；保留对外 API 与 re-export |
+| ♻️✂️ | [serialCom_module_frame.py](../../../../ui/modules/serialCom_module/serialCom_module_frame.py) | `SerialComMixin` 变为组合 7 个 mixin 的瘦壳；保留对外 API 与 re-export |
 | 🧪🆕 | `tests/refactor/test_serialcom_mixins.py` | 各 mixin import + 基本行为 |
 | 🧪🆕 | `tests/refactor/test_serialcom_script_engine.py` | 脚本引擎纯逻辑单测 |
 
@@ -563,7 +565,7 @@ core/instruments/
 | 🆕✂️ | `consumption_views/download_view.py` | 搬下载区构建逻辑 |
 | 🆕✂️ | `consumption_views/test_view.py` | 搬测试区构建逻辑 |
 | 🆕✂️ | `consumption_views/result_table_view.py` | 搬结果表格构建逻辑 |
-| ♻️✂️ | [consumption_test.py](../../../ui/pages/consumption_test/consumption_test.py) | 删除残留 Worker + 视图构建代码，改 import；仅保留 `ConsumptionTestUI` 装配与信号订阅 |
+| ♻️✂️ | [consumption_test.py](../../../../ui/pages/consumption_test/consumption_test.py) | 删除残留 Worker + 视图构建代码，改 import；仅保留 `ConsumptionTestUI` 装配与信号订阅 |
 | 🧪🆕 | `tests/refactor/test_consumption_controller.py` | controller mock 单测 |
 
 **验收**：主文件 3986 → < 1000 行；功耗测试全流程冒烟通过。
@@ -592,12 +594,12 @@ core/instruments/
 |---|---|---|
 | 🆕✂️ | `ui/utils/win32_frameless.py` | 搬 `_RECT`/`_MONITORINFO`/`_MINMAXINFO` + `_WM_*`/`_DWMWA_*` 常量 + 无边框窗口辅助函数 |
 | 🆕✂️ | `core/instruments/connection_hub.py` | 搬 main_window 中的"连接状态共享中枢"逻辑 |
-| ♻️✂️ | [main_window.py](../../../ui/main_window.py) | 改 import；仅保留导航 + 页面装配 + Signal 宿主 |
+| ♻️✂️ | [main_window.py](../../../../ui/main_window.py) | 改 import；仅保留导航 + 页面装配 + Signal 宿主 |
 | 🆕 | `ui/styles/tokens.py` | 统一颜色/字号/圆角/间距 token |
-| ♻️✂️ | [serialCom_apple_gpt5p5_style.py](../../../ui/modules/serialCom_module/serialCom_apple_gpt5p5_style.py) | 改用 token，去重 |
-| ♻️✂️ | [serialCom_dark_style.py](../../../ui/modules/serialCom_module/serialCom_dark_style.py) | 改用 token，去重 |
-| ♻️✂️ | [ai_assist_panel.py](../../../ui/ai/ai_assist_panel.py) | 拆 panel 子组件到 `ui/ai/ai_assist_views/` |
-| ♻️✂️ | [mcu_io_module_frame.py](../../../ui/modules/mcu_io_module_frame.py) | 参照 serialCom 拆 `mcu_io_mixins/` |
+| ♻️✂️ | [serialCom_apple_gpt5p5_style.py](../../../../ui/modules/serialCom_module/serialCom_apple_gpt5p5_style.py) | 改用 token，去重 |
+| ♻️✂️ | [serialCom_dark_style.py](../../../../ui/modules/serialCom_module/serialCom_dark_style.py) | 改用 token，去重 |
+| ♻️✂️ | [ai_assist_panel.py](../../../../ui/ai/ai_assist_panel.py) | 拆 panel 子组件到 `ui/ai/ai_assist_views/` |
+| ♻️✂️ | [mcu_io_module_frame.py](../../../../ui/modules/mcu_io_module_frame.py) | 参照 serialCom 拆 `mcu_io_mixins/` |
 | 🗂️ | `DIRECTORY_STRUCTURE.txt` | 同步最终目录结构 |
 | 🗂️ | `docs/ai/memory.md` | 记录重构完成上下文 |
 

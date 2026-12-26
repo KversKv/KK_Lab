@@ -1,5 +1,7 @@
 # AI Assistant 页面级受控能力归一化方案：专项页可配置/可启动 + UI 回填可视化
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 范围：在现有「受控动作体系（[AIAssist_ActionCatalog.md](./AIAssist_ActionCatalog.md)）+ ActionDeps 注入 + MainWindow 分发枢纽」之上，解决两个结构性缺口——
 > **① 专项测试页（如 `pmu_dcdc_efficiency`）无法被 AI 配置/启动**（写动作回调只接了 `orchestrator`，其它页一律返回「请切到 Orchestrator」）；
 > **② AI 改动没有统一回填 UI 控件 + 可视化反馈通道**（轮询刷新与 AI 操作是两套，用户在主区看不到 AI 干了什么）。
@@ -7,7 +9,7 @@
 > 目标：让「页面声明能力 → AI 按页能力裁剪工具 → 配置/启动经受控回调 → 回填主区控件并高亮」形成可复用闭环，**新增页面零改 core / 零改 handler**。
 >
 > 设计原则（与现有架构一致，不破坏分层）：
-> 1. **core 不反向依赖 ui**——能力以通用回调声明在 [ActionDeps](../../../core/ai/actions/handlers/deps.py)，UI 侧实现。
+> 1. **core 不反向依赖 ui**——能力以通用回调声明在 [ActionDeps](../../../../core/ai/actions/handlers/deps.py)，UI 侧实现。
 > 2. **页面自描述能力**——页面实现哪些契约方法就支持哪些动作，不实现即优雅降级，枢纽只转发不写死页面名。
 > 3. **控件写入单一入口**——AI 回填与轮询刷新复用同一 `apply_xxx()`，禁在 worker 线程直接操作控件。
 > 4. **写动作仍走风险确认 + 审计**——按页能力裁剪只影响「可见与否」，不绕过 `PermissionChecker` / `AuditLog`。
@@ -18,13 +20,13 @@
 
 | 能力 | 现状 | 位置 | 缺口 |
 |---|---|---|---|
-| 通用回调声明 | ✅ 已有 | [`ActionDeps`](../../../core/ai/actions/handlers/deps.py) | 无 |
-| 配置草案落地分发（多页 ui_map） | ✅ 已有样板 | [`_apply_ai_config_draft`](../../../ui/main_window.py#L1132) | 仅 `apply_ai_config_draft`，无「启动/快照」对等通道 |
-| 测试启动/暂停/停止/快照回调 | ⚠️ 仅 orchestrator | [`_ai_test_run` / `_get_ai_test_config`](../../../ui/main_window.py) | 写死 `current_instrument_ui == "orchestrator"`，专项页恒返回「请切到 Orchestrator」 |
+| 通用回调声明 | ✅ 已有 | [`ActionDeps`](../../../../core/ai/actions/handlers/deps.py) | 无 |
+| 配置草案落地分发（多页 ui_map） | ✅ 已有样板 | [`_apply_ai_config_draft`](../../../../ui/main_window.py#L1132) | 仅 `apply_ai_config_draft`，无「启动/快照」对等通道 |
+| 测试启动/暂停/停止/快照回调 | ⚠️ 仅 orchestrator | [`_ai_test_run` / `_get_ai_test_config`](../../../../ui/main_window.py) | 写死 `current_instrument_ui == "orchestrator"`，专项页恒返回「请切到 Orchestrator」 |
 | 页面能力自描述 | ❌ 缺失 | — | 无 `ai_capabilities()`，枢纽靠硬编码 if 判页 |
-| 工具按页裁剪 | ❌ 缺失 | [`registry.to_tools()`](../../../core/ai/actions/registry.py) 全量 | 模型在专项页仍看到不可用动作 → 误调 → 沉默放弃 |
+| 工具按页裁剪 | ❌ 缺失 | [`registry.to_tools()`](../../../../core/ai/actions/registry.py) 全量 | 模型在专项页仍看到不可用动作 → 误调 → 沉默放弃 |
 | AI 回填主区控件 | ⚠️ 部分（仅 config 草案 apply） | 页面 `apply_ai_config_draft` | 无统一写入口、无「AI 改了」高亮反馈 |
-| 不可用即明示 | ❌ 缺失 | [`_handle_agent_round`](../../../core/ai/ai_service.py#L920) | 目标动作不可用/空回复时静默结束（本次故障现象） |
+| 不可用即明示 | ❌ 缺失 | [`_handle_agent_round`](../../../../core/ai/ai_service.py#L920) | 目标动作不可用/空回复时静默结束（本次故障现象） |
 
 **故障复盘**：用户在 `pmu_dcdc_efficiency` 让 AI「测 1~200mA 效率」，AI 连串只读探查（`get_*`/`measure_*`）后输出空回复静默退出。根因：该页未注册任何写回调，`start_test_sequence`/`apply_test_config_draft` 对本页恒不可用，模型无路可走且无兜底引导。详见会话导出 `tests/ai_session_20260625_132726.md`。
 
@@ -92,9 +94,9 @@ class AIControllablePage(Protocol):
 
 - **可选实现**：页面只实现支持的方法，`ai_capabilities()` 返回真实子集；枢纽据此降级。
 - **`pmu_dcdc_efficiency` 落地为薄封装**（已存在底层方法，无需重写）：
-  - `ai_get_config` → 复用 [`get_test_config()`](../../../ui/pages/pmu_test/pmu_dcdc_efficiency.py#L1511)
+  - `ai_get_config` → 复用 [`get_test_config()`](../../../../ui/pages/pmu_test/pmu_dcdc_efficiency.py#L1511)
   - `ai_apply_config` → 把 `start/end/step_current_a` 等写回 spin 控件（见 §4 单一写入口）
-  - `ai_start_test` → 复用 [`_on_start_test()`](../../../ui/pages/pmu_test/pmu_dcdc_efficiency.py#L1192)（先校验连接/未运行）
+  - `ai_start_test` → 复用 [`_on_start_test()`](../../../../ui/pages/pmu_test/pmu_dcdc_efficiency.py#L1192)（先校验连接/未运行）
   - `ai_stop_test` → 复用 `_on_stop_test()`
 - **子页面定位**：`pmu_test` 是 `QTabWidget` 容器，当前子页经 `tab_widget.currentWidget()` 解析；`page_key` 经 `_get_current_help_key()` 已返回 `pmu_dcdc_efficiency` 等子页 key，与裁剪逻辑对齐。
 
@@ -169,7 +171,7 @@ AI 动作(core,QThread) → dispatch → 契约 ai_apply_config(payload)
 
 ### 5.2 不可用 / 空回复兜底
 
-- 扩展 [`_handle_agent_round`](../../../core/ai/ai_service.py#L920)：当 `not tool_calls` 且 `content` 为空，至少回一句状态说明，禁止静默结束。
+- 扩展 [`_handle_agent_round`](../../../../core/ai/ai_service.py#L920)：当 `not tool_calls` 且 `content` 为空，至少回一句状态说明，禁止静默结束。
 - 当目标写动作回调返回「当前页面不支持…」时，注入一次轻量 nudge，引导模型给用户可执行替代（点 START / 切到 Orchestrator），而非沉默。
 
 ---
@@ -357,7 +359,7 @@ AI: ui_invoke(action_id="n6705c.auto_set")
 
 | 页面（page_key） | 状态 | 文件 | 未接入原因 / 风险点 | 后续接入工作量预估 |
 |---|---|---|---|---|
-| `consumption_test`（高低温度功耗测试） | ◐ 评估后推迟 | [high_low_temp_test_ui.py](../../../ui/pages/consumption_test/high_low_temp_test_ui.py) `HighLowTempConsumptionTestUI` | ① 双 N6705C（A/B 两路）+ 温箱三仪器协同；② 契约方法命名与既有页面差异较大（`_on_start_clicked` / `_test_worker` 而非 `_on_start_test` / `test_worker`）；③ 多阶段温度循环测试逻辑复杂，配置项维度高（温度点列表、保持时间、采样窗口、双通道量程）；④ 结果摘要需聚合多温度点 × 双通道数据，结构与非多阶段页差异大，硬套既有 `ai_get_result_summary` 模板会丢信息 | 中-高：需为该页定制 `apply_config_to_controls`（多温度点表格回填）+ `ai_get_result_summary`（多温度点聚合摘要），约 1 个独立迭代 |
+| `consumption_test`（高低温度功耗测试） | ◐ 评估后推迟 | [high_low_temp_test_ui.py](../../../../ui/pages/consumption_test/high_low_temp_test_ui.py) `HighLowTempConsumptionTestUI` | ① 双 N6705C（A/B 两路）+ 温箱三仪器协同；② 契约方法命名与既有页面差异较大（`_on_start_clicked` / `_test_worker` 而非 `_on_start_test` / `test_worker`）；③ 多阶段温度循环测试逻辑复杂，配置项维度高（温度点列表、保持时间、采样窗口、双通道量程）；④ 结果摘要需聚合多温度点 × 双通道数据，结构与非多阶段页差异大，硬套既有 `ai_get_result_summary` 模板会丢信息 | 中-高：需为该页定制 `apply_config_to_controls`（多温度点表格回填）+ `ai_get_result_summary`（多温度点聚合摘要），约 1 个独立迭代 |
 | `power_analyser`（N6705C 分析仪） | ☐ 未评估 | `ui/pages/power_analyzer/*` | 本页为仪器直控页（非测试序列页），「启动测试」语义不明确（无独立测试流程，只有数据采集）。Phase 6 `ui_invoke` 路线更适合覆盖其 `auto_set` 等无接口按钮 | 低：Phase 6 完成后即覆盖，无需单开契约接入 |
 | `datalog`（N6705C 数据记录） | ☐ 未评估 | `ui/pages/n6705c_datalog/*` | 同上，为长时数据记录页，非测试序列；配置项（通道/采样率/时长）可走契约，但「启动/停止」语义为「开始记录/停止记录」而非测试 | 低-中：如需 AI 控制记录起停可补契约，否则 Phase 6 覆盖 |
 | `oscilloscope`（示波器） | ☐ 未评估 | `ui/pages/oscilloscope/*` | 仪器直控页，AI 已有完整示波器动作集（§1.6 `scope_*`），无需重复走页级契约 | —：不计划接入，已有等价能力 |
@@ -396,15 +398,15 @@ AI: ui_invoke(action_id="n6705c.auto_set")
 **验收**：未登记控件 AI 无法触发；登记按钮经确认后由 AI 触发，行为与人点一致，UI 自动同步且有 `[AI]` 标记。
 
 > Phase 6 落地说明：
-> - **6.1**：新增 [`core/ai/ui_action_registry.py`](../../../core/ai/ui_action_registry.py) ——
+> - **6.1**：新增 [`core/ai/ui_action_registry.py`](../../../../core/ai/ui_action_registry.py) ——
 >   `UIActionSpec`（id/label/page_key/handler/risk/confirm/enabled_when/description）+
 >   `UIActionRegistry`（register/unregister_page/get/list_for_page，RLock 守护，禁 Qt）。
 >   `is_enabled()` 包装 `enabled_when` 异常降级为不可用；`to_view()` 渲染给模型（不含 handler 闭包）。
-> - **6.2**：[`handlers/ui.py`](../../../core/ai/actions/handlers/ui.py) 新增 `list_ui_actions`（low，
+> - **6.2**：[`handlers/ui.py`](../../../../core/ai/actions/handlers/ui.py) 新增 `list_ui_actions`（low，
 >   经 `deps.ui_action_registry` + `page_key_getter` 列当前页 enabled 项）+ `ui_invoke`（medium + 确认，
 >   经 `deps.ui_invoke_callback` 委派枢纽执行）。`ActionDeps` 同步新增 `ui_action_registry` /
 >   `ui_invoke_callback` 两个字段。
-> - **6.3**：[`MainWindow._ai_ui_invoke`](../../../ui/main_window.py) 实现：按 `_get_ai_page_key()`
+> - **6.3**：[`MainWindow._ai_ui_invoke`](../../../../ui/main_window.py) 实现：按 `_get_ai_page_key()`
 >   取当前页 → `registry.get(page_key, action_id)` 校验归属页（禁跨页派发）→ `spec.is_enabled()`
 >   校验 `enabled_when`（不满足明示不可用，不盲点）→ 主线程调 `spec.handler()`（按钮原槽）。
 >   dispatcher 在主线程执行（`_run_tool_calls` 经 `QTimer.singleShot(0,...)` 投回主线程事件循环），
@@ -413,7 +415,7 @@ AI: ui_invoke(action_id="n6705c.auto_set")
 >   `ActionDispatcher.dispatch` 的 PermissionChecker → `confirm_action` 确认框 → AuditLog 审计闭环
 >   （与专用写动作同级）。目标项 `risk`（high 等）写入 `UIActionSpec.risk` 供 `list_ui_actions` 展示
 >   与确认引导，dispatcher 层 medium+确认 为保守统一策略（§5b.5 白名单制 + 复用受控闭环）。
-> - **6.5**：[`N6705CAnalyserUI._register_ai_ui_actions`](../../../ui/pages/power_analyzer/power_analyzer_analyser_ui.py)
+> - **6.5**：[`N6705CAnalyserUI._register_ai_ui_actions`](../../../../ui/pages/power_analyzer/power_analyzer_analyser_ui.py)
 >   登记 `power_analyser.auto_set` / `power_analyser.auto_set_20mv`，`handler` 经 `_wrap()` 复用
 >   `_on_batch_auto_set` / `_on_batch_auto_20mv` 原槽（行为与人点完全一致），`enabled_when` 校验
 >   至少一台 N6705C 已连接。registry 经 `MainWindow._setup_ai_action_system` 创建，构造 analyser UI 时注入。

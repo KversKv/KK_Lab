@@ -1,180 +1,53 @@
-# 05 - 新增仪器驱动指南
+# 05 - 仪器驱动参考
 
-> 📌 何时读我：新增 / 修改 `instruments/` 驱动，或 `instruments/AGENTS.md` 出现 @see 本文件时。
-
-本文档描述如何向 `instruments/` 添加一款新仪器（示波器、电源、温箱、适配器等）。
+> 📌 何时读我：需要查目录归属、基类 / 形态、驱动契约、参考实现、反模式等**参考信息**时。
+> ⚠️ 操作流程与骨架已抽到 skill `.agents/skills/add-instrument-driver/SKILL.md`（按 description 触发）；本文件只保留参考信息，避免双份漂移。
 
 ---
 
-## 1. 决策树
+## 1. 目录归属
 
 ```
-新仪器属于哪一类？
-├── 示波器       → instruments/scopes/<厂商>/<型号>.py
-├── 电源分析仪   → instruments/power/<厂商>/<型号>.py
-├── 温箱 / 负载  → instruments/chambers/<型号>.py
-└── 通信适配器   → instruments/adapters/<型号>.py
+instruments/
+├── scopes/<厂商>/<型号>.py          # 示波器
+├── power/<厂商>/<型号>.py           # 电源分析仪
+├── chambers/<型号>.py               # 温箱 / 负载
+├── adapters/<型号>.py               # 通信适配器
+├── digitMultimeter/ · frequencyCounter/ · MCU_IO/ · wirelessConnectivityTester/ · audioPrecision/
+└── base/ · factory.py · mock/
 ```
 
-## 2. 步骤清单
+## 2. 基类与形态
 
-### 步骤 1：确认通信方式
-
-| 通信方式 | 基类 |
+| 通信方式 | 建议 |
 |---|---|
-| VISA（USB / GPIB / TCPIP / Serial-VISA） | 继承 [VisaInstrument](file:///d:/CodeProject/TRAE_Projects/KK_Lab/instruments/base/visa_instrument.py) |
-| 原生 pyserial / Modbus | 直接继承 [InstrumentBase](file:///d:/CodeProject/TRAE_Projects/KK_Lab/instruments/base/instrument_base.py) |
-| USB-HID / 自定义 DLL | 继承 `InstrumentBase`，实现读写 |
+| VISA（USB / GPIB / TCPIP / Serial-VISA） | 继承 [base/visa_instrument.py](../../instruments/base/visa_instrument.py)，或按同目录惯例写独立类 |
+| 原生 pyserial / Modbus | 继承 [base/instrument_base.py](../../instruments/base/instrument_base.py) |
+| USB-HID / 自定义 DLL | 继承 `InstrumentBase`，自行实现读写 |
 
-### 步骤 2：创建驱动文件
+业务异常统一抛 [base/exceptions.py](../../instruments/base/exceptions.py)（`InstrumentError` / `InstrumentConnectionError` / `MeasurementError`）。
 
-例：新增 Tektronix `MSO5` 示波器。
+## 3. 驱动必备契约
 
-```
-instruments/scopes/tektronix/mso5.py
-```
+- 实现 `connect / disconnect / is_connected / identify` + 业务方法；`is_connected()` 不假设恒真，读写前设超时保护（03§6）。
+- 日志统一 `log_config.get_logger(__name__)`；异常 `logger.error(..., exc_info=True)`；禁 `print`、禁裸 `except`。
+- VISA 后端：默认 `ResourceManager()` + 可选 `visa_library` + 失败回退 `'@py'`（03§21）；**禁** `rm.close()`（03§43）。
+- 地址强制传参、禁硬编码（空串抛 `ValueError`；实验室预设统一读 `resources/instrument_addresses.json`）。
+- 数值解析用 `strip()`，**禁** `[:-1]`（会截掉指数末位）。
+- **禁** import `QtWidgets`（红线 #2）；Raw Socket 须配 `read_termination = write_termination = "\n"`。
 
-骨架：
+## 4. 参考实现
 
-```python
-from instruments.scopes.base import OscilloscopeBase
-from log_config import get_logger
+| 类型 | 参考 |
+|---|---|
+| VISA 独立类 + 后端回退 | [keysight_53230A.py](../../instruments/frequencyCounter/keysight_53230A.py) |
+| 电源分析仪 | [n6705c.py](../../instruments/power/keysight/n6705c.py) |
+| 示波器基类风格 | [dsox4034a.py](../../instruments/scopes/keysight/dsox4034a.py) |
+| 工厂 + Mock | [factory.py](../../instruments/factory.py) · [mock_instruments.py](../../instruments/mock/mock_instruments.py) |
 
-logger = get_logger(__name__)
+## 5. 反模式（禁止）
 
-
-class MSO5(OscilloscopeBase):
-    def __init__(self, resource: str):
-        super().__init__(resource)
-        self._idn = None
-
-    def connect(self) -> bool:
-        try:
-            self._open_visa()
-            self._idn = self.query("*IDN?").strip()
-            logger.info("MSO5 connected: %s", self._idn)
-            return True
-        except Exception as e:
-            logger.error("MSO5 connect failed: %s", e, exc_info=True)
-            return False
-
-    def disconnect(self):
-        self._close_visa()
-
-    def is_connected(self) -> bool:
-        return self._visa is not None
-
-    def identify(self) -> str:
-        return self._idn or ""
-
-    # —— 业务接口 ——
-    def measure_voltage(self, channel: int) -> float:
-        return float(self.query(f"MEASU:IMM:SOURCE CH{channel}; MEASU:IMM:VAL?"))
-
-    def capture_screen(self, path: str):
-        ...
-```
-
-### 步骤 3：更新工厂
-
-在 [instruments/factory.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/instruments/factory.py) 里注册：
-
-```python
-from instruments.scopes.tektronix.mso5 import MSO5
-
-def create_oscilloscope(osc_type: str, resource: str):
-    if osc_type == "dsox4034a":
-        return DSOX4034A(resource)
-    elif osc_type == "mso64b":
-        return MSO64B(resource)
-    elif osc_type == "mso5":
-        return MSO5(resource)
-    else:
-        raise ValueError(f"Unknown oscilloscope type: {osc_type}")
-```
-
-如果希望 `DEBUG_MOCK` 时自动替换：
-
-```python
-from debug_config import DEBUG_MOCK
-from instruments.mock.mock_instruments import MockMSO5
-
-def create_oscilloscope(osc_type: str, resource: str):
-    if DEBUG_MOCK:
-        return MockMSO5(resource)
-    ...
-```
-
-### 步骤 4：补充 Mock（强制）
-
-在 [instruments/mock/mock_instruments.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/instruments/mock/mock_instruments.py) 添加：
-
-```python
-class MockMSO5:
-    def __init__(self, resource: str):
-        self.resource = resource
-    def connect(self): return True
-    def disconnect(self): pass
-    def is_connected(self): return True
-    def identify(self): return "MOCK MSO5"
-    def measure_voltage(self, channel): return 3.3
-    def capture_screen(self, path): ...
-```
-
-### 步骤 5：注册到包 `__init__.py`
-
-在 `instruments/scopes/tektronix/__init__.py` 暴露：
-
-```python
-from .mso5 import MSO5
-__all__ = ["MSO64B", "MSO5"]
-```
-
-### 步骤 6：UI 层自动识别（可选）
-
-若新示波器希望在 `oscilloscope_base_ui.py` 的自动识别流程中出现，需：
-1. 在自动识别逻辑中匹配 `*IDN?` 返回关键字；
-2. 根据型号实例化对应驱动。
-
-### 步骤 7：跑通 Mock
-
-```powershell
-# debug_config.py 设 DEBUG_MOCK = True
-python main.py
-```
-
-验证新仪器在 Mock 下能 "搜索 → 连接 → 调用业务方法" 全链路跑通。
-
-### 步骤 8：真机联调
-
-- 切换 `DEBUG_MOCK = False`；
-- 使用 `pyvisa.ResourceManager().list_resources()` 找到设备；
-- 记录异常、完善超时。
-
-### 步骤 9：打包清单
-
-若新增 DLL / 资源：
-1. 在 `spec/kk_lab.spec` 的 `datas`/`binaries` 声明；
-2. 路径加载用 `sys._MEIPASS`；
-3. 打包后测试能在 `dist/` 运行。
-
-## 3. 检查清单（Checklist）
-
-- [ ] 驱动继承了正确基类
-- [ ] `connect / disconnect / is_connected / identify` 完整
-- [ ] 仪器层**没有**引入任何 Qt Widget
-- [ ] 所有异常都 `logger.error(..., exc_info=True)`
-- [ ] 工厂 `create_xxx` 注册完成
-- [ ] `MockXxx` 已同步添加
-- [ ] `__init__.py` 导出
-- [ ] Mock 模式能完整跑流程
-- [ ] 真机连接验证通过
-- [ ] 打包（若引入新依赖 / DLL）通过
-
-## 4. 反模式（禁止）
-
-- ❌ 在仪器类里 `from PySide6.QtWidgets import ...`
-- ❌ 在仪器类里 `print()`
-- ❌ 在仪器类里硬编码 VISA 资源
-- ❌ 忘记写 Mock 类
-- ❌ `except: pass` 吞异常
+- ❌ 仪器类里 `from PySide6.QtWidgets import ...`
+- ❌ 仪器类里 `print()` / `except: pass` 吞异常
+- ❌ 硬编码 VISA 资源 / 写死 `'@py'` / 调 `rm.close()`
+- ❌ 忘记写 `MockXxx` 或忘记在 factory 注册

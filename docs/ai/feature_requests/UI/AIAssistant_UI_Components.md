@@ -1,8 +1,10 @@
 # AI Assistant UI 组件与交互逻辑汇总
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 本文完整梳理 KK_Lab 中 AI Assistant（AI 助手）UI 层的全部组件、层级关系、对象名、信号槽与交互流程，作为 UI 维护与功能扩展的事实源。
-> 代码事实源：[ui/ai/](../../../ui/ai/) + [ui/main_window.py](../../../ui/main_window.py) + [ui/app_top_bar.py](../../../ui/app_top_bar.py)。
-> 配套文档：[AI_Assistant_Weight.md](../../../ui/ai/AI_Assistant_Weight.md)（配色与尺寸速查）、[AIAssist_Architecture.md](../AIAssist/AIAssist_Architecture.md)（整体架构）。
+> 代码事实源：[ui/ai/](../../../../ui/ai) + [ui/main_window.py](../../../../ui/main_window.py) + [ui/app_top_bar.py](../../../../ui/app_top_bar.py)。
+> 配套文档：[AI_Assistant_Weight.md](../../../../ui/ai/AI_Assistant_Weight.md)（配色与尺寸速查）、[AIAssist_Architecture.md](../AIAssist/AIAssist_Architecture.md)（整体架构）。
 
 ---
 
@@ -12,27 +14,27 @@
 
 | 类别 | 文件 | 类 / 模块 | 职责 |
 |---|---|---|---|
-| 主面板 | [ai_assist_panel.py](../../../ui/ai/ai_assist_panel.py) | `AIAssistPanel(QFrame)` | AI 助手右侧停靠面板的顶层容器，编排 Header / TaskTray / ChatView / 输入区 / 工具栏 |
+| 主面板 | [ai_assist_panel.py](../../../../ui/ai/ai_assist_panel.py) | `AIAssistPanel(QFrame)` | AI 助手右侧停靠面板的顶层容器，编排 Header / TaskTray / ChatView / 输入区 / 工具栏 |
 | 主面板 | 同上 | `_TaskTray(QFrame)` | Header 与 ChatView 之间的任务托盘（待触发 / 进行中） |
 | 主面板 | 同上 | `_InputEdit(QPlainTextEdit)` | Enter 发送、Shift+Enter 换行、聚焦蓝框、高度弹性自适应的输入框 |
 | 主面板 | 同上 | `_PressScaleButton(QPushButton)` | 按下时几何缩放至 95% 的微动效按钮（Send） |
 | 主面板 | 同上 | `_DigestWorker(QObject)` | 后台线程构建波形摘要，避免主线程卡顿 |
 | 主面板 | 同上 | `_FlowLayout(QLayout)` / `_FlowWidget(QWidget)` | 自动换行的流式布局（Quick Row / Range / Action 行） |
-| 聊天视图 | [chat_view.py](../../../ui/ai/chat_view.py) | `ChatView(QScrollArea)` | 消息列表展示，支持流式、Markdown、代码块、HTML 分析、任务卡、确认卡 |
+| 聊天视图 | [chat_view.py](../../../../ui/ai/chat_view.py) | `ChatView(QScrollArea)` | 消息列表展示，支持流式、Markdown、代码块、HTML 分析、任务卡、确认卡 |
 | 聊天视图 | 同上 | `_MarkdownBubble(QWidget)` | AI 气泡：Markdown 段 + 代码块（带复制）混排 |
 | 聊天视图 | 同上 | `ActionConfirmCard(QFrame)` | 聊天内联动作确认卡片（运行 / 拒绝 / 加白名单） |
-| 顶栏按钮 | [ai_panel_button.py](../../../ui/ai/ai_panel_button.py) | `AIPanelButton(QPushButton)` | 顶栏右侧 checkable 开关按钮，控制面板显隐 |
-| 设置对话框 | [ai_settings_dialog.py](../../../ui/ai/ai_settings_dialog.py) | `AISettingsDialog(QDialog)` | 4 标签页设置（常规 / 波形算法 / 白名单 / 本机经验）+ 测试连接 |
-| 动作确认 | [action_confirm_dialog.py](../../../ui/ai/action_confirm_dialog.py) | `ActionConfirmDialog(QDialog)` | 模态确认对话框（high/critical 动作执行前弹） |
-| 配置预览 | [config_preview.py](../../../ui/ai/config_preview.py) | `ConfigPreviewDialog(QDialog)` | 测试配置草案预览 + 应用 |
-| 脚本预览 | [script_preview.py](../../../ui/ai/script_preview.py) | `ScriptPreviewDialog(QDialog)` | 测试脚本草案预览 + 校验 + before/after diff + 应用 |
-| 沉淀对话框 | [curate_dialog.py](../../../ui/ai/curate_dialog.py) | `CurateDialog(QDialog)` | 通用沉淀草稿微调（纠偏 / 快捷指令 / 项目规则 / eval 用例） |
-| 记忆对话框 | [kk_lab_memory_dialog.py](../../../ui/ai/kk_lab_memory_dialog.py) | `KKLabMemoryDialog(QDialog)` | 本页记忆归档草稿微调（5 类） |
+| 顶栏按钮 | [ai_panel_button.py](../../../../ui/ai/ai_panel_button.py) | `AIPanelButton(QPushButton)` | 顶栏右侧 checkable 开关按钮，控制面板显隐 |
+| 设置对话框 | [ai_settings_dialog.py](../../../../ui/ai/ai_settings_dialog.py) | `AISettingsDialog(QDialog)` | 4 标签页设置（常规 / 波形算法 / 白名单 / 本机经验）+ 测试连接 |
+| 动作确认 | [action_confirm_dialog.py](../../../../ui/ai/action_confirm_dialog.py) | `ActionConfirmDialog(QDialog)` | 模态确认对话框（high/critical 动作执行前弹） |
+| 配置预览 | [config_preview.py](../../../../ui/ai/config_preview.py) | `ConfigPreviewDialog(QDialog)` | 测试配置草案预览 + 应用 |
+| 脚本预览 | [script_preview.py](../../../../ui/ai/script_preview.py) | `ScriptPreviewDialog(QDialog)` | 测试脚本草案预览 + 校验 + before/after diff + 应用 |
+| 沉淀对话框 | [curate_dialog.py](../../../../ui/ai/curate_dialog.py) | `CurateDialog(QDialog)` | 通用沉淀草稿微调（纠偏 / 快捷指令 / 项目规则 / eval 用例） |
+| 记忆对话框 | [kk_lab_memory_dialog.py](../../../../ui/ai/kk_lab_memory_dialog.py) | `KKLabMemoryDialog(QDialog)` | 本页记忆归档草稿微调（5 类） |
 | 记忆对话框 | 同上 | `KKLabMemoryManagerDialog(QDialog)` | 本页记忆管理（查看 / 删除 / 提升 / 转快捷指令 / 导出 eval） |
-| 元素拾取 | [element_picker.py](../../../ui/ai/element_picker.py) | `ElementPicker(QObject)` + `_PickOverlay(QWidget)` | Ctrl+Shift+C 全局快捷键进入拾取模式，单击抽取控件内容注入 AI |
-| 状态持久化 | [panel_state.py](../../../ui/ai/panel_state.py) | 模块函数 | `user_data/ai/ui_state.json` 读写（panel_open / panel_width） |
-| 会话导出 | [transcript_exporter.py](../../../ui/ai/transcript_exporter.py) | `build_export_markdown(...)` | 把面板内扁平流水格式化为 Markdown 调试导出 |
-| 模块版本 | [__init__.py](../../../ui/ai/__init__.py) | `MODULE_VERSION = "0.5.0"` | 模块子版本号 |
+| 元素拾取 | [element_picker.py](../../../../ui/ai/element_picker.py) | `ElementPicker(QObject)` + `_PickOverlay(QWidget)` | Ctrl+Shift+C 全局快捷键进入拾取模式，单击抽取控件内容注入 AI |
+| 状态持久化 | [panel_state.py](../../../../ui/ai/panel_state.py) | 模块函数 | `user_data/ai/ui_state.json` 读写（panel_open / panel_width） |
+| 会话导出 | [transcript_exporter.py](../../../../ui/ai/transcript_exporter.py) | `build_export_markdown(...)` | 把面板内扁平流水格式化为 Markdown 调试导出 |
+| 模块版本 | [__init__.py](../../../../ui/ai/__init__.py) | `MODULE_VERSION = "0.5.0"` | 模块子版本号 |
 
 ---
 
@@ -40,7 +42,7 @@
 
 ### 1.1 集成位置
 
-AI Assistant UI 通过 [MainWindow._setup_ai_panel()](../../../ui/main_window.py) 挂载到主窗口：
+AI Assistant UI 通过 [MainWindow._setup_ai_panel()](../../../../ui/main_window.py) 挂载到主窗口：
 
 ```
 MainWindow
@@ -70,7 +72,7 @@ MainWindow
 
 ### 1.4 面板宽度与持久化
 
-- 宽度由 `outer_splitter` 拖拽控制，范围 240~600，默认 360（[panel_state.py](../../../ui/ai/panel_state.py) 钳制）；
+- 宽度由 `outer_splitter` 拖拽控制，范围 240~600，默认 360（[panel_state.py](../../../../ui/ai/panel_state.py) 钳制）；
 - `panel_open` / `panel_width` 持久化到 `user_data/ai/ui_state.json`，启动时由 `load_panel_state()` 读回；
 - `AIPanelButton.toggled` → `_on_ai_panel_toggled` → `_apply_ai_panel_visibility` 控制显隐与 splitter sizes。
 
@@ -393,7 +395,7 @@ QVBoxLayout (root)  margins=(0,0,0,0) spacing=0
 
 ### 4.1 AISettingsDialog（设置对话框）
 
-[ai_settings_dialog.py](../../../ui/ai/ai_settings_dialog.py)，4 标签页 + 测试连接：
+[ai_settings_dialog.py](../../../../ui/ai/ai_settings_dialog.py)，4 标签页 + 测试连接：
 
 | 标签页 | 内容 |
 |---|---|
@@ -407,7 +409,7 @@ QVBoxLayout (root)  margins=(0,0,0,0) spacing=0
 
 ### 4.2 ActionConfirmDialog（模态确认对话框）
 
-[action_confirm_dialog.py](../../../ui/ai/action_confirm_dialog.py)，high/critical 动作执行前弹：
+[action_confirm_dialog.py](../../../../ui/ai/action_confirm_dialog.py)，high/critical 动作执行前弹：
 
 | 元素 | 说明 |
 |---|---|
@@ -426,7 +428,7 @@ QVBoxLayout (root)  margins=(0,0,0,0) spacing=0
 
 ### 4.3 ConfigPreviewDialog（配置草案预览）
 
-[config_preview.py](../../../ui/ai/config_preview.py)：
+[config_preview.py](../../../../ui/ai/config_preview.py)：
 
 | 元素 | 说明 |
 |---|---|
@@ -442,7 +444,7 @@ QVBoxLayout (root)  margins=(0,0,0,0) spacing=0
 
 ### 4.4 ScriptPreviewDialog（脚本草案预览）
 
-[script_preview.py](../../../ui/ai/script_preview.py)，比 Config 多校验 + diff：
+[script_preview.py](../../../../ui/ai/script_preview.py)，比 Config 多校验 + diff：
 
 | 元素 | 说明 |
 |---|---|
@@ -460,7 +462,7 @@ QVBoxLayout (root)  margins=(0,0,0,0) spacing=0
 
 ### 4.5 CurateDialog（通用沉淀微调）
 
-[curate_dialog.py](../../../ui/ai/curate_dialog.py)：
+[curate_dialog.py](../../../../ui/ai/curate_dialog.py)：
 
 | 元素 | 说明 |
 |---|---|
@@ -473,7 +475,7 @@ QVBoxLayout (root)  margins=(0,0,0,0) spacing=0
 
 ### 4.6 KKLabMemoryDialog（本页记忆归档微调）
 
-[kk_lab_memory_dialog.py](../../../ui/ai/kk_lab_memory_dialog.py)：
+[kk_lab_memory_dialog.py](../../../../ui/ai/kk_lab_memory_dialog.py)：
 
 | 元素 | 说明 |
 |---|---|
@@ -504,7 +506,7 @@ QVBoxLayout (root)  margins=(0,0,0,0) spacing=0
 
 ## 5. ElementPicker 元素拾取器
 
-[element_picker.py](../../../ui/ai/element_picker.py)，类浏览器 F12 风格的页面元素拾取：
+[element_picker.py](../../../../ui/ai/element_picker.py)，类浏览器 F12 风格的页面元素拾取：
 
 ### 5.1 组成
 
@@ -541,7 +543,7 @@ QVBoxLayout (root)  margins=(0,0,0,0) spacing=0
 
 ## 6. AIPanelButton 顶栏开关
 
-[ai_panel_button.py](../../../ui/ai/ai_panel_button.py)：
+[ai_panel_button.py](../../../../ui/ai/ai_panel_button.py)：
 
 | 项 | 值 |
 |---|---|
@@ -558,7 +560,7 @@ QVBoxLayout (root)  margins=(0,0,0,0) spacing=0
 
 ## 7. PanelState 状态持久化
 
-[panel_state.py](../../../ui/ai/panel_state.py)，纯模块函数：
+[panel_state.py](../../../../ui/ai/panel_state.py)，纯模块函数：
 
 | 函数 | 说明 |
 |---|---|
@@ -572,7 +574,7 @@ QVBoxLayout (root)  margins=(0,0,0,0) spacing=0
 
 ## 8. TranscriptExporter 会话导出
 
-[transcript_exporter.py](../../../ui/ai/transcript_exporter.py)，纯逻辑无 Qt 依赖：
+[transcript_exporter.py](../../../../ui/ai/transcript_exporter.py)，纯逻辑无 Qt 依赖：
 
 `build_export_markdown(service, transcript, session_started_at, model_selection)` 输出包含：
 
@@ -874,7 +876,7 @@ AIAssistPanel.__init__ 末尾
 
 ## 11. 图标资源
 
-位于 `resources/icons_svg/ai/`，统一通过 [icon_utils.py](../../../ui/utils/icon_utils.py) 的 `tinted_svg_icon` / `tinted_svg_pixmap` 染色：
+位于 `resources/icons_svg/ai/`，统一通过 [icon_utils.py](../../../../ui/utils/icon_utils.py) 的 `tinted_svg_icon` / `tinted_svg_pixmap` 染色：
 
 | 文件 | 用途 |
 |---|---|

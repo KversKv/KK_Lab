@@ -12,6 +12,6 @@
 
 Win / PySide6 · Py3.12+ · pyvisa · pyqtgraph · Modbus · PyInstaller；分层 `main → ui ↔ core → instruments → lib`。
 
-## 3. 收尾同步（详见 `docs/ai/08_CHECKLISTS.md`）
+## 3. 收尾同步（详见 `docs/ai/08_CHECKLISTS.md`；流程 skill `closeout-sync`）
 
-目录→`DIRECTORY_STRUCTURE.txt`；资源→`spec/kk_lab.spec`；页面→`helps/`；依赖→`requirements.txt`；决策→`docs/ai/decisions/`；上下文→`docs/ai/memory.md`；新坑→`docs/ai/03_GOTCHAS.md`；子模块局部约定→命中级 `AGENTS.md`。
+目录→`DIRECTORY_STRUCTURE.txt`；资源→`spec/kk_lab.spec`；页面→`helps/`；依赖→`requirements.txt`；决策→`docs/ai/decisions/`；长期约定→`docs/ai/memory.md`（不记变更履历）；新坑→`docs/ai/gotchas/<分域>.md` + `03_GOTCHAS.md` 索引登记 §N；子模块局部约定→命中级 `AGENTS.md`。

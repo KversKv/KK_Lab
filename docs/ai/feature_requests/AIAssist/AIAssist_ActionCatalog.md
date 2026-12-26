@@ -1,5 +1,7 @@
 # AI Assistant 接口能力汇总
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 事实源：`core/ai/actions/handlers/*.py`、`core/ai/actions/registry.py`、`core/ai/actions/builder.py`、`core/ai/ai_service.py`
 > 说明：AI 一切落地动作必须经 `ActionRegistry → PermissionChecker → 确认 → ActionDispatcher` 闭环；AI 无法直接执行 Python / 读写文件 / 任意网络请求 / 直接操作 Qt Widget。
 
@@ -218,7 +220,7 @@
 
 > 状态：本 Roadmap（P1~P7）**已全部落地**，动作总数由初版 20 个扩至 68 个，覆盖「连接管理 → 仪器测量 → 示波器 → 温箱 → 串口 → 测试编排 → 数据导出 → 诊断」的完整接口体系。下文保留各阶段规划表与实施进度，供追溯与后续迭代参考。
 > 原则：① 每个动作都对应代码库**已存在**的底层能力，避免空中楼阁；② 沿用现有 `ActionSpec` + `ActionDeps` + dispatcher 闭环，不破坏分层；③ 风险等级与确认策略与现有保持一致（写类 high+确认，读类 low）。
-> 落地映射依据：仪器驱动 [n6705c.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/instruments/power/keysight/n6705c.py)、[dsox4034a.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/instruments/scopes/keysight/dsox4034a.py)、[mso64b.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/instruments/scopes/tektronix/mso64b.py)、[vt6002_chamber.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/instruments/chambers/vt6002_chamber.py)；管理层 [instrument_manager.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/instruments/instrument_manager.py)；测试节点 [instrument_nodes.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/custom_test/nodes/instrument_nodes.py)。
+> 落地映射依据：仪器驱动 [n6705c.py](../../../../instruments/power/keysight/n6705c.py)、[dsox4034a.py](../../../../instruments/scopes/keysight/dsox4034a.py)、[mso64b.py](../../../../instruments/scopes/tektronix/mso64b.py)、[vt6002_chamber.py](../../../../instruments/chambers/vt6002_chamber.py)；管理层 [instrument_manager.py](../../../../core/instruments/instrument_manager.py)；测试节点 [instrument_nodes.py](../../../../core/orchestrator/nodes/instrument_nodes.py)。
 
 ### 5.0 优先级与阶段划分
 
@@ -318,7 +320,7 @@
 | `chamber_get_set_temp` | `session_id` | low | `vt6002.get_set_temp` |
 | `chamber_set_temperature` | `session_id`, `temperature` | high | `vt6002.set_temperature`（影响 DUT 环境） |
 | `chamber_start` / `chamber_stop` | `session_id` | high | `vt6002.start` / `stop` |
-| `chamber_wait_stable` | `session_id`, `target`, `tolerance`, `timeout` | high | 复用 [TemperatureStabilizer](file:///d:/CodeProject/TRAE_Projects/KK_Lab/instruments/chambers/temperature_stabilizer.py)（长流程走 worker + busy 租约） |
+| `chamber_wait_stable` | `session_id`, `target`, `tolerance`, `timeout` | high | 复用 [TemperatureStabilizer](../../../../instruments/chambers/temperature_stabilizer.py)（长流程走 worker + busy 租约） |
 
 > `chamber_wait_stable` 是长耗时动作，必须经 QThread worker，禁止阻塞；执行期持 busy 租约，避免其它流程改温度。
 
@@ -422,13 +424,13 @@
 
 ## 6. 实施约束（扩展时必须遵守）
 
-1. **注册即落地**：新动作在对应 `handlers/*.py` 的 `SPECS` 注册 + `build_handlers` 实现，并由 [builder.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/ai/actions/builder.py) 的 `_HANDLER_MODULES` 纳入；新增 category 时同步 [registry.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/ai/actions/registry.py) 的 `CATEGORY_*` 常量。
-2. **依赖经注入**：新能力的访问器/回调一律加到 [ActionDeps](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/ai/actions/handlers/deps.py)，由 UI（MainWindow）注入，core 不反向依赖 ui；仪器一律经 `InstrumentManager`，禁止直连 `instruments/`。
+1. **注册即落地**：新动作在对应 `handlers/*.py` 的 `SPECS` 注册 + `build_handlers` 实现，并由 [builder.py](../../../../core/ai/actions/builder.py) 的 `_HANDLER_MODULES` 纳入；新增 category 时同步 [registry.py](../../../../core/ai/actions/registry.py) 的 `CATEGORY_*` 常量。
+2. **依赖经注入**：新能力的访问器/回调一律加到 [ActionDeps](../../../../core/ai/actions/handlers/deps.py)，由 UI（MainWindow）注入，core 不反向依赖 ui；仪器一律经 `InstrumentManager`，禁止直连 `instruments/`。
 3. **风险与确认**：写真机/改环境/发数据 = high + `require_confirmation=True`；只读 = low；连接/断开/切换 = medium。critical 默认禁止。
 4. **写类持租约**：所有写真机动作复用 `_run_write_action` 骨架（会话已连接 + 未占用 + `try_set_busy` 租约 + finally 释放），驱动内部硬熔断不可绕过。
 5. **长耗时走 worker**：`chamber_wait_stable`、`scan_instruments`、`export_*` 等异步/长流程必须 QThread，UI 不阻塞，结果经信号/轮询回灌。
 6. **回灌防膨胀**：大结果（日志/CSV/截图）只回灌摘要 + 路径，经 `context_budget.clip_context_block` 裁剪。
-7. **同步矩阵**：新增动作后按 [08_CHECKLISTS](file:///d:/CodeProject/TRAE_Projects/KK_Lab/docs/ai/08_CHECKLISTS.md) 核对；新增依赖更新 `requirements.txt`；模块版本动 `core/ai/__init__.py` 的 `MODULE_VERSION`。
+7. **同步矩阵**：新增动作后按 [08_CHECKLISTS](../../08_CHECKLISTS.md) 核对；新增依赖更新 `requirements.txt`；模块版本动 `core/ai/__init__.py` 的 `MODULE_VERSION`。
 
 ---
 

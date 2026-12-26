@@ -1,8 +1,10 @@
 # Module Test 页面规划（LDO / DCDC 完整可测测试项 + 报告）
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 类型：新增 UI 页面（AUTOMATION 分组）+ 配套 core 编排 + 报告体系。
 > 本文仅做**规划**，不动代码。落地时严格遵循 [06_PAGE_GUIDE](../../06_PAGE_GUIDE.md) / [01_CONVENTIONS §6](../../01_CONVENTIONS.md) / [03_GOTCHAS](../../03_GOTCHAS.md) / [07_TEST_GUIDE](../../07_TEST_GUIDE.md) / [04_ARCHITECTURE](../../04_ARCHITECTURE.md)。
-> 参考现有对标页面：[pmu_test_ui.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/pages/pmu_test/pmu_test_ui.py)、[charger_test_ui.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/pages/charger_test/charger_test_ui.py)。
+> 参考现有对标页面：[pmu_test_ui.py](../../../../ui/pages/pmu_test/pmu_test_ui.py)、[charger_test_ui.py](../../../../ui/pages/charger_test/charger_test_ui.py)。
 
 ---
 
@@ -24,7 +26,7 @@
 
 ## 2. 需求拆解：LDO / DCDC 可测测试项
 
-> 依据 [PMU 测试用例汇总](file:///d:/CodeProject/TRAE_Projects/KK_Lab/docs/user/pmu_test_reports/00_PMU测试用例与方法汇总.md) 的"电源质量类"矩阵抽取，只保留**当前仪器条件下可自动化测量**的项。带 `(scope)` 需示波器，`(n6705c)` 仅需电源分析仪，`(chamber)` 可选联动温箱扫高低温。
+> 依据 [PMU 测试用例汇总](../../../user/pmu_test_reports/00_PMU测试用例与方法汇总.md) 的"电源质量类"矩阵抽取，只保留**当前仪器条件下可自动化测量**的项。带 `(scope)` 需示波器，`(n6705c)` 仅需电源分析仪，`(chamber)` 可选联动温箱扫高低温。
 
 ### 2.1 LDO 子页面测试项
 | Key | 测试项 | 主要仪器 | 判定/记录 |
@@ -102,7 +104,7 @@ resources/icons/
 └── module_test_thumb.svg
 ```
 
-> 复用策略：DCDC 效率直接调用 [dcdc_worker.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/pmu_test/dcdc/dcdc_worker.py)；Output Voltage 扫描可参考 [pmu_output_voltage.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/pages/pmu_test/pmu_output_voltage.py) 的 core 路径，避免重复造轮子。
+> 复用策略：DCDC 效率直接调用 [dcdc_worker.py](../../../../core/pmu_test/dcdc/dcdc_worker.py)；Output Voltage 扫描可参考 [pmu_output_voltage.py](../../../../ui/pages/pmu_test/pmu_output_voltage.py) 的 core 路径，避免重复造轮子。
 
 ### 3.1 AI Assist 相关（❗不新增独立文件，均为内嵌 + 改现有）
 
@@ -137,7 +139,7 @@ ui/main_window.py
 
 **D. 新增运行期 AI 记忆库目录（`docs/kk_lab_ai_memory/`）**
 
-> 依据 [_shared/README.md](file:///d:/CodeProject/TRAE_Projects/KK_Lab/docs/kk_lab_ai_memory/_shared/README.md) 与 [_shared/conventions.md](file:///d:/CodeProject/TRAE_Projects/KK_Lab/docs/kk_lab_ai_memory/_shared/conventions.md)：记忆库按「左侧导航 4 大组 / 业务簇伞目录 / page_key 子目录」组织，目录名唯一来源是 `MainWindow._get_current_help_key()`。Module Test 属 **AUTOMATION** 组，需建 `module_test` 伞目录 + 两个子页目录（page_key 与 §8.3 一致）。
+> 依据 [_shared/README.md](../../../kk_lab_ai_memory/_shared/README.md) 与 [_shared/conventions.md](../../../kk_lab_ai_memory/_shared/conventions.md)：记忆库按「左侧导航 4 大组 / 业务簇伞目录 / page_key 子目录」组织，目录名唯一来源是 `MainWindow._get_current_help_key()`。Module Test 属 **AUTOMATION** 组，需建 `module_test` 伞目录 + 两个子页目录（page_key 与 §8.3 一致）。
 
 ```
 docs/kk_lab_ai_memory/automation/module_test/     # 业务簇伞目录（总记忆）
@@ -191,7 +193,7 @@ main.py
 ## 5. UI 设计
 
 ### 5.1 顶层容器 `ModuleTestUI`
-仿 [PMUTestUI](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/pages/pmu_test/pmu_test_ui.py)：
+仿 [PMUTestUI](../../../../ui/pages/pmu_test/pmu_test_ui.py)：
 - 内含 `QTabWidget` 且 `tabBar().hide()`，两页：`LDO` / `DCDC`。
 - 构造参数：`n6705c_top`、`mso64b_top`、`chamber_ui`、`instrument_manager`、`ui_action_registry`。
 - 暴露 `set_current_test(key)` / `get_current_test()` / `_sync_from_top()`，与 nav_controller 的 tab_map 对齐。
@@ -217,7 +219,7 @@ TEST_TAB_MAP = {"ldo": 0, "dcdc": 1}
 
 ### 5.3 子页面公共接口（供顶层容器 & AI 动作调用）
 对齐现有页面：`get_test_config()` / `update_test_result(result)` / `clear_results()` / `set_system_status(status, is_error)`；
-并按 [page_contract](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/ai/page_contract.py) 注册 `CAP_GET_CONFIG / CAP_APPLY_CONFIG / CAP_START_TEST / CAP_STOP_TEST / CAP_GET_RESULT`（与 iterm_test.py 一致）。
+并按 [page_contract](../../../../core/ai/page_contract.py) 注册 `CAP_GET_CONFIG / CAP_APPLY_CONFIG / CAP_START_TEST / CAP_STOP_TEST / CAP_GET_RESULT`（与 iterm_test.py 一致）。
 
 ---
 
@@ -250,7 +252,7 @@ ModuleTestResult:
 - 目录：`Results/module_test/<ldo|dcdc>/<chip>_<YYYYmmdd_HHMMSS>/`；写前 `os.makedirs(..., exist_ok=True)`。
 - 原始数据：每项一份 CSV（`csv`/`openpyxl`）；波形项保存示波器截图 PNG（调用现有 scope `capture_screen`）。
 - 汇总报告：
-  - **HTML**（主）：参照 [orchestrator/reports.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/orchestrator/reports.py) 的 `build_html_report` 风格，含标题、芯片/操作员/温度元信息、逐项 PASS/FAIL 表、关键数值、内嵌波形图。
+  - **HTML**（主）：参照 [orchestrator/reports.py](../../../../core/orchestrator/reports.py) 的 `build_html_report` 风格，含标题、芯片/操作员/温度元信息、逐项 PASS/FAIL 表、关键数值、内嵌波形图。
   - **Excel**（可选）：`openpyxl` 一测试项一 Sheet + 汇总 Sheet。
 - 报告生成在 `core/module_test/report.py`，UI 只拿路径打开，不做 IO。
 
@@ -262,10 +264,10 @@ ModuleTestResult:
 
 ## 8. AI Assist 集成（页面受控 + UI 动作白名单）
 
-> 依据 [page_contract.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/ai/page_contract.py)、[ui_action_registry.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/ai/ui_action_registry.py) 与 `AIAssist_PageScopedControlPlan`。核心原则：**core 不反向依赖 ui**，页面以鸭子类型实现契约方法 + 声明式登记具名 UI 动作，枢纽（MainWindow）据 `page_key` 路由与裁剪，新增页面**零改 core / 零改 handler**。
+> 依据 [page_contract.py](../../../../core/ai/page_contract.py)、[ui_action_registry.py](../../../../core/ai/ui_action_registry.py) 与 `AIAssist_PageScopedControlPlan`。核心原则：**core 不反向依赖 ui**，页面以鸭子类型实现契约方法 + 声明式登记具名 UI 动作，枢纽（MainWindow）据 `page_key` 路由与裁剪，新增页面**零改 core / 零改 handler**。
 
 ### 8.1 页面契约（`AIControllablePage`）
-`LDOTestUI` / `DCDCTestUI` 各自实现（与 [pmu_dcdc_efficiency.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/pages/pmu_test/pmu_dcdc_efficiency.py#L1711-L1786) 完全同构）：
+`LDOTestUI` / `DCDCTestUI` 各自实现（与 [pmu_dcdc_efficiency.py](../../../../ui/pages/pmu_test/pmu_dcdc_efficiency.py#L1711-L1786) 完全同构）：
 
 | 方法 | 能力常量 | 语义 |
 |---|---|---|
@@ -308,20 +310,20 @@ DCDC 子页同理，`page_key="module_test_dcdc"`。start/stop/apply_config 已�
 ### 8.3 page_key 与子页下钻（枢纽侧改动）
 Tab 容器页需支持 AI 下钻到当前子页，改动点：
 
-1. [main_window.py `_get_current_help_key()`](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/main_window.py#L1598-L1625)：新增 `module_test` 分支，映射当前子页 key → page_key：
+1. [main_window.py `_get_current_help_key()`](../../../../ui/main_window.py#L1598-L1625)：新增 `module_test` 分支，映射当前子页 key → page_key：
    ```python
    elif self.current_instrument_ui == "module_test":
        key_map = {"ldo": "module_test_ldo", "dcdc": "module_test_dcdc"}
        return key_map.get(self.nav.current_module_test_key, "module_test_ldo")
    ```
    该返回值同时用作 help HTML 文件名、AI `page_key`、UI 动作归属 key，三者必须一致（因此 help 文件命名为 `module_test_ldo.html` / `module_test_dcdc.html`，与 §3 一致）。
-2. [`resolve_active_ai_page()`](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/main_window.py#L1285-L1311)：把 `module_test` 加入需下钻的 Tab 容器集合（与 `pmu_test`/`charger_test` 同支），下钻到 `tab_widget.currentWidget()`，使能力裁剪落到具体子页。
-3. [`_current_active_page()`](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/main_window.py#L1313-L1321) 与 [`_current_module_version()`](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/main_window.py#L1626-L1648)：补 `"module_test": self.module_test_ui` / `"module_test": "ui.pages.module_test"`。
+2. [`resolve_active_ai_page()`](../../../../ui/main_window.py#L1285-L1311)：把 `module_test` 加入需下钻的 Tab 容器集合（与 `pmu_test`/`charger_test` 同支），下钻到 `tab_widget.currentWidget()`，使能力裁剪落到具体子页。
+3. [`_current_active_page()`](../../../../ui/main_window.py#L1313-L1321) 与 [`_current_module_version()`](../../../../ui/main_window.py#L1626-L1648)：补 `"module_test": self.module_test_ui` / `"module_test": "ui.pages.module_test"`。
 
 > `ACTION_CAPABILITY_MAP` 与 `to_tools(capabilities)` 的按页裁剪逻辑**无需改动**——通用动作恒保留，页级动作依据子页 `ai_capabilities()` 自动裁剪。
 
-4. [page_provider.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/ai/providers/page_provider.py) `_PAGE_LABELS`：增 `"module_test": "Module 测试（LDO/DCDC）"`，让 AI 上下文能把当前页翻译成可读标签。
-5. [profiles.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/ai/profiles.py) `AI_PROFILES`：增 `"module_test_ldo"` / `"module_test_dcdc"` 两条 profile（`label` / `system` 提示 / `quick_actions`），仿现有 `pmu_dcdc_efficiency` 条目，使 AI 在本页有贴合的引导与快捷动作。
+4. [page_provider.py](../../../../core/ai/providers/page_provider.py) `_PAGE_LABELS`：增 `"module_test": "Module 测试（LDO/DCDC）"`，让 AI 上下文能把当前页翻译成可读标签。
+5. [profiles.py](../../../../core/ai/profiles.py) `AI_PROFILES`：增 `"module_test_ldo"` / `"module_test_dcdc"` 两条 profile（`label` / `system` 提示 / `quick_actions`），仿现有 `pmu_dcdc_efficiency` 条目，使 AI 在本页有贴合的引导与快捷动作。
 
 ### 8.4 AI 回填可视化（高亮）
 `ai_apply_config` 落地后，对被 AI 修改的控件套用临时高亮（对齐现有 `_AI_HIGHLIGHT_QSS = "border: 1px solid #15d1a3;"` + `_AI_HIGHLIGHT_MS = 1500`），并在 `ExecutionLogsFrame` 追加 `[AI] ...` 日志，与人工操作路径一致（控件状态照常经原信号/轮询刷新）。
@@ -344,7 +346,7 @@ Tab 容器页需支持 AI 下钻到当前子页，改动点：
 
 参照 PMU/Charger 的 nav 接线，改动点：
 
-1. [nav_controller.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/nav_controller.py)：
+1. [nav_controller.py](../../../../ui/nav_controller.py)：
    - `__init__` 增 `self.current_module_test_key = "ldo"` 与
      ```python
      self.module_test_tab_map = {"ldo": 0, "dcdc": 1}
@@ -352,7 +354,7 @@ Tab 容器页需支持 AI 下钻到当前子页，改动点：
    - AUTOMATION 分组下新增 `self.module_test_btn = SidebarNavButton("Module Test", ...)`，`left_nav_layout.addWidget(...)`，加入 `nav_button_group`。
    - 新增 `SidebarSubMenu([("ldo","LDO"),("dcdc","DCDC")])` 及 `_show_module_submenu` / `_hide_module_submenu_if_needed` / `_on_module_submenu_clicked`（复制 pmu 三方法改名）。
    - `installEventFilter` + `eventFilter` 分支 + 快捷键表补一项。
-2. [main_window.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/main_window.py)：
+2. [main_window.py](../../../../ui/main_window.py)：
    - `import ModuleTestUI`；新增 `self.module_test_ui = None`。
    - 新增 `_create_module_test_ui(self, selected_test=None)`（复制 `_create_pmu_test_ui` 改名，传 `mso64b_top`）。
    - `module_test_btn.clicked.connect(self._on_nav_button_clicked)`；`_hide_all_instrument_uis` 纳入新页面。

@@ -1,5 +1,7 @@
 # SerialCom RX 数据可视化框架与实现计划
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 目标：在 `ui/modules/serialCom_module/serialCom_module_frame.py` 串口工具中新增可配置的 RX 数据可视化能力，持续监听符合条件的接收内容，将数值、状态、枚举等数据按通道独立出图、混合出图或运算出图。
 
 ---

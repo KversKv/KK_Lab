@@ -27,6 +27,11 @@ KK_Lab/
 ├── README.md                # 项目说明 (简介/功能/仪器/快速开始/打包/结构)
 │
 ├── .agents/                 # 仓库级 AI Agent 配置与技能
+│   └── skills/              # SKILL.md 按 description 自动触发（另含第三方 frontend-design / ui-ux-pro-max）
+│       ├── add-instrument-driver/   # 新增 / 修改仪器驱动流程
+│       ├── add-ui-page/             # 新增 / 修改 UI 页面（含 core 测试流程）流程
+│       ├── release-version/         # 改版本号 / 发版 / 打包验证流程
+│       └── closeout-sync/           # 收尾同步（清单矩阵 / 文档沉淀 / 质量门禁）流程
 ├── .trae/                   # TRAE IDE 专用配置
 │   └── rules/
 │       └── project-rules.md # 项目级 AI 交互规则
@@ -91,6 +96,7 @@ core/
 ├── data_collector.py        # 数据采集器，基于 QTimer 定时从仪器读取电流/电压
 │                            # 数据，支持可配置采样率
 ├── orchestrator/             # Orchestrator 执行内核（序列上下文 / 执行器 / 节点运行时）
+│   ├── AGENTS.md             # core/orchestrator 局部 AI 协作指引（就近加载）
 │   ├── __init__.py
 │   ├── compiler.py          # ExecutionPlan / Dry Run 摘要编译
 │   ├── breakpoints.py       # BreakpointSet / StepRunState 单步运行基础模型
@@ -353,6 +359,7 @@ instruments/
 ================================================================================
 
 ui/
+├── AGENTS.md                # ui/ 外壳层局部 AI 协作指引（主窗口 / 导航 / 顶栏 / 主题 / 样式）
 ├── main_window.py           # 主窗口，窗口初始化 + 布局创建 + 信号连接 + 页面切换
 ├── main_window_ai_mixin.py  # MainWindow AI 动作装配 + 页面桥接 Mixin
 ├── app_top_bar.py           # 应用内顶栏 AppTopBar (方案A): 右侧 AI 面板开关按钮
@@ -362,6 +369,7 @@ ui/
 ├── standalone.py            # 独立页面窗口启动工具 (QApplication / Fusion / Qt warning过滤)
 │
 ├── ai/                      # AI 助手 UI（右侧面板 / 聊天视图 / 设置对话框）
+│   ├── AGENTS.md                 # ui/ai 局部 AI 协作指引（就近加载）
 │   ├── __init__.py              # MODULE_VERSION
 │   ├── ai_panel_button.py       # 顶栏 AI 面板开关按钮 (#aiPanelButton, checkable)
 │   ├── ai_assist_panel.py       # 右侧 AIAssistPanel: 标题 + ChatView + 输入 + 发送/分析/生成草案
@@ -378,6 +386,7 @@ ui/
 │   └── panel_state.py           # 面板 UI 状态持久化 (user_data/ai/ui_state.json)
 │
 ├── widgets/                 # 通用 UI 组件与可复用样式
+│   ├── AGENTS.md                # ui/widgets 局部 AI 协作指引（就近加载）
 │   ├── sidebar_nav_button.py    # 侧边栏导航按钮组件
 │   ├── sidebar_submenu.py       # 通用侧边栏悬浮二级菜单组件 (SidebarSubMenu)
 │   ├── plot_widget.py           # 基于 pyqtgraph 的实时数据图表组件
@@ -760,7 +769,15 @@ docs/
 │   ├── 00_OVERVIEW.md           # 项目概述与分层架构
 │   ├── 01_CONVENTIONS.md        # 代码规范与风格
 │   ├── 02_COMMANDS.md           # 运行/打包/调试命令
-│   ├── 03_GOTCHAS.md            # 坑点与重要注意事项 ⭐
+│   ├── 03_GOTCHAS.md            # 坑点索引（每节一行：§N + 标题 + 分域）⭐
+│   ├── gotchas/                 # 分域坑点正文（§N 编号全局稳定，索引登记）
+│   │   ├── visa.md              # VISA / 仪器：驱动、后端、会话、Modbus、Datalog、截图
+│   │   ├── packaging.md         # 打包 / 资源：PyInstaller、spec、Results、帮助路径、DLP 追踪路径
+│   │   ├── runtime.md           # 运行时 / 环境：入口兜底、DEBUG_MOCK、日志级别、IDE 写盘
+│   │   ├── threading.md         # 线程 / 生命周期：QThread、Worker、对象析构、模态框时序
+│   │   ├── qss_layout.md        # QSS / 布局 / 控件：高度权威、盒模型、SVG、容器与导航
+│   │   ├── ai.md                # AI 助手：上下文污染、落盘位置、流式渲染
+│   │   └── serial.md            # 串口：Auto-Baud、拔插闪退
 │   ├── 04_ARCHITECTURE.md       # 架构细节与分层职责
 │   ├── 05_INSTRUMENT_GUIDE.md   # 新增仪器驱动指南
 │   ├── 06_PAGE_GUIDE.md         # 新增 UI 页面指南
@@ -769,6 +786,7 @@ docs/
 │   ├── 09_WORKFLOW.md           # 任务 SOP (调用 / 执行 / 回归)
 │   ├── 10_VERSIONING.md         # 版本号管理规范 (研发初期·与 git 解耦)
 │   ├── feature_requests/        # 新需求设计草案与阶段性方案归档
+│   │   ├── README.md            # 历史方案索引：主题 / 状态 / 落地线索（冲突以代码与 ADR 为准）
 │   │   ├── 20260617-161442.jpg  # AI Assist 标题栏参考图
 │   │   ├── AIAssist/            # AI Assist 需求与实现方案
 │   │   │   ├── AIAssist_ActionCatalog.md            # AI Assistant 受控动作接口总册
@@ -800,7 +818,12 @@ docs/
 │   │       └── UI_OptimizationTracker.md            # UI 优化任务跟踪
 │   └── decisions/               # ADR 架构决策记录
 │       ├── 001-mock-instrument.md
-│       └── 002-oscilloscope-auto-detect.md
+│       ├── 002-oscilloscope-auto-detect.md
+│       ├── 003-ai-assist-titlebar.md
+│       ├── 004-ai-action-registry.md
+│       ├── 005-monolith-refactor.md
+│       ├── 006-ai-collab-architecture.md
+│       └── 007-ai-docs-index-and-guards.md
 └── user/
     ├── OrchestratorStructure.md   # Orchestrator 架构、工作流程与 UI 流程说明
     ├── OrchestratorStructureOP.md # Orchestrator 优化方案与实施优先级
@@ -859,7 +882,11 @@ spec/
 ================================================================================
 
 tests/
+├── AGENTS.md                        # tests 局部 AI 协作指引（命名 / 标记 / user_data 与仪器隔离约定）
 ├── conftest.py                      # pytest 自动分类 unit/qt；排除独立手工 GUI 脚本
+├── test_ai_docs.py                  # 文档守卫：链接 / 绝对路径 / 篇幅预算 / §N 索引 / 子模块地图
+├── test_redline_ratchets.py         # 红线存量棘轮：print / setFixedHeight / '@py' / Emoji 只减不增
+├── test_architecture_layers.py      # 分层守卫：core 与 instruments 禁 QtWidgets / 禁 import ui
 ├── test_pmu_output_voltage_core.py  # Output Voltage 纯算法、Worker 停止/异常与 QThread 生命周期回归
 ├── test_psrr_audio_precision_session.py # PSRR AP 持久 SSH 连接/断链与页面 Mock 状态回归
 ├── test_module_test_guards.py       # Module Test 未实现项的 Mock/真机结果语义与导出防护

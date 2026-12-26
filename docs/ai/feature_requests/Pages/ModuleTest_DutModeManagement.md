@@ -1,5 +1,7 @@
 # Module Test — DUT 工作模式管理方案（LDO / DCDC）
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 类型：对现有 Module Test（LDO/DCDC 子页面）的**增量设计**，聚焦"DUT 工作模式 / Bias 如何在测试中被声明、进入与遍历"。
 > 本文只做**规划**，不动代码。落地时严格遵循 [06_PAGE_GUIDE](../../06_PAGE_GUIDE.md) / [01_CONVENTIONS §6](../../01_CONVENTIONS.md) / [03_GOTCHAS](../../03_GOTCHAS.md) / [05_INSTRUMENT_GUIDE](../../05_INSTRUMENT_GUIDE.md) / [04_ARCHITECTURE](../../04_ARCHITECTURE.md)。
 > 前置总规划：[newModuleTest.md](./newModuleTest.md)。本文补齐其 §2 中 `ldo_quiescent` / `dcdc_quiescent` 的"各模式 Iq"如何真正覆盖所有 CASE。
@@ -20,7 +22,7 @@ LDO / DCDC 在实际使用中存在多种**工作模式**，且模式（含 bias
 | DCDC | PWM Mode | 高负载，保证响应/纹波 | 最高 |
 
 ### 1.2 三类"进入模式"的 CASE（核心矛盾点）
-现状代码（[ldo/items `quiescent`](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/module_test/ldo/items/__init__.py#L127-L159)、[dcdc/items `quiescent`](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/module_test/dcdc/items/__init__.py#L200-L232)）把 `iq_modes` 当作一个"逗号分隔文本框"，且注释写明"模式切换由外部配置寄存器 / 测试台完成"。这只覆盖了"人已手动切好、工具只采集"的场景，无法覆盖：
+现状代码（[ldo/items `quiescent`](../../../../core/module_test/ldo/items/__init__.py#L127-L159)、[dcdc/items `quiescent`](../../../../core/module_test/dcdc/items/__init__.py#L200-L232)）把 `iq_modes` 当作一个"逗号分隔文本框"，且注释写明"模式切换由外部配置寄存器 / 测试台完成"。这只覆盖了"人已手动切好、工具只采集"的场景，无法覆盖：
 
 | CASE | 谁负责切模式 | 工具需要做什么 |
 |---|---|---|
@@ -42,7 +44,7 @@ LDO / DCDC 在实际使用中存在多种**工作模式**，且模式（含 bias
 5. 全链路 Mock 可空跑；AI 契约新增"模式维度"可读、可回填。
 
 ### 2.2 非目标（本期不做）
-- 不新增仪器驱动；I2C 写寄存器复用现有 [_common.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/module_test/_common.py) 的 I2C 接口创建逻辑（`create_i2c`）。
+- 不新增仪器驱动；I2C 写寄存器复用现有 [_common.py](../../../../core/module_test/_common.py) 的 I2C 接口创建逻辑（`create_i2c`）。
 - 不实现"AI 自主现场决定寄存器序列"；AI 只做**编排/判读**（详见 §7）。
 - 不改报告的整体框架，仅在数据模型里增加 `mode` 维度字段。
 
@@ -103,7 +105,7 @@ items/quiescent(ctx)  ──按 mode.enter 分派──┘  逐模式：进入�
 ## 5. UI 设计：被测配置区新增"DUT 工作模式管理区"
 
 ### 5.1 位置与范式
-在 [`_build_config_group()`](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/pages/module_test/_base_subpage.py#L237) 内、"高低温测试"区块之上或之下，新增一个**折叠子区**，复用现有"高低温测试勾选后展开"的成熟联动范式（[`_on_temp_test_toggled`](file:///d:/CodeProject/TRAE_Projects/KK_Lab/ui/pages/module_test/_base_subpage.py#L338-L342)）。
+在 [`_build_config_group()`](../../../../ui/pages/module_test/_base_subpage.py#L237) 内、"高低温测试"区块之上或之下，新增一个**折叠子区**，复用现有"高低温测试勾选后展开"的成熟联动范式（[`_on_temp_test_toggled`](../../../../ui/pages/module_test/_base_subpage.py#L338-L342)）。
 
 因"一个框不够"（用户明确），采用**小型模式表格 + 增删按钮**的区域式布局：
 
@@ -137,7 +139,7 @@ items/quiescent(ctx)  ──按 mode.enter 分派──┘  逐模式：进入�
 ## 6. core 编排改动
 
 ### 6.1 新增 `core/module_test/mode_manager.py`
-提供无 Qt 依赖的纯函数（对齐 [_common.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/module_test/_common.py) 风格）：
+提供无 Qt 依赖的纯函数（对齐 [_common.py](../../../../core/module_test/_common.py) 风格）：
 
 ```python
 def parse_dut_modes(cfg) -> list[ModeSpec]: ...        # 解析 cfg["dut_modes"]
@@ -166,7 +168,7 @@ for mode in modes:
 
 - CSV 表头由 `["Mode","Iq (uA)"]` 扩为 `["Mode","ActualMode","EnterBy","Iq (uA)"]`。
 - CASE B（load）下 `ActualMode` 记录回读到的真实模式，便于发现"预期 Burst 实际落在 PWM"这类问题。
-- 保留 `average_cnt` / `settle_time_s` 项级参数不变；删除旧 `iq_modes` 文本 `ParamSpec`（[ldo #L556](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/module_test/ldo/items/__init__.py#L556) / [dcdc #L758](file:///d:/CodeProject/TRAE_Projects/KK_Lab/core/module_test/dcdc/items/__init__.py#L758)）。
+- 保留 `average_cnt` / `settle_time_s` 项级参数不变；删除旧 `iq_modes` 文本 `ParamSpec`（[ldo #L556](../../../../core/module_test/ldo/items/__init__.py#L556) / [dcdc #L758](../../../../core/module_test/dcdc/items/__init__.py#L758)）。
 
 ### 6.3 手动模式（CASE C）的暂停机制
 Runner（QThread）需要一个"请求 UI 弹确认、线程阻塞等待"的协作通道：
@@ -175,7 +177,7 @@ Runner（QThread）需要一个"请求 UI 弹确认、线程阻塞等待"的协�
 - Mock 模式跳过暂停，直接放行。
 
 ### 6.4 结果模型
-`ItemResult.measured` 已是 dict/list，天然容纳新增列，**无需改 `result_model.py` 结构**；仅报告渲染（[report.py 思路](file:///d:/CodeProject/TRAE_Projects/KK_Lab/docs/ai/feature_requests/Pages/newModuleTest.md)）在 quiescent 段按 `Mode` 分组展示即可。
+`ItemResult.measured` 已是 dict/list，天然容纳新增列，**无需改 `result_model.py` 结构**；仅报告渲染（[report.py 思路](newModuleTest.md)）在 quiescent 段按 `Mode` 分组展示即可。
 
 ---
 

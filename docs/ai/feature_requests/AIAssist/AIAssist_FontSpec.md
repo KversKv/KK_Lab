@@ -1,3 +1,5 @@
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 全局字体 (Font Family)
 继承了项目的全局 font-sans 设置。取决于具体环境的 Tailwind 配置，通常会优先使用系统首选无衬线字体，类似 Inter, system-ui, -apple-system, BlinkMacSystemFont, Segoe UI, Roboto 等。
 字号与字重层级 (Sizes & Weights)

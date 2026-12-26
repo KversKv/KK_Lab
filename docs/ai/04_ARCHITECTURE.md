@@ -147,7 +147,7 @@ main.py
 
 - `spec/kk_lab.spec` 声明 `datas / binaries / hiddenimports / hookspath`。
 - `hooks/hook-pyqtgraph.py` 收集 pyqtgraph 资源。
-- 资源定位统一用 `sys._MEIPASS`（见 [main.py:L84-L89](file:///d:/CodeProject/TRAE_Projects/KK_Lab/main.py#L84-L89)）。
+- 资源定位统一用 `sys._MEIPASS`（见 [main.py:L84-L89](../../main.py#L84-L89)）。
 
 ## 6. 扩展点
 

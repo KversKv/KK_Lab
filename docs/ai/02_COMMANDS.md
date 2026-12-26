@@ -44,7 +44,7 @@ python main.py
 
 ### 切换日志级别
 
-在 [main.py:L27-L31](file:///d:/CodeProject/TRAE_Projects/KK_Lab/main.py#L27-L31) 中改：
+在 [main.py:L27-L31](../../main.py#L27-L31) 中改：
 
 ```python
 setup_logging(level=logging.DEBUG)    # 全部输出
@@ -55,7 +55,7 @@ setup_logging(level=logging.ERROR)    # 仅错误
 
 ### 开启 Mock 模式（无硬件调试）
 
-在 [debug_config.py](file:///d:/CodeProject/TRAE_Projects/KK_Lab/debug_config.py) 中：
+在 [debug_config.py](../../debug_config.py) 中：
 
 ```python
 DEBUG_MOCK = True
@@ -153,6 +153,15 @@ python -m pytest -m qt --junitxml=Temp_Docs/quality/qt-results.xml
 
 pytest 根据测试源码自动添加 `unit` / `qt` 标记；独立手工 GUI / 诊断脚本登记在
 `tests/conftest.py` 的 `collect_ignore`，不进入自动收集，需按各脚本入口单独运行。
+
+文档与红线守卫随 pytest 一起跑（无需额外命令）：
+
+| 测试文件 | 把关内容 |
+|---|---|
+| `tests/test_ai_docs.py` | 文档链接可解析、禁 `file:///` 链接、篇幅预算（bullet ≤ 300 字 / 路由层 ≤ 4 KB / 叶子 ≤ 5 KB，超标只减不增）、`03§N` 存在、子模块地图与磁盘 `AGENTS.md` 一致 |
+| `tests/test_redline_ratchets.py` | `setFixedHeight()` / 写死 `'@py'` / Emoji 存量只减不增（基线内嵌，修订后同步下调） |
+| `tests/test_architecture_layers.py` | `core/` 与 `instruments/` 禁 import `QtWidgets`；`core/` 禁 import `ui/` |
+
 Windows CI 使用同一组命令并上传 JUnit 结果，工作流见 `.github/workflows/quality.yml`。
 真机验收不纳入自动测试。
 

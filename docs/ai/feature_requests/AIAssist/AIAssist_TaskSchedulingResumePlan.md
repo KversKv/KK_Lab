@@ -1,5 +1,7 @@
 # AI Assistant 进阶能力设计：任务调度 + 异步结果回灌
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 范围：在现有「受控动作体系（[AIAssist_ActionCatalog.md](./AIAssist_ActionCatalog.md)）+ agent 多轮 tool-calling 循环」之上，补齐两块当前缺失的能力——
 > **① 定时 / 延迟任务调度（Scheduler）**、**② 异步 / 跨回合任务完成后的结果自动回灌（Resume 续跑）**。
 > 目标：让「AI 决策 → 发起长任务 / 定时任务 → 任务完成后自动反馈 → AI 继续决策」形成完整闭环。
@@ -8,7 +10,7 @@
 > 1. **LLM 出计划，确定性引擎管执行**——定时 / 长任务绝不让模型挂在执行回路里。
 > 2. **每一步过 `ActionDispatcher`**——异步 / 定时触发的动作仍走风险判定 / 确认 / 审计，不因「机器触发」而绕过。
 > 3. **core 不反向依赖 ui**——定时触发器（QTimer）/ 完成事件（Signal）落在 UI 层，core 仅提供纯逻辑注册表 + 续跑入口。
-> 4. **禁 import Qt 的模块保持纯逻辑**：新增注册表仿 [draft_registry.py](../../../core/ai/draft_registry.py) 风格（线程安全 + FIFO 上限）。
+> 4. **禁 import Qt 的模块保持纯逻辑**：新增注册表仿 [draft_registry.py](../../../../core/ai/draft_registry.py) 风格（线程安全 + FIFO 上限）。
 
 ---
 
@@ -16,11 +18,11 @@
 
 | 能力 | 现状 | 位置 |
 |---|---|---|
-| AI 多轮 tool-calling（看结果再决策） | ✅ 已有 | [`_handle_agent_round`](../../../core/ai/ai_service.py) |
-| **回合内**同步动作结果自动回灌 | ✅ 已有（`role=tool` 消息 + `clip_context_block`） | [`_execute_tool_call`](../../../core/ai/ai_service.py) |
-| 阻塞式长任务回灌（如 `chamber_wait_stable`） | ✅ 已有（worker 阻塞等到结果，dispatch 同步返回） | [`chamber.py`](../../../core/ai/actions/handlers/chamber.py) |
-| 顺序 + 条件 + 循环任务流引擎 | ✅ 已有（给 custom_test 用） | [`logic_nodes.py`](../../../core/custom_test/nodes/logic_nodes.py) / [`executor.py`](../../../core/custom_test/executor.py) |
-| AI 生成测试序列草案 → 预览确认 → 落地 | ✅ 已有 | [`draft_registry.py`](../../../core/ai/draft_registry.py) |
+| AI 多轮 tool-calling（看结果再决策） | ✅ 已有 | [`_handle_agent_round`](../../../../core/ai/ai_service.py) |
+| **回合内**同步动作结果自动回灌 | ✅ 已有（`role=tool` 消息 + `clip_context_block`） | [`_execute_tool_call`](../../../../core/ai/ai_service.py) |
+| 阻塞式长任务回灌（如 `chamber_wait_stable`） | ✅ 已有（worker 阻塞等到结果，dispatch 同步返回） | [`chamber.py`](../../../../core/ai/actions/handlers/chamber.py) |
+| 顺序 + 条件 + 循环任务流引擎 | ✅ 已有（给 custom_test 用） | [`logic_nodes.py`](../../../../core/orchestrator/nodes/logic_nodes.py) / [`executor.py`](../../../../core/orchestrator/executor.py) |
+| AI 生成测试序列草案 → 预览确认 → 落地 | ✅ 已有 | [`draft_registry.py`](../../../../core/ai/draft_registry.py) |
 | **定时 / 延迟 / "半小时后执行"调度** | ❌ 缺失 | 本文 §3 |
 | **异步 / 跨回合任务完成后的结果自动回灌** | ❌ 缺失 | 本文 §4 |
 
@@ -109,9 +111,9 @@ ScheduledTask:
 |---|---|---|
 | `ScheduledTaskRegistry` | `core/ai/scheduled_task_registry.py` | 纯逻辑、线程安全、FIFO 上限；仿 `DraftRegistry` |
 | `schedule` handlers | `core/ai/actions/handlers/schedule.py` | `SPECS` + `build_handlers(deps)`，禁 import Qt |
-| `CATEGORY_SCHEDULE` | [`registry.py`](../../../core/ai/actions/registry.py) | 新增 category 常量 |
+| `CATEGORY_SCHEDULE` | [`registry.py`](../../../../core/ai/actions/registry.py) | 新增 category 常量 |
 | QTimer 触发器 | UI 层（MainWindow） | 到点回调 → `dispatcher.dispatch(action)` → 完成后发 `task_finished` |
-| `ActionDeps` 新增字段 | [`deps.py`](../../../core/ai/actions/handlers/deps.py) | `scheduled_task_registry` 句柄 + `schedule_register_callback`（UI 注入启动 QTimer） |
+| `ActionDeps` 新增字段 | [`deps.py`](../../../../core/ai/actions/handlers/deps.py) | `scheduled_task_registry` 句柄 + `schedule_register_callback`（UI 注入启动 QTimer） |
 
 ### 3.5 示例：「半小时后关闭 N6705C-A 的通道 1」
 
@@ -184,7 +186,7 @@ PendingTask:
 | 组件 | 放哪 | 说明 |
 |---|---|---|
 | `PendingTaskRegistry` | `core/ai/pending_task_registry.py` | 纯逻辑、线程安全、FIFO；存 `task_id → PendingTask` |
-| `resume_with_task_result()` | [`AIService`](../../../core/ai/ai_service.py) | **核心新增**：定位会话 → 塞结果 → 主动起一轮 |
+| `resume_with_task_result()` | [`AIService`](../../../../core/ai/ai_service.py) | **核心新增**：定位会话 → 塞结果 → 主动起一轮 |
 | `task_finished` 信号连接 | UI 层 | worker/QTimer/executor 完成 → emit → 调 resume |
 | 续跑安全阀 | `AIService` | resume 复用 `_MAX_TOOL_ROUNDS` + `_budget_for` + `clip_context_block` |
 
@@ -200,7 +202,7 @@ PendingTask:
 1. **会话归属隔离**：结果必须回灌到**发起任务的那个 `session_key` / page profile**，禁止串台。
 2. **续跑受预算与轮数约束**：异步唤醒不得绕过 `_MAX_TOOL_ROUNDS` 与 token 预算，防失控自循环。
 3. **幂等回灌**：`task_id` + `resumed` 标志保证同一结果只续跑一次。
-4. **仍走 dispatcher 审计**：定时 / 异步完成的动作结果一律写 [`AuditLog`](../../../core/ai/actions/audit.py)。
+4. **仍走 dispatcher 审计**：定时 / 异步完成的动作结果一律写 [`AuditLog`](../../../../core/ai/actions/audit.py)。
 5. **AI 已"睡着"的降级**：若用户已关闭对话 / 会话失效，resume 优雅降级——仅记审计 + 通知 UI，不强行拉起模型。
 6. **定时动作的确认策略**：`schedule_action` 登记时按 high 确认一次；到点执行的目标动作默认**仍走其自身风险确认**。如需「登记时一次性授权、到点免确认」，须在 `schedule_action` 参数显式声明 `pre_authorized=true`，且仅允许非 critical 动作。
 7. **关闭即清理**：进程退出 / 会话清空时，`ScheduledTaskRegistry` 与 `PendingTaskRegistry` 一并清理（或按需持久化，见 §7）。
@@ -216,7 +218,7 @@ PendingTask:
 | 定时调度（新增） | 0 token（QTimer 在等） | 0 token | 同 C |
 
 **成本要点**：异步唤醒次数 = 额外模型调用次数。优化手段（部分已有）：
-- 回灌只发**结果摘要 + artifact_id**，经 [`clip_context_block`](../../../core/ai/ai_service.py) 裁剪（已有）。
+- 回灌只发**结果摘要 + artifact_id**，经 [`clip_context_block`](../../../../core/ai/ai_service.py) 裁剪（已有）。
 - 续跑时**裁剪 tools**，避免每次重发全部动作的 JSON schema（当前 `to_tools()` 全量发送，建议按场景裁剪）。
 - 合并回灌：同一会话短时间多个任务完成时，可合并为一次 resume，减少调用次数。
 
@@ -239,11 +241,11 @@ PendingTask:
 | 页面 key（`page_key` / `current_instrument_ui` 判定值） | `custom_test` | `orchestrator`（含 AI 集成方法判定，见下表） |
 | 目录 / 类名 | `ui/pages/custom_test/CustomTestUI` | 保留实现路径，显示名与 page_key 切到 orchestrator（实现层是否同步改名见 §9.5） |
 
-> page_key 改动牵涉 AI 集成方法判定（[`main_window`](../../../ui/main_window.py) 的 `_get_ai_test_*` / `_ai_test_run` 均判 `current_instrument_ui == "custom_test"`）与 [`custom_test_ui`](../../../ui/pages/custom_test/custom_test_ui.py) 的 `get_ai_test_config` 返回 `page_key="custom_test"`，须一并更新，且 `_ai_open_page` 的 `button_map` 同步。
+> page_key 改动牵涉 AI 集成方法判定（[`main_window`](../../../../ui/main_window.py) 的 `_get_ai_test_*` / `_ai_test_run` 均判 `current_instrument_ui == "custom_test"`）与 [`custom_test_ui`](../../../../ui/pages/orchestrator/orchestrator_ui.py) 的 `get_ai_test_config` 返回 `page_key="custom_test"`，须一并更新，且 `_ai_open_page` 的 `button_map` 同步。
 
 ### 7.3 导航归类：在 TOOLS 下方新增 `ORCHESTRATION` 分组
 
-当前侧边栏分组顺序（[`nav_controller.py`](../../../ui/nav_controller.py)）：
+当前侧边栏分组顺序（[`nav_controller.py`](../../../../ui/nav_controller.py)）：
 
 ```
 INSTRUMENTS   → N6705C / Oscilloscope / Chamber
@@ -264,11 +266,11 @@ ORCHESTRATION → Orchestrator   ← 新分组（位于 TOOLS 下方）
 
 | 改动 | 位置 | 说明 |
 |---|---|---|
-| 删除 AUTOMATION 中的 `custom_test_btn` 摆放 | [`create_left_nav`](../../../ui/nav_controller.py) | 从 `automation` 区移除 |
+| 删除 AUTOMATION 中的 `custom_test_btn` 摆放 | [`create_left_nav`](../../../../ui/nav_controller.py) | 从 `automation` 区移除 |
 | 新增 `ORCHESTRATION` 分组标题 QLabel | 同上，置于 TOOLS 区之后 | 复用现有分组标题 QSS（color `#7b93bf` / 10px / 700 / letter-spacing 1px） |
 | 新增 `orchestrator_btn`（原 custom_test_btn，显示名 `Orchestrator`） | 同上，置于 ORCHESTRATION 区 | 图标可沿用 `network.svg` |
 | `nav_button_group.addButton` / `_refresh_nav_arrow_state` 名单同步 | 同上 | 把 custom_test_btn 改为 orchestrator_btn |
-| `_create_custom_test_ui` / 懒加载字段 / `_ai_open_page` button_map | [`main_window`](../../../ui/main_window.py) | 改名与 page_key 同步 |
+| `_create_custom_test_ui` / 懒加载字段 / `_ai_open_page` button_map | [`main_window`](../../../../ui/main_window.py) | 改名与 page_key 同步 |
 | AI 集成判定值 `"custom_test"` → `"orchestrator"` | `main_window` `_get_ai_test_*` / `_ai_test_run` · `custom_test_ui` `get_ai_test_*` 返回值 | page_key 全链路统一 |
 | 同步矩阵 | `DIRECTORY_STRUCTURE.txt` / `helps/` / 本文 | 按 [08_CHECKLISTS](../../08_CHECKLISTS.md) 同步矩阵核对 |
 
@@ -285,7 +287,7 @@ ORCHESTRATION → Orchestrator   ← 新分组（位于 TOOLS 下方）
 
 ## 8. 工作流在 AI Assistant 面板 UI 上的体现
 
-> 调度（§3）与异步回灌（§4）是后台机制，但用户感知它们的唯一窗口是 **AI Assistant 面板**（[`ai_assist_panel.py`](../../../ui/ai/ai_assist_panel.py) / [`chat_view.py`](../../../ui/ai/chat_view.py)）。
+> 调度（§3）与异步回灌（§4）是后台机制，但用户感知它们的唯一窗口是 **AI Assistant 面板**（[`ai_assist_panel.py`](../../../../ui/ai/ai_assist_panel.py) / [`chat_view.py`](../../../../ui/ai/chat_view.py)）。
 > 若任务"在后台默默跑、完成后 AI 突然冒出一句话"，用户会困惑。本节定义这些工作流如何在面板里**可见、可控、可追溯**。
 
 ### 8.1 现有面板结构（落点）
@@ -335,10 +337,10 @@ BottomBar(aiBottomBar) → 输入框 + Send/Stop
 
 | 改动 | 位置 | 说明 |
 |---|---|---|
-| 新增 `aiTaskTray` 容器 + 摘要/展开逻辑 | [`ai_assist_panel.py`](../../../ui/ai/ai_assist_panel.py) `_build_*` | 置于 Header 与 ChatView 之间；无任务时 0 高 |
-| 新增 `add_task_card(task_id, status, text)` | [`chat_view.py`](../../../ui/ai/chat_view.py) | system 卡片样式 + 按 task_id 原地更新 |
+| 新增 `aiTaskTray` 容器 + 摘要/展开逻辑 | [`ai_assist_panel.py`](../../../../ui/ai/ai_assist_panel.py) `_build_*` | 置于 Header 与 ChatView 之间；无任务时 0 高 |
+| 新增 `add_task_card(task_id, status, text)` | [`chat_view.py`](../../../../ui/ai/chat_view.py) | system 卡片样式 + 按 task_id 原地更新 |
 | 连接 `task_finished` → 刷新 TaskTray + 插完成卡片 | `ai_assist_panel.py` | 经 AIService 信号（UI 层连接，core 不依赖 ui） |
-| `resume_with_task_result` 续跑发言走现有 AI 气泡通道 | [`ai_service.py`](../../../core/ai/ai_service.py) → 面板 | 复用 `assistant_message` 信号，无需新通道 |
+| `resume_with_task_result` 续跑发言走现有 AI 气泡通道 | [`ai_service.py`](../../../../core/ai/ai_service.py) → 面板 | 复用 `assistant_message` 信号，无需新通道 |
 | 取消/查看结果接 `cancel_scheduled_task`/`get_task_result` | `ai_assist_panel.py` | 复用现有动作 dispatch 链路（含确认/审计） |
 
 > 设计约束（守铁律）：TaskTray/卡片均属 **ui/ai/**，仅消费 AIService 信号与只读动作结果；`core/ai/` 不感知任何 Widget。所有刷新走 Signal/Slot，禁阻塞 IO。

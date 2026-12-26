@@ -8,14 +8,18 @@
 
 ## ✅ 通用（每次改动都过一遍）
 
-- [ ] 没有使用 `print()`；使用了 `log_config.get_logger(__name__)`。
-- [ ] 异常带 `exc_info=True`。
-- [ ] 没有裸 `except:`。
-- [ ] 没有硬编码 VISA / 串口地址。
-- [ ] 未在 `instruments/` 里 import 任何 `PySide6.QtWidgets`。
-- [ ] 耗时 IO 未在主线程执行。
-- [ ] 跨线程仅使用 Signal/Slot。
-- [ ] 未主动新增 `*.md` / README（除非用户要求）。
+> 条目按根 [AGENTS.md](../../AGENTS.md) 硬红线编号对齐；**红线条文以根文件为唯一事实源**，此处只做勾选，不重复抄写。
+
+- [ ] 红线 #1：无 `print()`（统一 `log_config.get_logger(__name__)`）；无裸 `except:`；异常带 `exc_info=True`。
+- [ ] 红线 #2：分层未破——`ui/` 无阻塞 IO（走 `core/` 或 QThread + Signal/Slot）；`core/` 与 `instruments/` 未 import `QtWidgets`。
+- [ ] 红线 #3：仪器经 `instruments/factory.py` 创建；无硬编码 VISA / 串口地址；未写死 `'@py'`。
+- [ ] 红线 #4 / #6 / #7：图标仅 SVG 且无 Emoji；数值 `QLabel` 带单位；`ExecutionLogsFrame` 经 `wrap_with(...)` + `QSplitter(Qt.Vertical)`。
+- [ ] 红线 #5：`QDialog` 均传 `parent=self`；OK/Cancel 显式二元化。
+- [ ] 红线 #8：未使用 `setFixedHeight()`；父级 QSS 无裸 `min-height`。
+- [ ] 红线 #9 / #11：中文为简体；未增删无关注释；DEBUG 临时文件落在 `./tests/`。
+- [ ] 红线 #10 / #13 / #15：未写死版本号；CSV / XLSX / PDT / PDF 未入 git 追踪路径；未使用 `pythonw.exe`。
+- [ ] 红线 #12 / #14：CCLoad 未在开启态设 0 mA；示波器改时基 / 量程后已按 `16×时基` 等待。
+- [ ] 未主动新增说明性 `*.md` / README（除非用户要求）。
 - [ ] 未执行 `git commit`（除非用户要求）。
 - [ ] 手工运行 / Mock 验证通过。
 
@@ -50,7 +54,7 @@
 - [ ] 真机验证连接 / 核心方法
 - [ ] 打包测试（若引入新 DLL / 资源）
 
-详见：[05_INSTRUMENT_GUIDE.md](./05_INSTRUMENT_GUIDE.md)
+详见：[05_INSTRUMENT_GUIDE.md](./05_INSTRUMENT_GUIDE.md) · 操作流程 skill：`.agents/skills/add-instrument-driver/SKILL.md`
 
 ## ✅ 新增 UI 页面
 
@@ -65,7 +69,7 @@
 - [ ] 结果输出到 `Results/<功能>_<chip>_<时间戳>.csv`
 - [ ] 关闭窗口时线程能干净退出
 
-详见：[06_PAGE_GUIDE.md](./06_PAGE_GUIDE.md)
+详见：[06_PAGE_GUIDE.md](./06_PAGE_GUIDE.md) · 操作流程 skill：`.agents/skills/add-ui-page/SKILL.md`
 
 ## ✅ 新增 UI 模组（`ui/modules/*_module_frame.py`）
 
@@ -114,6 +118,7 @@
 ## ✅ 文档沉淀
 
 - [ ] 重要架构决策写入 `docs/ai/decisions/NNN-xxx.md`
-- [ ] 会话关键上下文写入 `docs/ai/memory.md`
+- [ ] 长期偏好 / 约定写入 `docs/ai/memory.md`（**不记变更履历**，历史改动查 `git log`）
 - [ ] 若新增了 lint / test 命令，更新 `02_COMMANDS.md` + `AGENTS.md`
-- [ ] 若踩坑可归纳，更新 `03_GOTCHAS.md`
+- [ ] 若踩坑可归纳，追加到对应 `docs/ai/gotchas/*.md` 分域文件，并在 `03_GOTCHAS.md` 索引登记 §N
+- [ ] 改动所在层级的 `AGENTS.md` 已按需同步（只维护真正改动的那一级）

@@ -1,5 +1,7 @@
 # AI Assistant 各页面「常用参数 + UI 动作」汇总（受控能力清单）
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 范围：在 [AIAssist_PageScopedControlPlan.md](./AIAssist_PageScopedControlPlan.md) 的「页面契约（§2）+ 枢纽去硬编码（§3）+ UI 回填（§4）+ 按页裁剪（§5）+ `ui_invoke` 注册表（§5b）」基础上，**逐页落地登记**各页面：
 > - **常用配置参数**（AI 经 `apply_test_config_draft` → `ai_apply_config` → `apply_config_to_controls` 可写的键，键名以页面 `get_test_config()` 输出为准）；
 > - **常用 UI 动作**（页面上有按钮但无专用接口者，经 `register_ui_action(...)` 登记，AI 经 `list_ui_actions` / `ui_invoke` 触发）。
@@ -12,11 +14,11 @@
 
 | 层 | 状态 | 说明 |
 |---|---|---|
-| 页面契约 `AIControllablePage` | ✅ 已实现 | [page_contract.py](../../../core/ai/page_contract.py)，10 个页面实现 `ai_capabilities`（5 PMU 子页 + 4 charger 子页 + orchestrator） |
-| 枢纽去硬编码 + 子页下钻 | ✅ 已实现 | [`resolve_active_ai_page()`](../../../ui/main_window.py#L1285) |
+| 页面契约 `AIControllablePage` | ✅ 已实现 | [page_contract.py](../../../../core/ai/page_contract.py)，10 个页面实现 `ai_capabilities`（5 PMU 子页 + 4 charger 子页 + orchestrator） |
+| 枢纽去硬编码 + 子页下钻 | ✅ 已实现 | [`resolve_active_ai_page()`](../../../../ui/main_window.py#L1285) |
 | 配置写链路 | ✅ 已通 | `_apply_ai_config_draft` → 子页 `ai_apply_config` → `apply_config_to_controls` |
 | 按页裁剪 tools | ✅ 已实现 | `to_tools(capabilities)` + `ACTION_CAPABILITY_MAP` |
-| `ui_invoke` 注册表 | ⚠️ **框架在、无数据** | [ui_action_registry.py](../../../core/ai/ui_action_registry.py) 已建，`list_ui_actions`/`ui_invoke` 已注册，但**全工程 `register_ui_action` 零调用** → AI 无任何 UI 按钮可触发 |
+| `ui_invoke` 注册表 | ⚠️ **框架在、无数据** | [ui_action_registry.py](../../../../core/ai/ui_action_registry.py) 已建，`list_ui_actions`/`ui_invoke` 已注册，但**全工程 `register_ui_action` 零调用** → AI 无任何 UI 按钮可触发 |
 
 **故障对位**：用户在 `pmu_dcdc_efficiency` 让 AI 改参数，AI 回「无法直接修改配置参数」。该页 `ai_apply_config` / `apply_config_to_controls` 实际已实现，写链路通。本汇总用于：
 1. 给各页 Profile 写入**明确的可写参数词表**（消除模型「我没有修改接口」的误判）；
@@ -222,9 +224,9 @@
 ### 3.1 `power_analyser`（N6705C 电源分析仪）
 
 无 `ai_capabilities`（非测试序列页），有典型「无专用接口的页面按钮」，是 `ui_invoke` 的主要受益者。
-构造已透传 `ui_action_registry`（见 [main_window.py](../../../ui/main_window.py#L1365)）。
+构造已透传 `ui_action_registry`（见 [main_window.py](../../../../ui/main_window.py#L1365)）。
 
-**已登记 UI 动作**（[power_analyzer_analyser_ui.py](../../../ui/pages/power_analyzer/power_analyzer_analyser_ui.py#L101)，已落地 ☑）
+**已登记 UI 动作**（[power_analyzer_analyser_ui.py](../../../../ui/pages/power_analyzer/power_analyzer_analyser_ui.py#L101)，已落地 ☑）
 
 | action_id | label | handler | risk | enabled_when |
 |---|---|---|---|---|
@@ -236,7 +238,7 @@
 ### 3.2 `datalog`（N6705C DataLog）
 
 无 `ai_capabilities`（已有 `export_combined_csv_to_path` 等 AI 受控导出接口走 export 类动作）。
-页面侧另有图表/导出按钮可纳入 `ui_invoke`。构造需补透传 `ui_action_registry`（见 [main_window.py](../../../ui/main_window.py#L1379)，当前未透传）。
+页面侧另有图表/导出按钮可纳入 `ui_invoke`。构造需补透传 `ui_action_registry`（见 [main_window.py](../../../../ui/main_window.py#L1379)，当前未透传）。
 
 **建议登记 UI 动作**
 
@@ -256,8 +258,8 @@
 
 每页只需两类动作，均在页面类内、构建控件之后执行：
 
-1. **参数词表**（消除「无法修改」误判）：在对应 Profile `system_prompt` 列出本页可写参数键（取本文档表格），明确「可经 `apply_test_config_draft` 修改这些参数」。文件：[profiles.py](../../../core/ai/profiles.py)。
-2. **UI 动作登记**（补 §5b 缺口）：页面构建后调用 `register_ui_action(UIActionSpec(...))`，`handler` 直接指向按钮原 `clicked.connect` 的槽，`page_key` 与 [`_get_current_help_key`](../../../ui/main_window.py#L1595) 返回值对齐，`enabled_when` 给连接/数据前置校验。
+1. **参数词表**（消除「无法修改」误判）：在对应 Profile `system_prompt` 列出本页可写参数键（取本文档表格），明确「可经 `apply_test_config_draft` 修改这些参数」。文件：[profiles.py](../../../../core/ai/profiles.py)。
+2. **UI 动作登记**（补 §5b 缺口）：页面构建后调用 `register_ui_action(UIActionSpec(...))`，`handler` 直接指向按钮原 `clicked.connect` 的槽，`page_key` 与 [`_get_current_help_key`](../../../../ui/main_window.py#L1595) 返回值对齐，`enabled_when` 给连接/数据前置校验。
 
 ```python
 # 页面 _bind_signals 末尾或构建完成后（registry 经构造注入）：

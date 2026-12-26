@@ -1,5 +1,7 @@
 # AI Assistant × Datalog：按「屏幕可见范围」喂波形给 AI
 
+> **状态**：历史方案文档，落地状态见 [README.md](../README.md)；与代码冲突时**以代码与 ADR 为准**。
+
 > 📚 **AI Assist 文档索引**
 > | 文档 | 角色 |
 > |---|---|
@@ -27,10 +29,10 @@
 
 | 环节 | 位置 | 现行为 |
 |---|---|---|
-| 注入回调 | [main_window.py `_provide_ai_waveform_digest`](../../ui/main_window.py) | datalog 页注入 `build_waveform_digest` |
-| 构建摘要 | [power_analyzer_datalog_ui.py `build_waveform_digest`](../../ui/pages/power_analyzer/power_analyzer_datalog_ui.py) | `build_digest(dict(self.datalog_data))` —— **全量** |
-| 后台执行 | [ai_assist_panel.py `_DigestWorker.run`](../../ui/ai/ai_assist_panel.py) | 在**子线程**调用 `callback()` |
-| drill-down | [query.py `get_waveform_window`](../../core/ai/actions/handlers/query.py) | 用 `deps.waveform_data_getter()` 切片，但该 getter **当前未在 `ActionDeps` 接线**，实际拿不到数据 |
+| 注入回调 | [main_window.py `_provide_ai_waveform_digest`](../../../../ui/main_window.py) | datalog 页注入 `build_waveform_digest` |
+| 构建摘要 | [power_analyzer_datalog_ui.py `build_waveform_digest`](../../../../ui/pages/power_analyzer/power_analyzer_datalog_ui.py) | `build_digest(dict(self.datalog_data))` —— **全量** |
+| 后台执行 | [ai_assist_panel.py `_DigestWorker.run`](../../../../ui/ai/ai_assist_panel.py) | 在**子线程**调用 `callback()` |
+| drill-down | [query.py `get_waveform_window`](../../../../core/ai/actions/handlers/query.py) | 用 `deps.waveform_data_getter()` 切片，但该 getter **当前未在 `ActionDeps` 接线**，实际拿不到数据 |
 
 ### 0.3 目标（已与用户拍板）
 | 决策 | 结论 |
@@ -83,10 +85,10 @@
 ## 2. 性能方案（不重新采数）
 
 ### 2.1 现状问题
-现有 [slice_window](../../core/ai/providers/waveform_provider.py) 用 `for t,v in zip(times,values): if lo<=t<=hi` —— **O(n) 全程遍历**，50 万点/通道 × 多通道在子线程也偏慢。
+现有 [slice_window](../../../../core/ai/providers/waveform_provider.py) 用 `for t,v in zip(times,values): if lo<=t<=hi` —— **O(n) 全程遍历**，50 万点/通道 × 多通道在子线程也偏慢。
 
 ### 2.2 等步长快速路径（首选，O(1) 定位）
-Datalog 的 `time` 为严格等步长递增（`t[i] = i * sample_period_s`，见 [n6705c_datalog_process.py](../../instruments/power/keysight/n6705c_datalog_process.py)），可直接算术定位：
+Datalog 的 `time` 为严格等步长递增（`t[i] = i * sample_period_s`，见 [n6705c_datalog_process.py](../../../../instruments/power/keysight/n6705c_datalog_process.py)），可直接算术定位：
 
 ```python
 period = times[1] - times[0]
@@ -142,7 +144,7 @@ class WaveformDigest:
 - 新增 `marker_segment_stats(all_data, a, b) -> dict`：A→B 区间各通道统计（同样走快速切片，纯标量输出）。
 
 ### 4.2 `core/ai/prompt_manager.py`
-- [format_waveform_digest](../../core/ai/prompt_manager.py) 增补：
+- [format_waveform_digest](../../../../core/ai/prompt_manager.py) 增补：
   - 顶部输出分析范围（`window`）：`分析范围：1.000~4.000 s（屏幕可见区）` 或 `分析范围：全程`；
   - 若有 `marker_segment`，追加 `[Marker A→B 区间]` 段：时长 + 各通道均值/峰峰。
 
@@ -161,13 +163,13 @@ class WaveformDigest:
 ### 4.4 `ui/ai/ai_assist_panel.py`
 - 回调升级：`set_waveform_provider_callback(callback)` 中 `callback(x_range, marker) -> WaveformDigest|None`。
 - 新增 `set_waveform_range_getter(getter)` / `set_waveform_marker_getter(getter)`（UI 线程同步快查）。
-- [_start_digest_send](../../ui/ai/ai_assist_panel.py)：进 worker **前**在 UI 线程调 `range_getter()`/`marker_getter()` 取快照，传给 `_DigestWorker`。
-- [_DigestWorker](../../ui/ai/ai_assist_panel.py)：构造接收 `x_range,marker`，`run()` 内 `provider_cb(x_range, marker)`。
+- [_start_digest_send](../../../../ui/ai/ai_assist_panel.py)：进 worker **前**在 UI 线程调 `range_getter()`/`marker_getter()` 取快照，传给 `_DigestWorker`。
+- [_DigestWorker](../../../../ui/ai/ai_assist_panel.py)：构造接收 `x_range,marker`，`run()` 内 `provider_cb(x_range, marker)`。
 
 ### 4.5 `ui/main_window.py`
-- [_provide_ai_waveform_digest](../../ui/main_window.py) 适配新签名，转发 `x_range,marker`。
+- [_provide_ai_waveform_digest](../../../../ui/main_window.py) 适配新签名，转发 `x_range,marker`。
 - 注入 range/marker getter（仅 datalog 页）。
-- 在 [ActionDeps](../../ui/main_window.py) **补全** `waveform_data_getter=self._provide_ai_waveform_windowed`，返回**窗口裁剪后**的 `all_data`，使 [get_waveform_window](../../core/ai/actions/handlers/query.py) drill-down 不越出屏幕范围。
+- 在 [ActionDeps](../../../../ui/main_window.py) **补全** `waveform_data_getter=self._provide_ai_waveform_windowed`，返回**窗口裁剪后**的 `all_data`，使 [get_waveform_window](../../../../core/ai/actions/handlers/query.py) drill-down 不越出屏幕范围。
 
 ---
 
